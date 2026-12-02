@@ -31,13 +31,14 @@
   <link rel="stylesheet" href="repo-ui.css">
   <link rel="stylesheet" href="offline.css">
   <link rel="stylesheet" href="admin-demo.css">
+  <link rel="stylesheet" href="account-page.css">
 </head>
 <body>
   <section id="landing" class="landing">
     <header class="landing-nav">
       <a href="#welcome" class="brand" aria-label="SmartHatch home"><img src="../../assets/logo.png" alt="SmartHatch logo"><span>Smart<span class="orange">Hatch</span><small>SMALL EGGS. BIG POSSIBILITIES.</small></span></a>
       <nav class="landing-links" aria-label="App introduction"><a href="#about">About</a><a href="#farmer-guide">Farmer guide</a><a href="#watch">Watch</a></nav>
-      <div class="landing-account"><button class="text-button" data-auth="admin">Local admin sign in</button><button class="text-button" data-auth="login">Local log in</button><button class="button primary" data-auth="signup">Local sign up <span>↗</span></button></div>
+      <div class="landing-account"><a class="text-button" href="preview.html">Local simulator preview</a><button class="text-button" data-real-auth="login">Log in</button><button class="button primary" data-real-auth="signup">Sign up <span>↗</span></button></div>
     </header>
     <main>
       <div class="landing-grid" id="welcome">
@@ -46,17 +47,17 @@
       </div>
       <section id="about" class="story-section about-section" aria-labelledby="about-title">
         <div class="about-emblem"><div class="emblem-orbit"></div><img src="../../assets/logo.png" alt="SmartHatch logo" loading="lazy"><span class="emblem-label">SMALL EGGS. BIG POSSIBILITIES.</span></div>
-        <div class="story-copy"><div class="eyebrow">HELLO, WE’RE SMARTHATCH</div><h2 id="about-title">Made for the eggs.<br>Designed for <em>the people.</em></h2><p>SmartHatch: An Automated Poultry Egg Incubator brings a farmer-friendly app and an Arduino-based incubator together around thoughtful care.</p><p>Explore the Chicken incubation, species details and farmer guide. Days are estimated from the reported start and your device clock; sensor readings remain an older snapshot. This website does not connect to the incubator.</p><button class="text-button" data-enter>Explore SmartHatch →</button></div>
+        <div class="story-copy"><div class="eyebrow">HELLO, WE’RE SMARTHATCH</div><h2 id="about-title">Made for the eggs.<br>Designed for <em>the people.</em></h2><p>SmartHatch: An Automated Poultry Egg Incubator brings a farmer-friendly app and an Arduino-based incubator together around thoughtful care.</p><p>The main account entry is separate from the browser-local preview. Real record access and live monitoring are not available in this build. This website does not connect to the incubator.</p><a class="text-button" href="preview.html">Explore the local simulator preview →</a></div>
       </section>
       <section id="farmer-guide" class="story-section offline-guide" aria-labelledby="guide-title">
         <div class="section-heading"><div class="eyebrow">A SIMPLE GUIDE FOR FARMERS</div><h2 id="guide-title">A new beginning.<br><em>One step at a time.</em></h2><p>A few simple steps to help you get ready.</p></div>
         <ol class="farmer-steps">
-          <li><strong>Open SmartHatch and log in.</strong><p>Use the account saved in this browser, or create one. Keep your recovery code somewhere safe. Website and APK accounts do not sync.</p></li>
-          <li><strong>Choose your egg species.</strong><p>Open Species and choose Chicken, Itik or Pugo. Read the description, temperature, humidity and incubation duration.</p></li>
-          <li><strong>Check the current incubation.</strong><p>Open Current Incubation to see the incubation day, the last saved readings and the estimated hatch date.</p></li>
-          <li><strong>Review the species information.</strong><p>Open Species to read the temperature, humidity and incubation duration for Chicken, Itik and Pugo.</p></li>
-          <li><strong>The current batch is already ongoing.</strong><p>A second incubation cannot be started while the Chicken batch is active. Never restart an incubation that is already running.</p></li>
-          <li><strong>Read the not-live warning.</strong><p>The estimated day updates, but sensor readings do not. They remain an older snapshot. This website cannot receive Bluetooth readings, even when you are near the incubator.</p></li>
+          <li><strong>Use the real account entry.</strong><p>Main-page login and signup use the real-account adapter only. If public configuration is missing, account access remains unavailable.</p></li>
+          <li><strong>Verify your email.</strong><p>Email verification is required. The email return-page and recovery flow are still pending; no email delivery or hosted setup is claimed here.</p></li>
+          <li><strong>Keep record access separate.</strong><p>A verified login shows account readiness only. Real records, batch settings and live monitoring remain unavailable until backend APIs are verified.</p></li>
+          <li><strong>Try the separate local preview.</strong><p>The clearly labeled local simulator preview retains browser-local accounts, earlier virtual History and the reported snapshot. They are not uploaded or converted into real accounts.</p></li>
+          <li><strong>Protect any existing incubation.</strong><p>Signing in never starts, restarts, assigns or changes an incubation.</p></li>
+          <li><strong>Recognize the illustrations.</strong><p>Phone art and recorded videos are presentation, not live readings or proof of connected monitoring.</p></li>
         </ol>
         <button class="button primary" data-enter>Open SmartHatch <span>→</span></button>
       </section>
@@ -83,24 +84,10 @@
     </main>
     <footer class="website-footer"><div><a href="#welcome" class="brand"><img src="../../assets/logo.png" alt="SmartHatch logo"><span>Smart<span class="orange">Hatch</span></span></a><p>A little care. A whole new beginning.</p></div><nav aria-label="Introduction sections"><a href="#farmer-guide">Farmer guide</a><a href="#watch">Watch the video</a><a href="#welcome">Back to the beginning ↑</a></nav></footer>
   </section>
-  <div id="app" class="app-shell adoption-shell repo-ui offline-app website-layout" hidden>
-    <div class="workspace adoption-workspace">
-      <aside id="website-sidebar" class="website-sidebar" aria-label="Website sidebar">
-        <div class="website-sidebar-brand"><img src="../../assets/logo.png" alt=""><strong>SmartHatch<small>Incubation workspace</small></strong></div>
-        <nav id="navigation" class="website-sidebar-nav" aria-label="Website navigation"></nav>
-      </aside>
-      <div class="website-main">
-        <header class="adoption-topbar" aria-label="Screen header"></header>
-        <main id="content" tabindex="-1"></main>
-      </div>
-    </div>
-  </div>
   <dialog id="modal"><div id="modal-content"></div></dialog>
-  <script src="elapsed-time.js"></script>
-  <script src="admin-config.js"></script>
-  <script src="account-boundary.js"></script>
-  <script src="app.js"></script>
-  <script src="admin-demo.js"></script>
-  <script src="account.js"></script>
+  <script src="vendor/supabase-2.120.0.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV"></script>
+  <script src="public-config.js"></script>
+  <script src="real-account-auth.js"></script>
+  <script src="main-account-page.js"></script>
 </body>
 </html>

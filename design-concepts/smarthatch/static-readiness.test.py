@@ -5,6 +5,9 @@ import re
 import unittest
 import json
 import base64
+import threading
+import urllib.request
+import urllib.error
 
 SOURCE = Path(__file__).resolve().parent
 
@@ -72,6 +75,46 @@ class StaticReadiness(unittest.TestCase):
         with self.assertRaises(ValueError):
             generator.generate('https://wrong.supabase.co',
                                'sb_publishable_mock-only', project)
+
+    def test_loopback_main_preview_and_exact_vendor_bytes(self):
+        spec = importlib.util.spec_from_file_location(
+            'preview_http', SOURCE / 'serve-admin-preview.py')
+        preview = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(preview)
+
+        class QuietPreview(preview.Preview):
+            def log_message(self, *_args):
+                pass
+
+        server = preview.ThreadingHTTPServer(('127.0.0.1', 0), QuietPreview)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        base = f'http://127.0.0.1:{server.server_port}'
+        try:
+            for route in ('/', '/preview.html', '/public-config.js',
+                          '/main-account-page.js', '/account-page.css',
+                          '/fonts/Poppins-Regular.ttf'):
+                with urllib.request.urlopen(base + route, timeout=5) as response:
+                    self.assertEqual(response.status, 200)
+                    self.assertEqual(response.headers['X-Content-Type-Options'],
+                                     'nosniff')
+            with urllib.request.urlopen(
+                    base + '/vendor/supabase-2.120.0.js', timeout=5) as response:
+                self.assertEqual(response.read(), (
+                    SOURCE / 'vendor/supabase-2.120.0.js').read_bytes())
+            with urllib.request.urlopen(
+                    base + '/public-config.js', timeout=5) as response:
+                self.assertIn(b'REAL_ACCOUNT_CONFIG=null', response.read())
+            for route in ('/.env', '/generate-public-config.py',
+                          '/main-account-page.test.cjs'):
+                with self.assertRaises(urllib.error.HTTPError) as error:
+                    urllib.request.urlopen(base + route, timeout=5)
+                self.assertEqual(error.exception.code, 404)
+                error.exception.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=5)
 
 
 if __name__ == '__main__':

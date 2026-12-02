@@ -112,8 +112,9 @@ test('verified Auth never enables real workspace/sync/admin',async()=>{
   for(const method of ['enterWorkspace','sync','authorizeAdmin'])
     assert.throws(()=>t.adapter[method]({role:'admin',records:['virtual']}),e=>e.code==='REAL_WORKSPACE_NOT_READY');
 });
-test('no local-store migration, redirect choice or recovery implementation; page stays local',()=>{
+test('no local-store migration, redirect choice or recovery implementation; real entry is isolated',()=>{
   assert.doesNotMatch(source,/localStorage|STORE_KEY|emailRedirectTo|resetPasswordForEmail|exchangeCodeForSession/);
   const html=fs.readFileSync(path.join(__dirname,'index.html'),'utf8');
-  assert.doesNotMatch(html,/src="(?:real-account-auth|vendor\/supabase|real-account-config)/);
+  assert.match(html,/src="real-account-auth.js"/);
+  assert.doesNotMatch(html,/src="(?:account.js|app.js|admin-demo.js|account-boundary.js)"/);
 });

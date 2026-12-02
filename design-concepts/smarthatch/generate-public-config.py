@@ -25,7 +25,7 @@ def generate(url, public_key, expected_project):
         raise ValueError('Empty public key.')
     # External script only; JSON escaping prevents executable config values.
     return "'use strict';\nconst REAL_ACCOUNT_CONFIG=Object.freeze(" + json.dumps(
-        {'url': url, 'publicKey': public_key}, ensure_ascii=True
+        {'url': url, 'publicKey': public_key, 'expectedProjectRef': expected_project}, ensure_ascii=True
     ).replace('<', '\\u003c') + ');\n'
 
 

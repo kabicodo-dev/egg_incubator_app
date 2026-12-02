@@ -46,7 +46,7 @@ test('local records and role remain local and unchanged',()=>{
   assert.throws(()=>t.context.factory.create(),/Unsupported account mode/);
 });
 test('boundary loads before callers and is included in static allowlists',()=>{
-  const html=source('index.html');
+  const html=source('preview.html');
   assert.ok(html.indexOf('src="account-boundary.js"')<html.indexOf('src="app.js"'));
   for(const file of ['serve-admin-preview.py','stage-day11.py'])
     assert.match(source(file),/'account-boundary\.js'/);

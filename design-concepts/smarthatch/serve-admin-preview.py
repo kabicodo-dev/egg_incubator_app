@@ -8,7 +8,8 @@ from urllib.parse import urlsplit
 SOURCE = Path(__file__).resolve().parent
 REPO = SOURCE.parents[1]
 PUBLIC = {f'/{name}': SOURCE / name for name in (
-    'index.html', 'elapsed-time.js', 'admin-config.js', 'account-boundary.js', 'real-account-auth.js', 'app.js', 'account.js', 'fonts.css', 'style.css', 'repo-ui.css',
+    'index.html', 'preview.html', 'main-account-page.js', 'public-config.js', 'account-page.css',
+    'elapsed-time.js', 'admin-config.js', 'account-boundary.js', 'real-account-auth.js', 'app.js', 'account.js', 'fonts.css', 'style.css', 'repo-ui.css',
     'offline.css', 'admin-demo.js', 'admin-demo.css', 'favicon.ico', 'favicon-16x16.png',
     'favicon-32x32.png', 'apple-touch-icon.png', 'og-image.png',
 )}
@@ -65,6 +66,7 @@ class Preview(BaseHTTPRequestHandler):
 
 
 if __name__ == '__main__':
-    print('Local admin/farmer demo: http://127.0.0.1:8767', flush=True)
-    print('Public files only; no credentials, accounts, SQL or remote access.', flush=True)
+    print('Local main account landing: http://127.0.0.1:8767', flush=True)
+    print('Local simulator preview: http://127.0.0.1:8767/preview.html', flush=True)
+    print('Public allowlist only; null real config, no hosted connections.', flush=True)
     ThreadingHTTPServer(('127.0.0.1', 8767), Preview).serve_forever()

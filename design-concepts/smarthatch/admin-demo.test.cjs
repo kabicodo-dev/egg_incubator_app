@@ -57,7 +57,7 @@ test('local administration cannot be mistaken for real account management',()=>{
     /This does not grant real administrator access/);
 });
 test('sidebar has no preview note and offers log out',()=>{
-  const html=fs.readFileSync(path.join(__dirname,'index.html'),'utf8');
+  const html=fs.readFileSync(path.join(__dirname,'preview.html'),'utf8');
   const app=fs.readFileSync(path.join(__dirname,'app.js'),'utf8');
   const css=fs.readFileSync(path.join(__dirname,'admin-demo.css'),'utf8');
   assert.doesNotMatch(html,/website-sidebar-note/);
@@ -140,7 +140,7 @@ test('administration module performs no storage, network or hardware access',()=
   assert.doesNotMatch(source,/\b(fetch|XMLHttpRequest|WebSocket|localStorage|sessionStorage|supabase|bluetooth|serial)\s*[.(]/);
 });
 test('Poppins is declared locally and headings do not fall back',()=>{
-  const html=fs.readFileSync(path.join(__dirname,'index.html'),'utf8');
+  const html=fs.readFileSync(path.join(__dirname,'preview.html'),'utf8');
   const fonts=fs.readFileSync(path.join(__dirname,'fonts.css'),'utf8');
   assert.match(html,/<link rel="stylesheet" href="fonts\.css">\s*<link rel="stylesheet" href="style\.css">/);
   assert.equal((fonts.match(/@font-face/g)||[]).length,4);
@@ -149,7 +149,7 @@ test('Poppins is declared locally and headings do not fall back',()=>{
   assert.doesNotMatch(fonts,/Manrope/);
 });
 test('sidebar never closes and titles stay orange',()=>{
-  const html=fs.readFileSync(path.join(__dirname,'index.html'),'utf8');
+  const html=fs.readFileSync(path.join(__dirname,'preview.html'),'utf8');
   const source=fs.readFileSync(path.join(__dirname,'app.js'),'utf8');
   const css=fs.readFileSync(path.join(__dirname,'admin-demo.css'),'utf8');
   assert.doesNotMatch(html,/data-website-(menu|close)/);
@@ -169,7 +169,7 @@ test('admin sign-in offers email and password, not a role toggle',()=>{
 test('admin name and email are configurable, never the password',()=>{
   const config=fs.readFileSync(path.join(__dirname,'admin-config.js'),'utf8');
   const account=fs.readFileSync(path.join(__dirname,'account.js'),'utf8');
-  const html=fs.readFileSync(path.join(__dirname,'index.html'),'utf8');
+  const html=fs.readFileSync(path.join(__dirname,'preview.html'),'utf8');
   assert.match(config,/name:\s*''/);
   assert.match(config,/email:\s*''/);
   assert.doesNotMatch(config,/password\s*[:=]/i);

@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#c24e00">
+  <meta name="robots" content="noindex">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; media-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'; frame-src 'self'">
+  <title>SmartHatch — Local simulator preview</title>
+  <link rel="icon" href="favicon.ico" sizes="any">
+  <link rel="stylesheet" href="fonts.css">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="repo-ui.css">
+  <link rel="stylesheet" href="offline.css">
+  <link rel="stylesheet" href="admin-demo.css">
+  <link rel="stylesheet" href="account-page.css">
+</head>
+<body>
+  <aside class="preview-identity" aria-label="Preview identity"><strong>Local simulator preview</strong> · Browser-only accounts and preserved records. No real Auth, cloud permissions or hardware connection. <a href="index.html">Main website / real account entry →</a></aside>
+  <section id="landing" class="landing">
+    <header class="landing-nav">
+      <a href="index.html" class="brand"><img src="../../assets/logo.png" alt=""><span>SmartHatch<small>LOCAL SIMULATOR PREVIEW</small></span></a>
+      <div class="landing-account"><button class="text-button" data-auth="admin">Local admin exercise</button><button class="text-button" data-auth="login">Local log in</button><button class="button primary" data-auth="signup">Local sign up</button></div>
+    </header>
+    <main class="preview-introduction">
+      <h1>Local simulator preview</h1>
+      <p>This separate preview preserves the browser-local workspace, earlier virtual History and owner-reported snapshot. Snapshot readings are not live; estimated days are not controller-confirmed evidence.</p>
+      <p>Your existing local login and records remain available in this same browser and website origin. They are not real cloud accounts and are never uploaded or converted by this page.</p>
+      <button class="button primary" data-enter>Open local preview →</button>
+      <section id="farmer-guide" aria-labelledby="guide-title">
+        <h2 id="guide-title">Preview farmer guide</h2>
+        <ol class="farmer-steps">
+          <li><strong>Log in locally.</strong><p>Use the account saved in this browser or create a local account. Keep its local recovery code safe.</p></li>
+          <li><strong>Browse species.</strong><p>Read Chicken, Itik and Pugo reference information.</p></li>
+          <li><strong>Review the reported snapshot.</strong><p>The current incubation is an owner-reported snapshot, not a connected batch assigned to your real account.</p></li>
+          <li><strong>Keep evidence separate.</strong><p>Earlier virtual records remain separate from that snapshot. No new Start, Stop or cloud record is created.</p></li>
+          <li><strong>Read the not-live warning.</strong><p>Days are estimated from reported Start and the device clock. Sensor values do not update.</p></li>
+        </ol>
+      </section>
+    </main>
+  </section>
+  <div id="app" class="app-shell adoption-shell repo-ui offline-app website-layout" hidden>
+    <div class="workspace adoption-workspace">
+      <aside id="website-sidebar" class="website-sidebar" aria-label="Local preview sidebar">
+        <div class="website-sidebar-brand"><img src="../../assets/logo.png" alt=""><strong>SmartHatch<small>Local simulator preview</small></strong></div>
+        <nav id="navigation" class="website-sidebar-nav" aria-label="Local preview navigation"></nav>
+      </aside>
+      <div class="website-main"><header class="adoption-topbar" aria-label="Screen header"></header><main id="content" tabindex="-1"></main></div>
+    </div>
+  </div>
+  <dialog id="modal"><div id="modal-content"></div></dialog>
+  <script src="elapsed-time.js"></script>
+  <script src="admin-config.js"></script>
+  <script src="account-boundary.js"></script>
+  <script src="app.js"></script>
+  <script src="admin-demo.js"></script>
+  <script src="account.js"></script>
+</body>
+</html>

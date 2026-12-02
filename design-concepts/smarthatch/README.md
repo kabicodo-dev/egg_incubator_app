@@ -2,14 +2,18 @@
 
 ## Current real-account readiness — 2026-12-02
 
-The website remains browser-local; real signup, sessions and cloud sync are
-unavailable. Browser-created administrators are not real authorization. The APK
-download is disabled pending a verified release. See
+Main-page login/signup now use only the real Auth adapter, with a clean unavailable
+state when explicit public configuration is missing. Verified mocked login stops
+at **Account ready / Record access unavailable**, never the simulator or admin.
+The preserved browser-local workspace is now at **`preview.html`**, clearly labeled
+**Local simulator preview**, using the same origin and unchanged account/History
+storage key. Browser-created administrators are not real authorization. The APK
+download remains disabled pending a verified release. See
 [REAL_ACCOUNT_READINESS.md](REAL_ACCOUNT_READINESS.md) for the fail-closed
 preparation boundary, local checks and implementation blockers. Historical
 deployment/release evidence below does not enable real accounts.
-The approved pinned SDK and mocked real Auth adapter are now present but opt-in
-only; no page activation, email-return choice, cloud workspace or sync is implied.
+No actual config/keys, hosted Auth access, email-return choice, recovery flow,
+cloud workspace or sync is enabled. Main and preview retain a no-network CSP.
 
 ## Preservation candidate scope — 2026-12-02
 

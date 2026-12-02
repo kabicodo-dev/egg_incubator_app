@@ -1,5 +1,68 @@
 # Real account / sync preparation — 2026-12-02
 
+## Latest: separate main-account and local preview pages
+
+User explicitly selected **Separate preview page**: real account entry on the
+main public landing; the preserved simulator on a clearly labeled separate page.
+Implemented locally only, following `eea4ed1`. **Choosing the main entry page is
+not choosing an email return page.** The deferred email decision is unchanged.
+
+- `/` / `index.html` keeps the public landing, photographs/videos and existing
+  theme. Login/signup/Get started now use only `main-account-page.js` and the
+  approved real Auth adapter. No local account, simulator, elapsed-time or local
+  admin module is loaded by this page. The pinned SDK loads without constructing
+  a client until explicit usable configuration and account entry exist.
+- Verified mocked login shows **Account ready / Record access unavailable**.
+  There are no records, settings, pending batch slots, simulated readings,
+  hardware controls, local-account conversion or real admin provisioning here.
+  Owner/monitor record APIs and batch-specific settings/slots belong to the
+  backend sibling and remain unavailable.
+- `preview.html` is the chosen minimal static filename. It has a clear local
+  simulator identity, a link back to main account entry, and the original local
+  workspace scripts/DOM. Root links explicitly name it **Local simulator
+  preview**. The original `smarthatch.virtual.accounts.v1` key and account/History
+  code are unchanged. Same directory/origin means existing browser-local data
+  remains accessible without copying, migration or upload. Using a different
+  port/domain/browser profile still creates a separate origin as before.
+- The existing reported snapshot, virtual History, local profile/recovery and
+  local admin exercise stay in preview only. The snapshot is not silently
+  registered or assigned to a real account. Local admin remains illustrative,
+  not a server permission. Preview retains `connect-src 'none'`.
+- Committed `public-config.js` is explicitly **null**, with no actual project
+  configuration or keys. Main shows a clean unavailable state and makes no
+  Auth request. The external config generator now includes the explicit
+  expected project reference in its generated object; it still refuses repository
+  output and never reads `.env`. No real config was generated.
+- Main also retains `connect-src 'none'` in this local-only artifact. A later
+  separately reviewed/authorized activation must supply public configuration
+  **outside the repository** and permit only the approved Auth origin in its
+  staged CSP. This task does not grant hosted access or silently enable wildcard
+  connections. The historical stage helper currently copies the null stub.
+- No callback URL consumption, redirect target, `emailRedirectTo`, recovery/reset
+  flow, Auth persistence or token refresh was added. Signup can show pending
+  verification in mocks without claiming email was sent or hosted defaults work.
+  Unverified sessions can be explicitly cleared before another login attempt.
+
+### New checks for this page separation
+
+- `node --test design-concepts/smarthatch/account-boundary.test.cjs design-concepts/smarthatch/real-account-auth.test.cjs design-concepts/smarthatch/main-account-page.test.cjs design-concepts/smarthatch/admin-demo.test.cjs design-concepts/smarthatch/elapsed-time.test.cjs design-concepts/smarthatch/elapsed-ui.test.cjs`
+  — **59/59 passed**. Includes actual click/submit handler wiring with an injected
+  mock provider, unavailable config, ready-only login, logout, pending verification,
+  close-versus-late-response behavior, disjoint page scripts and unchanged local
+  account/batch readback with zero mutations. Main mocks forbid browser storage
+  and external network access.
+- `python -B design-concepts/smarthatch/static-readiness.test.py` — **5/5 passed**,
+  including an ephemeral loopback HTTP server: root/preview/config/scripts/fonts
+  serve successfully, vendor bytes are unchanged, and private/test helpers 404.
+- `python -B design-concepts/smarthatch/vendor-sdk.py` — **10 files verified**.
+- `git diff --cached --check` — passed.
+
+Browser visual checks **NOT RUN**: no browser skill/tool is exposed in this
+session. Mock DOM wiring and loopback HTTP checks are not browser rendering,
+accessibility or hosted Auth certification. No external network was used in this
+page-separation follow-up. Deployment/staging, hosted Auth/email, record APIs,
+APK/native and hardware checks remain **NOT RUN / BLOCKED** as scoped above.
+
 ## Approved local SDK/Auth preparation follow-up
 
 User approved local implementation of pinned, self-hosted Supabase JS **2.120.0**,
@@ -48,7 +111,7 @@ authorized by the local implementation approval.
   helper was not run and still has the external APK/deployment dependencies
   described below.
 
-### Deliberately not activated
+### At SDK-preparation commit `eea4ed1` (historical page state)
 
 `index.html` does **not** load the SDK, real adapter or generated configuration;
 the existing source-selected `WebsiteAccounts` remains `local`. All current
@@ -56,9 +119,8 @@ browser accounts, virtual History and reported snapshot remain unchanged.
 Even a verified real Auth session cannot enter the real workspace, sync records
 or authorize an administrator: those adapter methods always fail closed.
 
-**Parent decision needed before page wiring:** how should users explicitly enter
-real-account mode while retaining separately identified local simulator access?
-This implementation does not silently switch the website or relabel local users.
+The then-open page-entry decision was later answered by the user's explicit
+separate-preview-page choice; see the latest section above.
 
 Email callback processing/return-page selection, redirect parameters, recovery/
 reset flow and native app deep links are **BLOCKED / NOT IMPLEMENTED**. No
