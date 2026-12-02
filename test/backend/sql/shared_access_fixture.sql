@@ -43,11 +43,17 @@ on public.incubator_sessions(status) where status = 'Active';
 alter table public.incubator_sessions enable row level security;
 alter table public.active_settings enable row level security;
 alter table public.sensor_readings enable row level security;
+alter table public.incubator_presets enable row level security;
 create policy legacy_open on public.incubator_sessions using (true) with check (true);
 create policy legacy_open on public.active_settings using (true) with check (true);
 create policy legacy_open on public.sensor_readings using (true) with check (true);
+create policy reference_read on public.incubator_presets for select using (true);
 grant all on all tables in schema public to public, anon, authenticated;
 grant all on all sequences in schema public to anon, authenticated;
+-- Emulate Supabase's historically broad defaults for subsequently added objects.
+alter default privileges in schema public grant all on tables to anon, authenticated;
+alter default privileges in schema public grant all on functions to anon, authenticated;
+alter default privileges in schema public grant all on sequences to anon, authenticated;
 -- Column grants deliberately survive a naive table-only REVOKE.
 grant update (eggs_hatched) on public.incubator_sessions to public;
 grant insert (current_temperature) on public.sensor_readings to anon;
@@ -58,3 +64,9 @@ insert into auth.users values
 ('00000000-0000-0000-0000-000000000003','stranger@example.invalid',now(),false),
 ('00000000-0000-0000-0000-000000000004','unverified@example.invalid',null,false),
 ('00000000-0000-0000-0000-000000000005','anonymous@example.invalid',now(),true);
+-- Synthetic legacy records must survive without automatic session linkage.
+insert into public.active_settings(egg_type,target_temperature,target_humidity,incubation_days)
+values ('Chicken',37.5,55,21);
+insert into public.sensor_readings(current_temperature,current_humidity)
+values (36.3,51);
+insert into public.incubator_presets(egg_type) values ('Chicken'),('Duck'),('Quail');

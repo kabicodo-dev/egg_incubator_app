@@ -7,6 +7,7 @@ const root = new URL('../../', import.meta.url);
 const read = path => readFileSync(new URL(path, root), 'utf8');
 const draft = read('supabase/drafts/shared-access-review/containment.sql');
 const runner = read('test/backend/shared_access_local_sql.mjs');
+const batch = read('supabase/drafts/shared-access-review/batch_access.sql');
 
 test('unapplied unsafe candidate is quarantined with original Git blob bytes', () => {
   assert.equal(existsSync(new URL('supabase/migrations/20261203090000_shared_access_hardening.sql', root)), false);
@@ -53,4 +54,55 @@ test('runner refuses remote engines and uses isolated cached image without pulls
 test('SQL harness never replays remote_schema or original hardening', () => {
   assert.doesNotMatch(runner, /remote_schema|original_20261203090000/);
   assert.match(runner, /shared_access_assertions.sql/);
+});
+test('batch tables reference existing sessions without legacy row updates', () => {
+  assert.equal((batch.match(/references public.incubator_sessions\(id\) on delete restrict/g) ?? []).length, 2);
+  assert.doesNotMatch(batch, /\b(update|insert into|delete from) public\.(active_settings|sensor_readings)\b/i);
+  assert.match(batch, /create table public.incubation_batch_settings/);
+  assert.match(batch, /create table public.incubation_batch_readings/);
+});
+test('new tables have scoped reads only and no telemetry ingestion grants/RPC', () => {
+  assert.match(batch, /batch_settings_read[\s\S]*?using \(public.incubation_can_read\(session_id\)\)/);
+  assert.match(batch, /batch_readings_read[\s\S]*?using \(public.incubation_can_read\(session_id\)\)/);
+  assert.doesNotMatch(batch, /grant (insert|update|delete|all)/i);
+  assert.doesNotMatch(batch, /create or replace function public\.\w*(ingest|upload)/);
+});
+test('every re-enabled RPC uses verified identity at initialization', () => {
+  const functions = [...batch.matchAll(/create or replace function public\.(shared_\w+)\([\s\S]*?as \$\$([\s\S]*?)\$\$;/g)];
+  assert.equal(functions.length, 6);
+  for (const [, name, body] of functions) {
+    assert.match(body, /v_uid uuid := public.incubation_require_verified_uid\(\)/, name);
+  }
+  assert.match(batch, /other shared RPCs[\s\S]*remain disabled/);
+});
+test('approved slot rule ignores expired pending memberships', () => {
+  assert.match(batch, /m.status = 'active' or \(m.status = 'pending' and m.expires_at > now\(\)\)/);
+  assert.match(batch, /status='pending' and expires_at <= now\(\)/);
+  assert.match(batch, /'invitation_expired'/);
+});
+test('mutation RPCs serialize on session locks and recheck authorization', () => {
+  for (const name of ['shared_save_batch_settings', 'shared_invite_monitor', 'shared_revoke_monitor', 'shared_submit_result', 'shared_review_result']) {
+    const start = batch.indexOf(`function public.${name}(`);
+    const body = batch.slice(start, batch.indexOf('$$;', start));
+    assert.match(body, /for update/, name);
+    assert.ok((body.match(/not_authorized/g) ?? []).length >= 2, name);
+  }
+});
+test('approval completes cloud only; bounded immutable results and ownership', () => {
+  assert.match(batch, /set status='Completed',end_date=coalesce\(end_date,now\(\)\),eggs_hatched=new.eggs_hatched/);
+  assert.match(batch, /new.eggs_hatched > v_quantity/);
+  assert.match(batch, /result_immutable/);
+  assert.match(batch, /ownership_immutable/);
+  assert.match(batch, /Cloud lifecycle only/);
+});
+test('behavioral/concurrency harness is present without claiming execution', () => {
+  const sql = read('test/backend/sql/shared_access_batch_assertions.sql');
+  assert.match(sql, /BEHAVIORAL SQL TESTS, not yet executed/);
+  assert.match(sql, /expiry frees slot/);
+  assert.match(sql, /legacy history unassigned and unchanged/);
+  assert.match(sql, /monitor settings/);
+  const concurrency = read('test/backend/shared_access_concurrency.mjs');
+  assert.match(concurrency, /Promise.all/);
+  assert.match(concurrency, /monitor_limit_reached/);
+  assert.match(concurrency, /open_result_exists/);
 });

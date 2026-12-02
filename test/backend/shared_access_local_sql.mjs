@@ -2,6 +2,7 @@
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
+import { checkConcurrentBatchAccess } from './shared_access_concurrency.mjs';
 
 const root = new URL('../../', import.meta.url);
 const files = [
@@ -11,11 +12,16 @@ const files = [
   'supabase/drafts/shared-access-review/containment.sql',
   'test/backend/sql/shared_access_assertions.sql',
 ];
+const batchMode = process.argv.slice(2).join(' ') === '--run-disposable-local --batch-access';
+if (batchMode) {
+  files.push('supabase/drafts/shared-access-review/batch_access.sql',
+    'test/backend/sql/shared_access_batch_assertions.sql');
+}
 const run = (args, options = {}) => spawnSync('docker', args, {
   encoding: 'utf8', timeout: 120000, ...options,
 });
-if (process.argv.slice(2).join(' ') !== '--run-disposable-local') {
-  console.error('Explicit opt-in required: --run-disposable-local');
+if (!batchMode && process.argv.slice(2).join(' ') !== '--run-disposable-local') {
+  console.error('Explicit opt-in required: --run-disposable-local [--batch-access]');
   process.exit(2);
 }
 // Refuse remote Docker contexts as well as connection-string arguments.
@@ -51,6 +57,7 @@ try {
     '-v', 'ON_ERROR_STOP=1', '-d', 'postgres'], { input: sql, maxBuffer: 8 * 1024 * 1024 });
   if (result.status !== 0 || result.error) throw new Error(result.stderr || String(result.error));
   console.log(result.stdout);
+  if (batchMode) await checkConcurrentBatchAccess(name);
 } catch (error) {
   console.error(`FAIL: ${error.message}`);
   process.exitCode = 1;

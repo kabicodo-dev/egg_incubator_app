@@ -7,10 +7,19 @@
   Removes client writes and shared RPC execution; restores verified scoped reads
   only. Settings/readings remain unavailable because their batch scope is absent.
   This deliberately disables intended product flows rather than guessing decisions.
+- `batch_access.sql`: subsequent **local review subset**, applied after containment.
+  Implements the 2026-12-02 approved batch-specific settings and five reserved
+  pending/active slots, plus six hardened mutation RPCs. New batch tables avoid
+  assigning legacy global settings/readings. Owner approval completes the legacy
+  cloud record, not physical Stop. Telemetry ingestion and unrepaired RPCs remain
+  disabled. No new batch creation, ownership assignment or completed-result
+  correction API is enabled.
 
 The existing base shared-access migration remains historical and unchanged.
 Neither it nor this draft is safe to deploy as an end-to-end feature.
-No claims/backfill, transfer, row deletion, lifecycle changes or hardware actions.
+No claims/backfill, transfer, row deletion or hardware actions. The batch-access
+draft models the already-approved SHARE-01 cloud lifecycle; containment alone
+performs no lifecycle mutations.
 
 ## Repeatable disposable SQL harness
 
@@ -20,6 +29,7 @@ From repository root:
 node --test test/backend/shared_access_review_static_test.mjs
 node --check test/backend/shared_access_local_sql.mjs
 node test/backend/shared_access_local_sql.mjs --run-disposable-local
+node test/backend/shared_access_local_sql.mjs --run-disposable-local --batch-access
 ```
 
 The SQL runner requires an **already installed local Docker engine and already
@@ -36,9 +46,21 @@ table/column/sequence grants, RPC denial, owner/monitor/stranger/anonymous/unver
 visibility, revoked membership, owner-spoof UPDATE, cascade deletion, settings/
 telemetry write rejection and unchanged history/Active guard.
 
+The optional `--batch-access` run then applies `batch_access.sql` and executes
+`test/backend/sql/shared_access_batch_assertions.sql`, followed by multi-connection
+cap/submission/approval races in `test/backend/shared_access_concurrency.mjs`.
+Tests include FKs, no backfill, retained legacy rows, scoped batch reads, owner
+settings save, monitor denial, expiry notification/audit, identity checks for every
+enabled RPC, quantity bounds, returned-result preservation, owner approval,
+immutable ownership/final results, and unknown ownership retention.
+The single-active index is retained; cloud completion removes its row from the
+Active predicate without any physical command. New synthetic batches used by
+concurrency tests exist only in the disposable fixture.
+
 Pre-commit static tests are not SQL execution. Further feature-level transaction,
-concurrency, invitation, result correction/approval and hosted tests are blocked
-pending decisions, implementation and separate authorization.
+concurrency, invitation and result approval tests are supplied but execution
+is BLOCKED without local tooling. Completed-result correction and hosted
+verification remain separate implementation/authorization work.
 
 ## Rollback boundary
 

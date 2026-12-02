@@ -50,34 +50,76 @@ incomplete RPC identity wiring by denial, not by pretending every RPC was repair
 It intentionally breaks write/product flows. No row, owner, result, session status,
 end date or single-active index is altered. No hosted enforcement is claimed.
 
-## Narrow decisions/blockers — ask, do not choose
+## Approved answers and implementation slice — received 2026-12-02
 
-1. **Lifecycle compatibility:** SHARE-01 v0.2 §§3/7 explicitly says owner approval
-   shows Completed, keeps pending Active, and leaves manual-result 0.2 compatibility
-   separate. D07 says result-only receipts must not set Completed/end_date or
-   release the Active guard. Keep these as distinct APIs unless explicitly
-   superseded. For this cutover, should owner approval change legacy session
-   `status`/`end_date` (thereby releasing its unique Active guard), or should
-   Completed be result/History presentation only with session release separate?
-   This does not reopen approval of provisional results or owner review.
-2. **Completed-result correction contract:** already approved in SHARE-01 §2.1.
-   What append-only correction/version and readback/idempotency rules apply?
-   Do not ship Active-only approval/one-approved-ever as a substitute.
-3. **Legacy ownership and resource scope:** what explicitly verified mapping links
-   preserved records/accounts and unscoped readings/settings to their batch/unit?
-   Who may perform that separately authorized, audited assignment? No guess from
-   the lone confirmed account, latest Active, record dates or owner/admin wording.
-4. **Monitor slots:** the agreement says five active and refuses sixth invites;
-   implementation reserves pending+active slots. Confirm whether pending invites
-   reserve slots (and expiry notification behavior); do not merely relabel UI.
+Kath's explicit answers relayed by the coordinator:
 
-Already settled: verified monitor email, seven-day **invitation** expiry, five
-monitors, provisional submissions, owner-only approval/settings/Start and no
-ownership transfer in v0.2. No new accepted-membership expiry requirement inferred.
-SMTP/provider, main backup/conflict/transfer order, restricted recovery rehearsal,
-per-operation authorization and attribution, client compatibility, local SQL/
-concurrency testing and separately authorized hosted cutover remain gates.
-Anonymous account deletion is NOT part of this work or a routine deploy step.
+1. **Reserve pending slots:** unexpired pending + active memberships together
+   occupy at most five slots. Expired pending invitations free a slot. This
+   resolves the earlier pending-versus-active wording question; do not ask again.
+2. **Batch-specific settings:** each established batch owns its saved settings.
+   Choices for a new batch remain a separate draft until that batch is established.
+   No new physical-unit-level settings model is selected.
+
+**Lifecycle clarification (not a new approval):** SHARE-01 v0.2 §3 lines 74–90
+already intends batch Completed after owner approval, pending remains Active.
+The SQL draft implements that legacy cloud status/end_date transition; its
+existing partial unique index consequently no longer counts the completed row.
+This is not physical Stop, hardware Start permission, source-evidence release,
+or a DB02-MANUAL-RESULT-0.2 receipt. That separate result-only interface retains
+its own unchanged semantics (§7 lines 210–211; DB-02 delta lines 21–28).
+My initial question treating SHARE-01 completion as undecided is withdrawn.
+
+`supabase/drafts/shared-access-review/batch_access.sql` layers a reviewed subset
+over containment in the disposable harness, never automatic migrations:
+
+- New `incubation_batch_settings` and `incubation_batch_readings` reference
+  existing bigint sessions with restrictive FKs. No global legacy row is copied,
+  relinked, updated or removed. New batch drafts are not persisted by this API.
+- Only verified owner/accepted-monitor scoped reads. Settings mutation is an
+  owner-only audited RPC on an existing Active session. Numeric shape/finite
+  checks are not adoption of safety limits or species-profile authority.
+- Readings have **no client write grants or ingestion RPC**, including for
+  verified owners. Synthetic privileged inserts exist only in the test fixture.
+  Source/session trust, source-evidence schema and acquisition provenance remain
+  unimplemented; `received_at` is never represented as acquisition time.
+- Six redefined RPCs initialize via the verified-identity helper: settings save,
+  invite, accept, revoke, submit, review. Other existing shared RPCs remain
+  disabled; this is NOT complete application compatibility. Inbox/read lists
+  can be inspected through scoped tables in the harness; frontend wiring is absent.
+- Pending expiry is lazy on owner invite, with persistent owner notification and
+  audit. Five-slot enforcement excludes expired pending rows. Session locks
+  serialize invitation/accept/revoke, settings, submission and review operations.
+- Ownership is immutable, direct table/column writes and sequence access remain
+  denied to PUBLIC/anon/authenticated, and legacy assignments are not enabled.
+- Legacy presets keep existing reference-read visibility, but table/column writes,
+  TRUNCATE and sequence privileges are revoked too; catalog rows are preserved.
+- Result counts require known positive session quantity and bounded integer
+  counts. Provisional submissions do not complete sessions. Returns preserve
+  original submissions; approval completes the cloud record once, with audit.
+  Final results cannot be modified by this initial model.
+
+## Remaining gates — not reopened design questions
+
+- **Legacy mapping/assignment:** identify exact verified account/record mappings
+  and separately authorize an attributable assignment procedure. No guess from
+  the lone confirmed account, latest Active, dates or owner/admin wording.
+  Unassigned history and legacy global settings/readings remain preserved and
+  unavailable through normal client roles, not deleted or falsely attributed.
+- **Authoritative ingestion:** future mapping must validate session/source identity;
+  owner login alone is insufficient. Ingestion remains disabled; no hardware work.
+- **Completed-result corrections:** owner capability is already approved in
+  SHARE-01 §2.1, but revision/readback/idempotency implementation is deferred.
+  Its absence is an explicit initial-release limitation, not a reason to reopen
+  approval or block the initial immutable recording/approval model.
+- Outbound email/provider, frontend compatibility for new tables/RPCs, missing
+  list/inbox/mark RPC repair, selected profile provenance, local SQL/concurrency
+  execution, backup/conflict/transfer plan, restricted restore rehearsal and
+  separately authorized hosted cutover remain implementation/execution gates.
+  No automatic ledger repairs or anonymous account deletion are in scope.
+
+No unresolved settings-scope, slot-reservation or approval-completion product
+choice is being invented by this draft.
 
 ## Verification (this lane)
 
@@ -86,7 +128,15 @@ Anonymous account deletion is NOT part of this work or a routine deploy step.
 - Git blob of quarantined file matches original: `3c57f459ec039ff7c0300fd7d7113ee78b173da7`.
 - `node --test test/backend/shared_access_review_static_test.mjs`: 8/8 PASS
   after correcting its initial Windows CRLF/blob comparison failure (7/8).
-  Checks source safety properties only, not PostgreSQL parsing or RLS behavior.
+  Initial containment commit only; expanded batch-draft static checks are
+  separately reported in the follow-up handoff. These are source safety checks,
+  not PostgreSQL parsing or RLS behavior.
+- Follow-up expanded static suite: `node --test test/backend/shared_access_review_static_test.mjs`
+  **15/15 PASS**. `node --check` on `shared_access_local_sql.mjs` and
+  `shared_access_concurrency.mjs`: PASS. `git diff --check`: PASS.
+- `node test/backend/shared_access_local_sql.mjs --run-disposable-local --batch-access`:
+  **BLOCKED** at local Docker context preflight. No PostgreSQL assertions or
+  multi-connection races executed; no download/install/hosted fallback.
 - `Get-Command docker,psql,postgres,initdb,node,python -ErrorAction SilentlyContinue`:
   only Node/Python found. Common Docker/PostgreSQL install paths also absent.
 - Disposable runner: **BLOCKED**, no local Docker executable/context; no install
