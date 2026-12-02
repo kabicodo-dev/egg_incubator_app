@@ -241,7 +241,8 @@ class SupabaseService {
           'end_date': (endDate ?? DateTime.now()).toIso8601String(),
           'eggs_hatched': eggsHatched,
         })
-        .eq('id', sessionId);
+        .eq('id', sessionId)
+        .eq('status', 'Active');
   }
 
   // ── Stats ──

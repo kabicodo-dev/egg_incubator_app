@@ -8,7 +8,7 @@
 //   * a session row carries NO owner or device identity;
 //   * reads are unscoped, so every client sees every batch;
 //   * active_settings is a single global row shared by all clients;
-//   * a completion targets a batch by id only (no status guard).
+//   * completion targets only the named Active batch.
 //
 // These assert current behavior, not desired behavior: they are expected to
 // fail once per-device ownership (migration M2 in
@@ -293,15 +293,15 @@ void main() {
               'nondeterministic once anything reads them back');
     });
 
-    test('a completion targets a batch by id only, with no status guard',
+    test('a completion targets only the named Active batch',
         () async {
       await SupabaseService().completeSession(sessionId: 5, eggsHatched: 10);
 
       final patch = api.requests.last;
       expect(patch.method, 'PATCH');
       expect(patch.url.query, contains('id=eq.5'));
-      expect(patch.url.query, isNot(contains('status=eq')),
-          reason: 'known gap G5: any row can be rewritten, not just Active');
+      expect(patch.url.query, contains('status=eq.Active'),
+          reason: 'repeated completion must not overwrite completed history');
 
       final body = jsonDecode(patch.body) as Map<String, dynamic>;
       expect(body['status'], 'Completed');
