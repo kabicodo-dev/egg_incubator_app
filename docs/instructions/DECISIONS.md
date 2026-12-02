@@ -461,6 +461,36 @@ Omitted concepts and paper/presentation/media require an approved publication
 manifest before copying/publishing large assets. The
 [backlog](../planning/CONSOLIDATED_BACKLOG.md) tracks execution separately.
 
+### D37 — invitation slots and batch-specific settings, received 2026-12-02
+
+Source: explicit user answers relayed by the coordinating session on 2026-12-02.
+A pending invitation reserves a monitor slot. The maximum is **five unexpired
+pending invitations plus accepted active monitors combined**, not five accepted
+monitors with unlimited pending invitations. This clarifies SHARE-01 capacity;
+the seven-day invitation expiry and verified-email requirement remain unchanged.
+Saved settings are **batch-specific**. Choices for a new batch remain a separate
+draft until that batch is established; they must not overwrite an existing
+batch's saved settings. Backend implementation is being prepared as local drafts,
+not executed SQL or hosted verification.
+
+SHARE-01's owner approval of a provisional result means **cloud Completed**.
+That design choice is settled, not an unanswered lifecycle question. Cloud
+completion does not imply a physical Stop. The distinct manual-result 0.2 review
+retains its own result-only scope; do not rewrite it as SHARE-01 evidence.
+
+### D38 — self-hosted SDK and deferred email-return page, received 2026-12-02
+
+Same explicit-answer source as D37. Self-hosting **Supabase JS 2.120.0** is
+approved for the local/mock implementation. Website commits `6a2b113` and
+`eea4ed1` are reported to provide isolated adapter preparation plus vendored SDK
+licenses/integrity records. This is not approval of real page wiring, cloud
+sync, live administrator access, deployment or hosted activity.
+
+The email-return-page choice is **DEFERRED**. Callback/recovery page behavior and
+hosted redirect configuration are not approved; do not select or configure them.
+This narrow SDK approval does not approve the separate Auth-setting
+recommendation in D35 or supersede the hosted freeze.
+
 ## Current operating context — not a new contract approval
 
 ### ENV-01 — test and final backend targets, received 2026-11-06

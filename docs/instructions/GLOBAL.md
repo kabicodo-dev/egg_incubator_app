@@ -80,6 +80,12 @@ firmware image or physical test. Keep this file short; consult the linked source
   dependencies; dated task packets remain evidence, not competing live backlogs.
   Ask unresolved user choices rather than deciding them. Do not publish omitted
   concepts, paper or media assets without an approved file manifest.
+- Apply D37–D38: pending invitations reserve slots (unexpired pending + accepted
+  active maximum five); saved settings are batch-specific, new-batch choices a
+  separate draft until establishment. SHARE-01 owner approval means cloud
+  Completed, never physical Stop. Self-hosted Supabase JS 2.120.0 is approved
+  for local/mock work only; email-return page is deferred, not callback/recovery
+  or hosted-redirect approval.
 - Update the decision register when an explicit answer changes a decision:
   record source, scope, status and supersession. Never invent signatures or votes.
 - Owner-specific guidance below is a source-grounded review draft until the

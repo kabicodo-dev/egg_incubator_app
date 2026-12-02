@@ -15,7 +15,7 @@ historical task definitions or acceptance evidence. **Release is NOT ready.**
   accepted. **Blocked / deferred / NOT RUN** never count as completed.
 - Lane ownership is work coordination; Kath retains Flutter/backend ownership,
   Ally firmware/hardware, Cha/Mary historical backend attribution and paper work.
-- Direction source: [D33–D36](../instructions/DECISIONS.md). Main target is
+- Direction source: [D33–D38](../instructions/DECISIONS.md). Main target is
   `https://suopuhgtwyqkpupzvdng.supabase.co`; old test database is not the transfer
   target. Keep its isolated launcher pending deliberate retirement.
 - No more hosted activity, production mutation, push/merge/deploy, installation
@@ -27,12 +27,12 @@ historical task definitions or acceptance evidence. **Release is NOT ready.**
 | --- | --- | --- | --- | --- |
 | B01 | Refactor/config/quality gate/login-gate component; Kath | Merged locally recorded PRs 63–66 | None for preservation | Commits in release audit; no fresh Flutter or native pass claimed here |
 | B02 | Legacy write guard PR 68 `13a284e`; backend lane / Kath | Preserved partial candidate; not merged | B03; guard overlap review | Negative write paths and migration-order review; old candidate alone is insufficient |
-| B03 | Shared schema/models/service/UI PR 69 `9e3959b` + hardening `32d8411`; backend lane / Kath | Preserved; local security/alignment review in progress | B02 reconciliation, B06, B07, U01–U03 | Exact SQL dependency/order/diff, isolated negative authorization/concurrency tests; hosted NOT RUN |
-| B04 | Shared instructions/docs PR 70 `86dfd1c`; documentation lane | Preserved; current corrections and release audit prepared locally, not merged | Lane result handoff | Relative-link/diff checks; historical ZIP explicitly stale; no whole-project completion |
+| B03 | Shared schema/models/service/UI PR 69 `9e3959b` + hardening `32d8411`; backend lane / Kath | `03df097` quarantines unsafe SQL; approved batch-schema/slot-semantics draft implementation in progress | B02 reconciliation, B06, B07, U01–U03, D37 | 8 static checks passed (reported); SQL execution BLOCKED, no Docker/Postgres; hosted NOT RUN. Static checks do not prove runnable migrations |
+| B04 | Shared instructions/docs PR 70 `86dfd1c`; documentation lane | Backlog/audit `85c2f92` committed locally; later explicit-answer update in this commit | Lane result handoff | Initial 90 relative links / 0 missing and diff check PASS; follow-up checks separately reported; historical ZIP stale |
 | B05 | Website source PR 71 `3f7ece2`; website lane / Kath | Preserved; not merged | B08; U04–U05 | Explicit source/public file list and tests; browser-local roles are not server authorization |
-| B06 | Flutter real auth entry; auth-entry lane / Kath | In progress | B01 component, U02 Auth policy, B03 access contract | Startup without anonymous creation, verified/nonanonymous gate, logout/auth-change isolation; focused tests and analysis; hosted/native NOT RUN |
-| B07 | Flutter shared routing and account scoping; shared lane / Kath | In progress | B03, B06, U01 identity assignment | Route/service tests for owner/monitor/stranger/revoked, cache clearing, correct record/readings scope; no physical claims |
-| B08 | Website account adapter/sync readiness; website lane / Kath | In progress | B03, B06 contract, U02, U04 | Document local versus hosted identity, failure/isolation tests, no client role grant or pretend sync; deployment NOT RUN |
+| B06 | Flutter real auth entry; auth-entry lane / Kath | Locally implemented `28a4498`; integrated cherry-pick `2f0935f`, not production merged | B01 component, U02 Auth policy, B03 access contract | 154 targeted tests passed, clean analysis reported; integrated full-suite acceptance remains open; hosted/native NOT RUN |
+| B07 | Flutter shared routing and account scoping; shared lane / Kath | Local `49dc779`, integrated `ad556fd`; regression child repairing failures | B03, B06, U01 identity assignment | 66 targeted tests passed; full suite 557 passed / 68 failed (reported). No integrated full PASS; rerun after repairs, preserve negative scope/route tests |
+| B08 | Website account adapter/sync readiness; website lane / Kath | Adapter preparation `6a2b113` + SDK/vendor `eea4ed1`; NO real page wiring/sync/admin | B03, B06 contract, U02, U04, D38 | 50 JS tests + 4 static checks passed (reported); self-hosted JS 2.120.0 approved for local/mock work only; callback/recovery/hosted redirects not approved; deployment NOT RUN |
 | B09 | Main schema/data/account transfer; Kath + authorized project operator | Blocked, no execution | B02–B08, U01–U03, approved backup/conflict/rollback manifest | Later separately authorized backup, reconciliation, migration/readback and negative security tests; nothing transferred |
 | B10 | Delete 65 anonymous accounts; authorized operator | Approved but deferred; NOT executed | U03 reauthorization to resume hosted activity and exact cleanup plan | Prior DELETE syntax failure removed no rows; attributable later result required, no account fields in docs |
 | B11 | Auth-setting recommendation/email delivery; Kath | Recommendation NOT approved; hosted verification NOT RUN | U02, U03 | User-selected settings/sender/redirect scope before configuration; signup/verification/recovery tests later |
@@ -44,19 +44,34 @@ historical task definitions or acceptance evidence. **Release is NOT ready.**
 | B17 | Original reading/source/time/freshness, incident acknowledgement and notifications; Kath + Ally | Partial seams/design, remaining mappings/policies open | B14, legacy Q02–Q04/Q08, source cadence | Scoped batch/source queries, unknown-time handling and persistent negative/recovery tests; no fabricated thresholds |
 | B18 | Formal shared-contract adoption/distribution; relevant owners | Scoped reviews received; joint amendment adoption not established | Legacy Q10/Q11; exact bytes | Actual dated dispositions and acknowledgements; preserve manual-result 0.2/M08 prior review, no repeat approvals |
 | B19 | Physical/research/usability/outcome evidence; Ally/qualified reviewer, research owner/Cha | NOT RUN in this lane; no fabricated completion | Legacy Q13/Q14, B15 and separate study approval | Actual attributable records only; owner reports and media are not new measured outcomes |
-| B20 | GitHub issue triage/release manifest and integration; coordinator + Kath | Local issue mapping only; no GitHub mutation | Lane commits/results, U04–U07 | Review exact diff/commits, reconcile overlapping migrations, run integrated checks; no close/merge/push now |
+| B20 | GitHub issue triage/release manifest and integration; coordinator + Kath | Local integration branch from `32d8411`, head `ad556fd`; regression fixes in progress, no GitHub mutation | Lane commits/results, U04–U07 | Backend/auth/docs/shared cherry-picks reported, see audit addendum; website not claimed integrated. No integrated full PASS, close/merge/push/deploy |
+
+### Settled choices and reported verification boundary
+
+Later explicit user answers, 2026-12-02 (D37–D38): pending invitation reserves a
+slot; **unexpired pending + accepted active maximum five**. Saved settings are
+batch-specific; new-batch choices stay a separate draft until establishment.
+SHARE-01 owner approval means **cloud Completed**, not physical Stop; this is
+settled and not an unanswered choice. Self-hosted Supabase JS **2.120.0** is
+approved for local/mock implementation. Email-return-page choice is **DEFERRED**,
+so callback/recovery/hosted redirects are not approved. Preserve the distinct
+manual-result 0.2 review as historical, separately scoped evidence.
+
+Lane test counts above are supplied by the coordinator, not rerun by this docs
+lane. Targeted/static passes do not resolve the shared full-suite failures or
+establish integrated, executed-SQL, hosted, native or physical acceptance.
 
 ## Pending user choices — request answers, do not select defaults
 
 | ID | Narrow question / decision owner | Current boundary |
 | --- | --- | --- |
 | U01 | Kath: what attributable account/record mapping and treatment are intended for unowned session 4? | No assignment guessed; avoid private identifiers in public docs |
-| U02 | Kath: accept/change the specific Auth-setting recommendation and choose sender/verification/redirect/admin-provisioning scope when ready? | Recommendation not approved; self-signup/one-time verification and SHARE-01 design are already approved, not questions to reopen |
+| U02 | Kath: remaining Auth-setting/sender/admin-provisioning choices, only when ready; email-return page explicitly DEFERRED | No callback/recovery/hosted-redirect approval. SDK 2.120.0 local/mock self-hosting is approved; self-signup/verification, slot rule, batch-specific settings and SHARE-01 cloud completion are settled, not questions to reopen |
 | U03 | Kath: when ready, approve which exact hosted transfer/cleanup plan, backup/conflict/rollback sequence and operator? | **No more hosted activity now.** Anonymous deletion approval remains valid but deferred; do not ask for another blanket approval or execute it |
 | U04 | Kath: which omitted concept variants and paper/presentation sources belong in source history, and which final binary deliverables belong in release assets? | No manifest approved; historical variants not silently adopted/retired |
 | U05 | Kath/Cha: approve a per-file publication manifest, licensing/privacy review and retention location for selected media/documents/generated reports? | No bulk copy/publish, Git LFS installation, large binaries or external upload |
 | U06 | Ally/Kath: supply the missing requested current firmware artifact and identify the selected same-revision package; resolve only remaining lifecycle/layout/source facts? | Do not request programmer identity again or operate occupied hardware |
-| U07 | Kath/coordinator: after lane review, which exact commits and release scope should be integrated/published, and should the historical test launcher be deliberately retired later? | No merge/push/deploy; retain launcher now |
+| U07 | Kath/coordinator: after local integration/regression review, which exact release scope should be published, and should the historical test launcher be deliberately retired later? | Local cherry-pick integration is underway, not a production merge; no push/deploy; retain launcher now |
 
 ## Legacy task and issue reconciliation
 
@@ -76,13 +91,15 @@ standalone batch programmed by Ally. Neither packet authorizes new work now.
 
 Local issue candidates, **not GitHub issue state assertions**:
 
-- Anonymous normal startup despite merged gate component → B06.
+- Anonymous startup at recorded development baseline → B06 local fix supplied;
+  integrated regression acceptance remains open, not a claim the local fix is absent.
 - Legacy direct Completed/write paths versus provisional owner-approval and
   result-only contracts → B02/B03/B07; preserve differing contract scopes.
 - Global latest-reading/session/settings queries and invalid Start/unknown profile
   fallbacks → B07/B17; recheck owning files after refactor before any fix.
 - Migration base assumptions, permissive policies, actor/role/ownership bypasses,
-  shared versus legacy guard overlap → B02/B03/B09.
+  shared versus legacy guard overlap → B02/B03/B09; unsafe SQL now quarantined,
+  execution blocked; approved settings/slot semantics are being drafted.
 - Website browser-local account/admin state cannot establish Supabase roles or
   cross-device cloud sync → B08/B11.
 - Missing current Ally source/native Bluetooth/time evidence → B14/B15.

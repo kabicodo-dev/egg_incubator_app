@@ -78,6 +78,16 @@ The service has existing direct settings/session operations. Those observations
 are not the proposed protected offline bootstrap, durable outbox, result-only
 API or verified secure installation architecture.
 
+Later 2026-12-02 lane reports advance local implementation only: auth `28a4498`,
+shared `49dc779`, backend quarantine `03df097`, website adapter/vendor
+`6a2b113` + `eea4ed1`. Shared full-suite failures remain open (557 pass / 68
+fail); regression repair is on integrated `ad556fd`, not a full PASS.
+Batch-specific settings and combined pending/accepted five-slot capacity are
+now approved semantics (D37), with backend draft implementation in progress.
+SHARE-01 owner approval sets cloud Completed, not physical Stop. Approved
+self-hosted JS 2.120.0 local/mock preparation (D38) is not website page wiring,
+cloud sync/admin, callback/recovery approval or hosted redirect configuration.
+
 `arduino/SmartHatch_Uno/` and `arduino/SmartHatch_Combined/` both exist. Do not
 choose the production/flashed image by filename or delete one as redundant.
 `supabase/migrations/` is local migration history, not a live schema/policy audit.

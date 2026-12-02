@@ -103,6 +103,17 @@ In the inspected checkout:
 These observations must be rechecked after merges; they are not assertions about
 Ally's or Cha's separate checkout.
 
+**Later 2026-12-02 coordinator handoff:** auth source `28a4498` is locally
+implemented (154 targeted tests passed, clean analysis reported); shared source
+`49dc779` has 66 targeted passes but full-suite **557 passed / 68 failed**.
+Regression repair is in progress on integrated `ad556fd`; no integrated full
+PASS is claimed. Backend `03df097` quarantines unsafe SQL; execution remains
+blocked without Docker/Postgres. Website `6a2b113` + `eea4ed1` prepares an
+isolated adapter and approved self-hosted SDK, not real page wiring/sync/admin.
+These are coordinator-reported lane results, not tests rerun by this docs lane.
+D37–D38 record the newly answered capacity/settings/SDK scope and deferred
+email-return page; the backlog holds current verification gates.
+
 ## Read in this order
 
 1. [Decision register](DECISIONS.md): settled answers, qualifications and sources.

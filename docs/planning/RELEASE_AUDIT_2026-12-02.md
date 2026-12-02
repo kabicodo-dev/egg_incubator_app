@@ -117,3 +117,39 @@ outside this commit pending provenance/publication review.
 
 No GitHub issues were queried, edited, closed or created. Remaining local issue
 mapping and user questions are maintained in the backlog, not duplicated here.
+
+## Later coordinator handoff — 2026-12-02 addendum
+
+This addendum advances the initial snapshot above without rewriting its original
+evidence or the older contract/review records. Explicit user answers are recorded
+in D37–D38. Pending invitations reserve slots; combined unexpired pending and
+accepted active monitors are limited to five. Saved settings are batch-specific,
+with new-batch choices kept as a separate draft until establishment. SHARE-01
+owner approval means cloud Completed, not physical Stop; this is settled.
+Self-hosted Supabase JS 2.120.0 is approved for local/mock work only.
+Email-return-page choice is DEFERRED; callback/recovery/hosted redirects are not
+approved. Main single-active **unique index still EXISTS** in the supplied
+inventory; no new hosted check was made.
+
+| Lane | Delivered revision and coordinator-reported checks | Remaining boundary |
+| --- | --- | --- |
+| Backend | `03df097` quarantines unsafe SQL; 8 static checks passed | SQL execution BLOCKED without Docker/Postgres; batch-schema and slot-semantics drafts in progress, not executed/deployed |
+| Auth | `28a4498`; 154 targeted tests passed, clean analysis | Local implementation, not production merge or hosted/native verification |
+| Shared | `49dc779`; 66 targeted passes; full suite **557 passed / 68 failed** | Regression child fixing on integrated `ad556fd`; no integrated full PASS |
+| Website | `6a2b113` + `eea4ed1`; 50 JS tests and 4 static checks passed; adapter and vendored SDK licenses/integrity reported | No real page wiring, sync or live admin; SDK approval does not approve callback/recovery/hosted redirects |
+
+Local `git log -6 --format="%h %s" ad556fd` confirms the parent integration
+lineage: base `32d8411`, backend `6897e0d` (source `03df097`), auth `2f0935f`
+(source `28a4498`), docs `d89cef1` + `648523b` (sources `86dfd1c` + `85c2f92`),
+shared `ad556fd` (source `49dc779`). These are local cherry-picks, **not** merges
+into `origin/development` or production. Website commits are not claimed to be
+in this lineage. `git show -s --format="%h %s"` confirmed all five delivered lane
+source commits exist locally; no fetch/network operation was needed.
+
+This documentation-only follow-up edits shared instructions/backlog/audit only.
+Fresh Python path-resolution check: **39 relative links across six changed
+Markdown files, zero missing**; external URLs/anchors not validated.
+`git diff --check`: **PASS**, exit 0 (LF/CRLF normalization warnings only).
+The initial 90-link result above remains attributed to the initial audit.
+Lane runtime/static counts are coordinator reports, **not reruns here**.
+Hosted/SQL/native/hardware testing remains NOT RUN in this lane. No push.
