@@ -43,8 +43,14 @@ class _FakeSupabaseApi extends http.BaseClient {
         if ('${s['id']}' == value) s.addAll(body);
       }
       return http.StreamedResponse(
-        const Stream.empty(),
-        204,
+        Stream.value(
+          utf8.encode(
+            jsonEncode(<Map<String, dynamic>>[
+              {'id': int.tryParse(value ?? '')},
+            ]),
+          ),
+        ),
+        200,
         request: row,
         headers: {'content-type': 'application/json'},
       );
@@ -74,6 +80,8 @@ class _FakeSupabaseApi extends http.BaseClient {
       body = wantsSingle
           ? (rows.isEmpty ? 'null' : jsonEncode(rows.first))
           : jsonEncode(rows);
+    } else if (row.url.path.contains('/auth/v1/token') && row.method == 'POST') {
+      body = jsonEncode(_verifiedSession());
     } else {
       body = wantsSingle ? '{"id": 42}' : '[]';
     }
@@ -86,6 +94,24 @@ class _FakeSupabaseApi extends http.BaseClient {
     );
   }
 }
+
+/// A verified, registered, non-anonymous session for sign-in gate tests.
+Map<String, dynamic> _verifiedSession() => {
+  'access_token': 'fictional-access-token',
+  'refresh_token': 'fictional-test-refresh-token',
+  'token_type': 'bearer',
+  'expires_in': 3600,
+  'user': {
+    'id': '00000000-0000-4000-8000-000000000001',
+    'aud': 'authenticated',
+    'email': 'farmer@example.invalid',
+    'created_at': '2026-11-06T00:00:00Z',
+    'email_confirmed_at': '2026-11-06T00:00:00Z',
+    'is_anonymous': false,
+    'app_metadata': <String, dynamic>{},
+    'user_metadata': <String, dynamic>{},
+  },
+};
 
 /// Keeps Supabase's auth storage in memory: the real one needs
 /// SharedPreferences, which no plugin channel serves inside a test.
@@ -126,8 +152,12 @@ void main() {
     );
   });
 
-  setUp(() {
+  setUp(() async {
     // Each test asserts on the requests made by THAT test only.
+    api.requests.clear();
+    // Sign in as a verified, registered user so completion is authorised.
+    await Supabase.instance.client.auth
+        .setSession('fictional-test-refresh-token');
     api.requests.clear();
   });
 
