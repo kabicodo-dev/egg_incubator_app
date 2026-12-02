@@ -1,26 +1,29 @@
 # SmartHatch project context
 
-Updated: 2026-11-06. Source-grounded orientation, not a new contract/adoption record.
+Updated: 2026-12-02. Source-grounded orientation, not a new contract/adoption record.
 
 ## Backend environments
 
 Kath confirmed **smarthatch-test** is testing only and the separate **egg
 incubator** project is final/production. She supplied test reference
 `zbwntspdecngnicllwlw` (standard API URL
-`https://zbwntspdecngnicllwlw.supabase.co`). No final-project reference is inferred.
+`https://zbwntspdecngnicllwlw.supabase.co`). This is the historical test target.
 See the [dated execution record](../handoff/2026-11-06/hardware-readiness/README.md).
 
 **Update 2026-12-02:** Kath directed that accounts, records and owner/monitor
 access move toward the separate main production project and that the test database
-become historical. This is a transfer direction only: the main-project reference,
-backup/conflict plan, schema/data procedures and execution authorization are still
-required. Do not infer that data has moved or point configuration at production
-without a separately approved plan. See D33 in the decision register.
+become historical. She subsequently supplied main reference
+`suopuhgtwyqkpupzvdng`, URL `https://suopuhgtwyqkpupzvdng.supabase.co`.
+Disregard the test database as transfer target, but keep its isolated launcher
+until deliberate retirement. Backup/conflict handling, schema/data procedures and
+execution authorization remain gates. Only read-only hosted inventory was
+approved; no more hosted activity now. No transfer or production mutation is
+claimed. See D33–D36 and the [consolidated backlog](../planning/CONSOLIDATED_BACKLOG.md).
 
 The separate `lib/backend_test.dart` launcher is restricted to that test URL and
 has no .env/global-session fallback. It reuses the existing account form with a
 standalone memory-only client; login does not enter record/admin/hardware routes.
-Normal startup/frontend remain unchanged. Local tests do not establish hosted
+That launcher's isolation does not describe normal startup. Local tests do not establish hosted
 email/Auth/RLS behavior or hardware readiness. Test client key setup, actual
 hosted test scope, environment-asset migration and native prerequisites remain
 separate gates; no test data or accounts have been created by this execution.
@@ -83,9 +86,11 @@ historical alternatives, not the current selection. See
 
 In the inspected checkout:
 
-- `lib/main.dart` initializes Flutter/environment/Supabase, anonymously signs in
-  if no session exists, then starts the app. This is observed code, not proof of
-  approved provisioning or least-privilege authorization.
+- At locally recorded `origin/development` `7469fec`, `lib/main.dart` uses build-time
+  Supabase settings (not a bundled `.env`) but still signs in anonymously if no
+  session exists. PR 66 merged a tested login-gate component, not complete
+  production startup wiring. The auth-entry lane is in progress; no merged fix
+  or hosted Auth verification is claimed.
 - Screens are split under `lib/screens/`; controllers, services and presentation
   models/widgets are separate. Use the [code lookup](PROJECT_STRUCTURE.md).
 - Serial code and protocol parsing exist. `ClassicSppByteTransport` explicitly

@@ -1,0 +1,92 @@
+# SmartHatch consolidated backlog
+
+Updated **2026-12-02**. Maintainer: documentation/release-audit lane; integration
+coordinator updates this file when exact lane results arrive. This is the single
+current execution index, not a replacement for attributed decisions, contracts,
+historical task definitions or acceptance evidence. **Release is NOT ready.**
+
+## Status and authority
+
+- **Merged** means ancestor of the locally recorded `origin/development`
+  `7469fec`; it does not mean deployed or accepted end-to-end.
+- **Preserved** means source committed on the identified branch, not merged,
+  security-complete or deployment-ready.
+- **In progress** means a lane is assigned, not its unreported implementation
+  accepted. **Blocked / deferred / NOT RUN** never count as completed.
+- Lane ownership is work coordination; Kath retains Flutter/backend ownership,
+  Ally firmware/hardware, Cha/Mary historical backend attribution and paper work.
+- Direction source: [D33–D36](../instructions/DECISIONS.md). Main target is
+  `https://suopuhgtwyqkpupzvdng.supabase.co`; old test database is not the transfer
+  target. Keep its isolated launcher pending deliberate retirement.
+- No more hosted activity, production mutation, push/merge/deploy, installation
+  or hardware operations now. Ask the unresolved choices below.
+
+## Current work, dependencies and closure evidence
+
+| ID | Work / responsible owner or lane | Status | Depends on | Required verification / next evidence |
+| --- | --- | --- | --- | --- |
+| B01 | Refactor/config/quality gate/login-gate component; Kath | Merged locally recorded PRs 63–66 | None for preservation | Commits in release audit; no fresh Flutter or native pass claimed here |
+| B02 | Legacy write guard PR 68 `13a284e`; backend lane / Kath | Preserved partial candidate; not merged | B03; guard overlap review | Negative write paths and migration-order review; old candidate alone is insufficient |
+| B03 | Shared schema/models/service/UI PR 69 `9e3959b` + hardening `32d8411`; backend lane / Kath | Preserved; local security/alignment review in progress | B02 reconciliation, B06, B07, U01–U03 | Exact SQL dependency/order/diff, isolated negative authorization/concurrency tests; hosted NOT RUN |
+| B04 | Shared instructions/docs PR 70 `86dfd1c`; documentation lane | Preserved; current corrections and release audit prepared locally, not merged | Lane result handoff | Relative-link/diff checks; historical ZIP explicitly stale; no whole-project completion |
+| B05 | Website source PR 71 `3f7ece2`; website lane / Kath | Preserved; not merged | B08; U04–U05 | Explicit source/public file list and tests; browser-local roles are not server authorization |
+| B06 | Flutter real auth entry; auth-entry lane / Kath | In progress | B01 component, U02 Auth policy, B03 access contract | Startup without anonymous creation, verified/nonanonymous gate, logout/auth-change isolation; focused tests and analysis; hosted/native NOT RUN |
+| B07 | Flutter shared routing and account scoping; shared lane / Kath | In progress | B03, B06, U01 identity assignment | Route/service tests for owner/monitor/stranger/revoked, cache clearing, correct record/readings scope; no physical claims |
+| B08 | Website account adapter/sync readiness; website lane / Kath | In progress | B03, B06 contract, U02, U04 | Document local versus hosted identity, failure/isolation tests, no client role grant or pretend sync; deployment NOT RUN |
+| B09 | Main schema/data/account transfer; Kath + authorized project operator | Blocked, no execution | B02–B08, U01–U03, approved backup/conflict/rollback manifest | Later separately authorized backup, reconciliation, migration/readback and negative security tests; nothing transferred |
+| B10 | Delete 65 anonymous accounts; authorized operator | Approved but deferred; NOT executed | U03 reauthorization to resume hosted activity and exact cleanup plan | Prior DELETE syntax failure removed no rows; attributable later result required, no account fields in docs |
+| B11 | Auth-setting recommendation/email delivery; Kath | Recommendation NOT approved; hosted verification NOT RUN | U02, U03 | User-selected settings/sender/redirect scope before configuration; signup/verification/recovery tests later |
+| B12 | Session 4 ownership reconciliation; Kath | Blocked; unowned record must be preserved | U01, B09 | Attributed account-to-record mapping and evidence, not arbitrary assignment or duplicate Start |
+| B13 | Omitted concept variants and paper/presentation/media; docs lane + Kath/Cha | Read-only inventory complete; publication undecided | U04–U05 | Approved per-file manifest, privacy/license/source-integrity/dependency review; audit below; no large artifacts copied |
+| B14 | Firmware/wire/source identity; Ally + Kath | Blocked on requested current Ally file / selected matching package | U06; existing review dispositions | Exact artifact/hash and compatible catalog/fixtures; candidate filename is not flashed-image evidence |
+| B15 | Android HC-05, lifecycle/clock and safe physical integration; Ally/Kath/qualified reviewer | NOT RUN / not authorized | B14, selected protocol, device inventory and separate safety/test approval | Actual device/firmware identity and attributable authorized results, never widget-test substitution |
+| B16 | Durable local storage/outbox/receipt/recovery; Kath, shared-contract owners | Partial preparation; open implementation/selection gates | Legacy Q06, exact manual-result contract, device inventory | Atomic commit/restart/retry/key-loss tests; package/device policy not silently selected |
+| B17 | Original reading/source/time/freshness, incident acknowledgement and notifications; Kath + Ally | Partial seams/design, remaining mappings/policies open | B14, legacy Q02–Q04/Q08, source cadence | Scoped batch/source queries, unknown-time handling and persistent negative/recovery tests; no fabricated thresholds |
+| B18 | Formal shared-contract adoption/distribution; relevant owners | Scoped reviews received; joint amendment adoption not established | Legacy Q10/Q11; exact bytes | Actual dated dispositions and acknowledgements; preserve manual-result 0.2/M08 prior review, no repeat approvals |
+| B19 | Physical/research/usability/outcome evidence; Ally/qualified reviewer, research owner/Cha | NOT RUN in this lane; no fabricated completion | Legacy Q13/Q14, B15 and separate study approval | Actual attributable records only; owner reports and media are not new measured outcomes |
+| B20 | GitHub issue triage/release manifest and integration; coordinator + Kath | Local issue mapping only; no GitHub mutation | Lane commits/results, U04–U07 | Review exact diff/commits, reconcile overlapping migrations, run integrated checks; no close/merge/push now |
+
+## Pending user choices — request answers, do not select defaults
+
+| ID | Narrow question / decision owner | Current boundary |
+| --- | --- | --- |
+| U01 | Kath: what attributable account/record mapping and treatment are intended for unowned session 4? | No assignment guessed; avoid private identifiers in public docs |
+| U02 | Kath: accept/change the specific Auth-setting recommendation and choose sender/verification/redirect/admin-provisioning scope when ready? | Recommendation not approved; self-signup/one-time verification and SHARE-01 design are already approved, not questions to reopen |
+| U03 | Kath: when ready, approve which exact hosted transfer/cleanup plan, backup/conflict/rollback sequence and operator? | **No more hosted activity now.** Anonymous deletion approval remains valid but deferred; do not ask for another blanket approval or execute it |
+| U04 | Kath: which omitted concept variants and paper/presentation sources belong in source history, and which final binary deliverables belong in release assets? | No manifest approved; historical variants not silently adopted/retired |
+| U05 | Kath/Cha: approve a per-file publication manifest, licensing/privacy review and retention location for selected media/documents/generated reports? | No bulk copy/publish, Git LFS installation, large binaries or external upload |
+| U06 | Ally/Kath: supply the missing requested current firmware artifact and identify the selected same-revision package; resolve only remaining lifecycle/layout/source facts? | Do not request programmer identity again or operate occupied hardware |
+| U07 | Kath/coordinator: after lane review, which exact commits and release scope should be integrated/published, and should the historical test launcher be deliberately retired later? | No merge/push/deploy; retain launcher now |
+
+## Legacy task and issue reconciliation
+
+The historical [34-card workqueue](../integration/remaining-task-workqueue/README.md)
+retains published **7 Completed / 9 Partial / 25 Not started / 1 Superseded** for
+its older portfolio. These are dated counts, not a new total for this backlog;
+102 planned cases are NOT RUN, and overlapping local checks are not independent
+task completions. Its line numbers/source fingerprints predate refactoring.
+
+Use the [Q01–Q14 packet](../integration/remaining-task-workqueue/REMAINING_DECISIONS_ALL_OWNERS.md)
+only with later decisions applied: Q01 numeric START response received; Q05
+manual-result 0.2 review/M08 advanced; Q07 old invite/session-reapproval proposal
+superseded for Kath's planning by approved account design; Q09 species content
+already approved and Quail 18 days; Q12 old test destination superseded by D33.
+Q13's old postponed-eggs wording does not negate the subsequently reported
+standalone batch programmed by Ally. Neither packet authorizes new work now.
+
+Local issue candidates, **not GitHub issue state assertions**:
+
+- Anonymous normal startup despite merged gate component → B06.
+- Legacy direct Completed/write paths versus provisional owner-approval and
+  result-only contracts → B02/B03/B07; preserve differing contract scopes.
+- Global latest-reading/session/settings queries and invalid Start/unknown profile
+  fallbacks → B07/B17; recheck owning files after refactor before any fix.
+- Migration base assumptions, permissive policies, actor/role/ownership bypasses,
+  shared versus legacy guard overlap → B02/B03/B09.
+- Website browser-local account/admin state cannot establish Supabase roles or
+  cross-device cloud sync → B08/B11.
+- Missing current Ally source/native Bluetooth/time evidence → B14/B15.
+- Omitted artifacts / stale archive and generated source references → B04/B13.
+
+No GitHub API/CLI, issue edits or new hosted inventory were used for this index.
+Exact branch and artifact evidence: [release audit](RELEASE_AUDIT_2026-12-02.md).

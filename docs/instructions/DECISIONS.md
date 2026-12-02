@@ -1,6 +1,6 @@
 # SmartHatch decision register — shared reading entry point
 
-Updated: 2026-11-01. This consolidates existing records; it is not the missing
+Updated: 2026-12-02. This consolidates existing records; it is not the missing
 formal team adoption register and does not replace an exact selected contract.
 An entry summarizes only its stated scope. Approval, implementation and test
 status must be recorded separately.
@@ -412,12 +412,54 @@ the continuing development target. Accounts, records and owner/monitor access ar
 included in the intended transfer. This supersedes the test-first destination in
 SHARE-01, D31, D32 and ENV-01 for planning only.
 
-No main-project reference, hosted write, schema deployment, account migration or
-production deployment is authorized or verified by this direction. The main-project
-identity, conflict/backup plan and exact transfer order remain unresolved. Do not
-fall back to an existing `.env`, silently point application configuration at a
-production project, or claim that data has already moved. A separately scoped
-migration plan and explicit execution authorization are still required.
+The initial transfer direction did not identify the main project. Later on
+2026-12-02 Kath supplied `suopuhgtwyqkpupzvdng`, standard API URL
+`https://suopuhgtwyqkpupzvdng.supabase.co`. Identity is now answered; do not ask
+again. Disregard the test database as transfer target, but preserve the old
+isolated test launcher until deliberate retirement. Conflict/backup handling and
+exact transfer order remain unresolved. Do not fall back to an existing `.env`,
+silently repoint configuration, or claim data moved. No hosted write, schema
+deployment, account migration or production deployment is authorized here.
+
+### D34 — hosted inventory boundary, received 2026-12-02
+
+Source: Kath's current conversation directions and supplied read-only inventory,
+relayed to the documentation lane by the coordinating session. Only read-only
+hosted inventory was approved. **No more hosted activity now**, including further
+read-only DB/Auth checks. This documentation lane made no hosted request.
+
+Received inventory: four public tables; sessions 1 (Completed), readings 0,
+settings 1, presets 3; no public functions/triggers; migration ledger 0 rows.
+A single-active **UNIQUE INDEX EXISTS**. Do not repeat a missing-trigger claim
+or infer hand-built schema solely from the empty ledger. Open permissive policies
+are a security finding, not approved access. Session 4 is unowned; no arbitrary
+assignment to an account is allowed. Inventory is a dated snapshot, not ongoing
+verification or evidence of deployed shared-access migrations. No private
+account fields are recorded.
+
+### D35 — anonymous deletion and Auth recommendations, received 2026-12-02
+
+Same conversation source as D34. Inventory reports 65 anonymous accounts and
+1 confirmed account (66 total). Kath approved anonymous-account deletion, but it
+is **deferred** while hosted activity is stopped. The earlier DELETE attempt
+failed with a syntax error; no rows were removed. Approval is not completion.
+The separate Auth-setting recommendation has **not** been approved. Do not
+change settings, delete accounts, or turn a recommendation into consent.
+
+### D36 — parallel local work and publication boundaries, received 2026-12-02
+
+Kath authorized parallel backlog work; unresolved choices must be asked, not
+decided by an agent. Preserve the original dirty `C:\egg_incubator_app` checkout;
+use isolated worktrees. Current lanes: backend SQL security/alignment, Flutter
+auth entry, Flutter shared routing/scoping, website account adapter/sync readiness,
+and consolidated documentation/release audit. Owners retain their product roles.
+Local commits are permitted for this work; no push, merge, deployment, package/CLI
+installation, hosted activity or hardware operations follow. Production is
+untouched by these local lanes. Ally's requested current firmware file remains
+missing; do not substitute another candidate or disturb the occupied controller.
+Omitted concepts and paper/presentation/media require an approved publication
+manifest before copying/publishing large assets. The
+[backlog](../planning/CONSOLIDATED_BACKLOG.md) tracks execution separately.
 
 ## Current operating context — not a new contract approval
 

@@ -28,13 +28,13 @@ firmware image or physical test. Keep this file short; consult the linked source
 ## Project boundaries
 
 - On 2026-12-02 Kath directed that accounts, records and owner/monitor access move
-  toward the separate main production Supabase project and that `smarthatch-test`
-  become historical rather than the continuing target. See D33 in
-  `DECISIONS.md`. This direction is not a transfer, reference confirmation,
-  deployment or hosted-write authorization. Never infer the main project reference,
-  fall back to an existing `.env`, or claim data has moved. Until a separate
-  migration plan is approved and verified, target identification remains distinct
-  from permission for hosted writes/migrations.
+  toward the main project `suopuhgtwyqkpupzvdng`
+  (`https://suopuhgtwyqkpupzvdng.supabase.co`), not the old test database.
+  See D33–D36 in `DECISIONS.md`. Keep the old isolated test launcher until
+  deliberate retirement; never silently repoint it or fall back to `.env`.
+  Only read-only hosted inventory was approved; **no more hosted activity now**.
+  Anonymous-account deletion is approved but deferred, not executed; Auth-setting
+  recommendations are not approved. No migration, transfer or deployment follows.
 
 - Live-batch context: Kath reports eggs already incubating on the standalone
   Arduino, **programmed by Ally**; the app is not connected and RTC/Bluetooth
@@ -76,6 +76,10 @@ firmware image or physical test. Keep this file short; consult the linked source
   functional changes separate; update references when moving files.
 - Run relevant local checks; report exact commands and results. Say NOT RUN or
   BLOCKED when appropriate. A prior report's PASS is not a new test result.
+- Use `docs/planning/CONSOLIDATED_BACKLOG.md` for current execution status and
+  dependencies; dated task packets remain evidence, not competing live backlogs.
+  Ask unresolved user choices rather than deciding them. Do not publish omitted
+  concepts, paper or media assets without an approved file manifest.
 - Update the decision register when an explicit answer changes a decision:
   record source, scope, status and supersession. Never invent signatures or votes.
 - Owner-specific guidance below is a source-grounded review draft until the

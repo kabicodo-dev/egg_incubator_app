@@ -1,6 +1,6 @@
 # SmartHatch architecture — selected direction and observed code
 
-Updated: 2026-11-01. Orientation only; owner review is pending for firmware and
+Updated: 2026-12-02. Orientation only; owner review is pending for firmware and
 backend sections. This does not freeze a wire schema or adopt a new API.
 
 ## Selected responsibility flow
@@ -69,7 +69,11 @@ seam and no production caller. `arduino_serial_factory.dart` selects an existing
 libserialport-backed implementation or unsupported stub; this is not HC-05
 implementation evidence. Do not add speculative protocol adapters to bridge the gap.
 
-Startup currently waits on environment/Supabase and may anonymously sign in.
+At locally recorded `origin/development` `7469fec`, startup uses build-time
+Supabase configuration and still signs in anonymously when no session exists.
+The merged login-gate component is not complete startup integration. Auth-entry,
+shared-routing/scoping and backend alignment lanes remain in progress; see the
+[consolidated backlog](../planning/CONSOLIDATED_BACKLOG.md).
 The service has existing direct settings/session operations. Those observations
 are not the proposed protected offline bootstrap, durable outbox, result-only
 API or verified secure installation architecture.
@@ -77,6 +81,10 @@ API or verified secure installation architecture.
 `arduino/SmartHatch_Uno/` and `arduino/SmartHatch_Combined/` both exist. Do not
 choose the production/flashed image by filename or delete one as redundant.
 `supabase/migrations/` is local migration history, not a live schema/policy audit.
+The supplied 2026-12-02 read-only hosted inventory reports a single-active
+**unique index exists**; no missing-trigger inference is warranted. A zero-row
+migration ledger does not prove the schema was built by hand. No hosted operation
+is permitted now; D33–D36 distinguish target, evidence and deferred operations.
 
 ## Evidence and state boundaries
 
