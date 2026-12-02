@@ -8,6 +8,8 @@ download is disabled pending a verified release. See
 [REAL_ACCOUNT_READINESS.md](REAL_ACCOUNT_READINESS.md) for the fail-closed
 preparation boundary, local checks and implementation blockers. Historical
 deployment/release evidence below does not enable real accounts.
+The approved pinned SDK and mocked real Auth adapter are now present but opt-in
+only; no page activation, email-return choice, cloud workspace or sync is implied.
 
 ## Preservation candidate scope — 2026-12-02
 

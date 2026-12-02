@@ -8,11 +8,18 @@ from urllib.parse import urlsplit
 SOURCE = Path(__file__).resolve().parent
 REPO = SOURCE.parents[1]
 PUBLIC = {f'/{name}': SOURCE / name for name in (
-    'index.html', 'elapsed-time.js', 'admin-config.js', 'account-boundary.js', 'app.js', 'account.js', 'fonts.css', 'style.css', 'repo-ui.css',
+    'index.html', 'elapsed-time.js', 'admin-config.js', 'account-boundary.js', 'real-account-auth.js', 'app.js', 'account.js', 'fonts.css', 'style.css', 'repo-ui.css',
     'offline.css', 'admin-demo.js', 'admin-demo.css', 'favicon.ico', 'favicon-16x16.png',
     'favicon-32x32.png', 'apple-touch-icon.png', 'og-image.png',
 )}
 PUBLIC['/'] = SOURCE / 'index.html'
+for name in ('manifest.json', 'supabase-2.120.0.js',
+             'licenses/iceberg-js.txt', 'licenses/tslib.txt',
+             'licenses/supabase-auth-js.txt', 'licenses/supabase-functions-js.txt',
+             'licenses/supabase-phoenix.txt', 'licenses/supabase-postgrest-js.txt',
+             'licenses/supabase-realtime-js.txt', 'licenses/supabase-storage-js.txt',
+             'licenses/supabase-supabase-js.txt'):
+    PUBLIC[f'/vendor/{name}'] = SOURCE / 'vendor' / name
 for name in ('logo.png', 'physicalincubator1.png', 'physicalincubator2.png',
              'species/chicken.png', 'species/duck.png', 'species/quail.png'):
     PUBLIC[f'/assets/{name}'] = REPO / 'assets' / name
@@ -31,7 +38,7 @@ class Preview(BaseHTTPRequestHandler):
             self.send_error(404)
             return
         data = path.read_bytes()
-        if path.suffix in ('.html', '.js', '.css'):
+        if path.suffix in ('.html', '.js', '.css') and not path.is_relative_to(SOURCE / 'vendor'):
             text = data.decode('utf-8').replace('../../assets/', 'assets/')
             if path.name == 'style.css':
                 text = re.sub(r'^@import[^\r\n]*\r?\n', '', text)

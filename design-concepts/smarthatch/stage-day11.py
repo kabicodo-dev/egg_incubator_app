@@ -4,6 +4,7 @@ import hashlib
 import json
 import re
 import shutil
+import runpy
 
 REPO = Path(__file__).resolve().parents[2]
 SOURCE = Path(__file__).resolve().parent
@@ -14,11 +15,23 @@ PREVIOUS = TEMP / 'smarthatch-vercel-0.5'
 
 
 def stage():
+    # Local integrity check only; never acquire dependencies during staging.
+    runpy.run_path(str(SOURCE / 'vendor-sdk.py'))['verify']()
     STAGE.mkdir(exist_ok=False)
-    for name in ['index.html', 'fonts.css', 'elapsed-time.js', 'admin-config.js', 'account-boundary.js', 'app.js', 'account.js', 'repo-ui.css', 'offline.css', 'admin-demo.js', 'admin-demo.css']:
+    for name in ['index.html', 'fonts.css', 'elapsed-time.js', 'admin-config.js', 'account-boundary.js', 'real-account-auth.js', 'app.js', 'account.js', 'repo-ui.css', 'offline.css', 'admin-demo.js', 'admin-demo.css']:
         text = (SOURCE / name).read_text(encoding='utf-8')
         (STAGE / name).write_text(text.replace('../../assets/', 'assets/'), encoding='utf-8')
     # fonts.css declares the local Poppins faces; only drop the remote @import.
+    # Copy exact vendor bytes; never decode/rewrite the integrity-pinned bundle.
+    for name in ['manifest.json', 'supabase-2.120.0.js',
+                 'licenses/iceberg-js.txt', 'licenses/tslib.txt',
+                 'licenses/supabase-auth-js.txt', 'licenses/supabase-functions-js.txt',
+                 'licenses/supabase-phoenix.txt', 'licenses/supabase-postgrest-js.txt',
+                 'licenses/supabase-realtime-js.txt', 'licenses/supabase-storage-js.txt',
+                 'licenses/supabase-supabase-js.txt']:
+        target = STAGE / 'vendor' / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(SOURCE / 'vendor' / name, target)
     css = re.sub(r'^@import[^\r\n]*\r?\n', '', (SOURCE / 'style.css').read_text(encoding='utf-8'))
     (STAGE / 'style.css').write_text(css, encoding='utf-8')
     for name in ['favicon.ico', 'favicon-16x16.png', 'favicon-32x32.png', 'apple-touch-icon.png', 'og-image.png']:

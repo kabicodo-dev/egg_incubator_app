@@ -1,5 +1,94 @@
 # Real account / sync preparation — 2026-12-02
 
+## Approved local SDK/Auth preparation follow-up
+
+User approved local implementation of pinned, self-hosted Supabase JS **2.120.0**,
+licences/hashes and mocked Auth tests. **Email return-page choice is deferred.**
+No redirect target has been selected or implemented; no hosted operation is
+authorized by the local implementation approval.
+
+### What is now implemented
+
+- `vendor/supabase-2.120.0.js`: exact upstream browser IIFE from the official npm
+  tarball, not a locally rebuilt bundle. Global API is `supabase.createClient`.
+  No npm install/framework/bundler was added.
+- `vendor/manifest.json`: tarball integrity, exact versions/licences and local
+  SHA-256 file hashes. Nine upstream licence/copyright notices are preserved under
+  `vendor/licenses/`, including MIT dependencies and 0BSD `tslib`. Versions for
+  bundled transitive dependencies come from upstream tag `v2.120.0`'s
+  `pnpm-lock.yaml`: `tslib 2.8.1`, `@supabase/phoenix 0.4.5`, `iceberg-js 0.8.1`.
+  Tarball SHA-512 checks passed; browser SHA-384 matches the previously verified
+  artifact. Signature/provenance-attestation cryptographic validation NOT RUN.
+- `vendor-sdk.py` defaults to local hash verification only. `--acquire` is an
+  explicit official-npm download operation and refuses an existing vendor folder;
+  it is not part of preview startup or website execution. All archives are read
+  in memory, no package lifecycle code is executed. `.gitattributes` preserves
+  exact vendor bytes across Windows checkouts.
+- `real-account-auth.js`: opt-in, Auth-only adapter mirroring Flutter's
+  `AccountAuthenticator` semantics: signup, email/password login, local logout,
+  session inspection, status notifications and subscription disposal. Rejects
+  anonymous/expired/missing-email sessions, distinguishes unverified email,
+  rejects account switching without logout and serializes requests. Local logout
+  invalidates late request completion/events. Safe failures never expose provider
+  messages or tokens. A signup without a verified session returns
+  `verificationRequired`; this does not assert email delivery occurred.
+- Adapter initialization requires explicit public configuration, independently
+  supplied expected project reference and an injected SDK factory. Missing,
+  mismatched or privileged configuration fails before SDK construction.
+  Persistence, automatic refresh and URL session detection are disabled. The
+  adapter does not read/write virtual storage, accept signup roles, or migrate
+  records. Session checks are local evidence, not server authorization.
+- `generate-public-config.py` creates an external script from explicit URL,
+  publishable/anon key and expected project arguments. It never reads `.env` or
+  environment variables; refuses repository output, overwrites, wrong-project
+  URLs and service-role/secret keys. No actual public configuration/key was
+  generated, committed or added to public allowlists.
+- Preview/staging allowlists include only the adapter and explicit vendor paths;
+  vendor bytes are copied/served unchanged. The existing historical staging
+  helper was not run and still has the external APK/deployment dependencies
+  described below.
+
+### Deliberately not activated
+
+`index.html` does **not** load the SDK, real adapter or generated configuration;
+the existing source-selected `WebsiteAccounts` remains `local`. All current
+browser accounts, virtual History and reported snapshot remain unchanged.
+Even a verified real Auth session cannot enter the real workspace, sync records
+or authorize an administrator: those adapter methods always fail closed.
+
+**Parent decision needed before page wiring:** how should users explicitly enter
+real-account mode while retaining separately identified local simulator access?
+This implementation does not silently switch the website or relabel local users.
+
+Email callback processing/return-page selection, redirect parameters, recovery/
+reset flow and native app deep links are **BLOCKED / NOT IMPLEMENTED**. No
+`emailRedirectTo` is passed and no existing hosted default is assumed valid.
+Mock signup preparation can report pending verification; hosted signup must not
+be activated before the deferred email flow and its verification are resolved.
+
+Server-scoped record/sync APIs, RLS/admin provisioning are backend-sibling
+dependencies, not questions for the user to invent. One known legacy-record
+assignment needs separate later approval; it does not block Auth-only preparation.
+Main-project selection, self-service email/password accounts, verification,
+account gate and no self-assigned real admin are already settled (D19/D31/D32,
+D33 and latest explicit user direction). APK stays disabled without a new question.
+
+### Follow-up verification
+
+- `node --test design-concepts/smarthatch/account-boundary.test.cjs design-concepts/smarthatch/real-account-auth.test.cjs design-concepts/smarthatch/admin-demo.test.cjs design-concepts/smarthatch/elapsed-time.test.cjs design-concepts/smarthatch/elapsed-ui.test.cjs`
+  — 50/50 passed, mocked Auth only.
+- `python -B design-concepts/smarthatch/static-readiness.test.py` — 4/4 passed.
+- `python -B design-concepts/smarthatch/vendor-sdk.py` — 10 vendor files verified;
+  pinned browser SRI matched.
+- `git diff --cached --check` — passed.
+
+Actual SDK/Auth network behavior, main/test Auth, email delivery, callbacks,
+server authorization, browser visual/native verification and staging/deployment
+are **NOT RUN**. Only approved official npm/GitHub dependency lookup/download
+occurred; no main/test Supabase API calls, provisioning, uploads or deployment.
+
+## Initial preparation record (superseded only as specified above)
+
 **Local-only preparation, not working Supabase Auth or cloud sync.**
 No deployment, hosted connection, provisioning, DB operation or hardware test.
 
