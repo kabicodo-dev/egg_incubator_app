@@ -1,5 +1,12 @@
 # Shared access hardening — review record (2026-12-03)
 
+> **WITHDRAWN candidate / historical report.** Do not follow the deploy order,
+> account-deletion instructions or rollback guidance below. The unapplied SQL was
+> quarantined byte-for-byte outside automatic migrations. Findings, inventory
+> qualifications and verification claims are corrected in
+> [the local security review](2026-12-02-backend-alignment-review.md).
+> The old migration path below is historical, not a runnable recommendation.
+
 Status: **review candidate, not applied**. No hosted database, Auth setting or
 deployment was changed while preparing this.
 
