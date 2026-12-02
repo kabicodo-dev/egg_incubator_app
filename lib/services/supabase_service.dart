@@ -86,12 +86,42 @@ class SupabaseService {
           })
           .eq('id', existing['id']);
     } else {
-      await _client.from('active_settings').insert({
-        'egg_type': eggType,
-        'target_temperature': temperature,
-        'target_humidity': humidity,
-        'incubation_days': incubationDays,
-      });
+      try {
+        await _client.from('active_settings').insert({
+          'egg_type': eggType,
+          'target_temperature': temperature,
+          'target_humidity': humidity,
+          'incubation_days': incubationDays,
+        });
+      } on PostgrestException catch (e) {
+        // Only the singleton-index race is recoverable here. Any other
+        // unique-constraint violation (a different 23505) must surface
+        // unchanged instead of being mistaken for the singleton race.
+        if (e.code == '23505' &&
+            e.message.contains('active_settings_singleton')) {
+          // Another client won the singleton race: another installation
+          // inserted the row between our probe and our insert. Reread the
+          // singleton and apply the update to it instead of crashing.
+          final winner = await _client
+              .from('active_settings')
+              .select('id')
+              .limit(1)
+              .maybeSingle();
+          if (winner != null) {
+            await _client
+                .from('active_settings')
+                .update({
+                  'egg_type': eggType,
+                  'target_temperature': temperature,
+                  'target_humidity': humidity,
+                  'incubation_days': incubationDays,
+                })
+                .eq('id', winner['id']);
+            return;
+          }
+        }
+        rethrow;
+      }
     }
   }
 
@@ -229,19 +259,47 @@ class SupabaseService {
   /// Completes the batch with the farmer-entered hatch count. The single
   /// UPDATE is the only write: status, end timestamp and eggs_hatched are
   /// saved together or not at all - nothing is ever fabricated.
+  ///
+  /// Requires a verified, registered, non-anonymous signed-in user and a
+  /// session that still has [status = 'Active']; throws
+  /// [SessionNotActiveException] when the caller is not authorized or when
+  /// the row does not exist or is no longer active, so a completed batch
+  /// cannot be overwritten by a repeat request.
   Future<void> completeSession({
     required int sessionId,
     DateTime? endDate,
     int? eggsHatched,
   }) async {
-    await _client
+    // Verify the caller is a verified, registered, non-anonymous user before
+    // any database write. Anon-key or unauthenticated requests are rejected
+    // here so column-level UPDATE privileges (authenticated role only) are
+    // never bypassed from the client side.
+    final user = _client.auth.currentUser;
+    final session = _client.auth.currentSession;
+    if (user == null ||
+        session == null ||
+        session.isExpired ||
+        user.isAnonymous ||
+        user.email == null ||
+        user.email!.trim().isEmpty ||
+        user.emailConfirmedAt == null) {
+      throw SessionNotActiveException(sessionId);
+    }
+
+    final response = await _client
         .from('incubator_sessions')
         .update({
           'status': 'Completed',
           'end_date': (endDate ?? DateTime.now()).toIso8601String(),
           'eggs_hatched': eggsHatched,
         })
-        .eq('id', sessionId);
+        .eq('id', sessionId)
+        .eq('status', 'Active')
+        .select('id');
+
+    if (response.isEmpty) {
+      throw SessionNotActiveException(sessionId);
+    }
   }
 
   // ── Stats ──
@@ -285,15 +343,27 @@ class SupabaseService {
   // ── Sensor Readings ──
 
   Future<Map<String, dynamic>?> getLatestReading() async {
+    // Least privilege: only the two approved current-status fields are
+    // returned. Ordering by recorded_at happens server-side (recorded_at is
+    // used for the sort but not sent back), so the client never pulls the
+    // whole row (ids, timestamps or any future/private columns).
     // limit(1) keeps maybeSingle() valid once the table holds many rows.
     final response = await _client
         .from('sensor_readings')
-        .select()
+        .select('current_temperature, current_humidity')
         .order('recorded_at', ascending: false)
         .limit(1)
         .maybeSingle();
     return response;
   }
+}
+
+/// Thrown when a completion targets a session that is not currently Active.
+class SessionNotActiveException implements Exception {
+  SessionNotActiveException(this.sessionId);
+  final int sessionId;
+  @override
+  String toString() => 'Batch #$sessionId is not active and cannot be completed.';
 }
 
 /// Thrown when an incubation would be saved with an unusable egg quantity.

@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:egg_incubator_app/main.dart';
+import 'package:egg_incubator_app/services/supabase_service.dart';
 
 /// The batch that is incubating RIGHT NOW: 8 chicken eggs started [daysAgo]
 /// days ago. Built at call time so the "Day N" maths stays stable.
@@ -24,6 +25,24 @@ Map<String, dynamic> _activeRow({int daysAgo = 0, int quantity = 8}) {
   };
 }
 
+/// A verified, registered, non-anonymous session for sign-in gate tests.
+Map<String, dynamic> _verifiedSession() => {
+  'access_token': 'fictional-access-token',
+  'refresh_token': 'fictional-test-refresh-token',
+  'token_type': 'bearer',
+  'expires_in': 3600,
+  'user': {
+    'id': '00000000-0000-4000-8000-000000000001',
+    'aud': 'authenticated',
+    'email': 'farmer@example.invalid',
+    'created_at': '2026-11-06T00:00:00Z',
+    'email_confirmed_at': '2026-11-06T00:00:00Z',
+    'is_anonymous': false,
+    'app_metadata': <String, dynamic>{},
+    'user_metadata': <String, dynamic>{},
+  },
+};
+
 /// Stands in for the Supabase REST API with a STATEFUL session list: session
 /// queries honour `status=`, `id=` and `limit=` filters, and the completion
 /// PATCH is applied to the stored row exactly like the real database would.
@@ -40,6 +59,8 @@ class _FakeSupabaseApi extends http.BaseClient {
     requests.add(row);
 
     // completeSession: the single completion UPDATE.
+    // Models a conditional UPDATE ... WHERE id = X AND status = 'Active',
+    // returning the affected rows for .select('id').
     if (row.method == 'PATCH' && row.url.path.contains('incubator_sessions')) {
       if (completionGate != null) await completionGate!.future;
       if (failComplete) {
@@ -51,14 +72,36 @@ class _FakeSupabaseApi extends http.BaseClient {
         );
       }
       final id = row.url.queryParameters['id'];
-      final value = id != null && id.startsWith('eq.') ? id.substring(3) : id;
+      final status = row.url.queryParameters['status'];
+      final idValue =
+          id != null && id.startsWith('eq.') ? id.substring(3) : id;
+      final statusValue = status != null && status.startsWith('eq.')
+          ? status.substring(3)
+          : status;
       final body = jsonDecode(row.body) as Map<String, dynamic>;
+      final affected = <Map<String, dynamic>>[];
       for (final s in sessions) {
-        if (!ignoreComplete && '${s['id']}' == value) s.addAll(body);
+        final idMatch = '${s['id']}' == idValue;
+        final statusMatch =
+            statusValue == null || '${s['status']}' == statusValue;
+        if (idMatch && statusMatch) {
+          if (!ignoreComplete) s.addAll(body);
+          affected.add({'id': s['id']});
+        }
       }
       return http.StreamedResponse(
-        const Stream.empty(),
-        204,
+        Stream.value(utf8.encode(jsonEncode(affected))),
+        200,
+        request: row,
+        headers: {'content-type': 'application/json'},
+      );
+    }
+
+    // Auth token refresh for verified-user sign-in tests.
+    if (row.url.path.contains('/auth/v1/token') && row.method == 'POST') {
+      return http.StreamedResponse(
+        Stream.value(utf8.encode(jsonEncode(_verifiedSession()))),
+        200,
         request: row,
         headers: {'content-type': 'application/json'},
       );
@@ -140,11 +183,15 @@ void main() {
     );
   });
 
-  setUp(() {
+  setUp(() async {
     api.failComplete = false;
     api.ignoreComplete = false;
     api.completionGate = null;
     // Each test asserts on the requests made by THAT test only.
+    api.requests.clear();
+    // Sign in as a verified, registered user so completion is authorised.
+    await Supabase.instance.client.auth
+        .setSession('fictional-test-refresh-token');
     api.requests.clear();
   });
 
@@ -517,5 +564,69 @@ void main() {
     // With no Active row left, setup opens straight to the form.
     expect(find.text('What are you hatching?'), findsOneWidget);
     expect(find.text('A saved batch already exists'), findsNothing);
+  });
+
+  testWidgets('a Completed session cannot be completed again through the '
+      'dialog', (tester) async {
+    final row = _activeRow()
+      ..addAll({
+        'status': 'Completed',
+        'end_date': DateTime.now().toIso8601String(),
+        'eggs_hatched': 6,
+      });
+    api.sessions = [row];
+    await openCompletion(tester, row);
+    await tester.enterText(find.byType(TextField), '6');
+    await tester.pump();
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Finish Batch'));
+    await tester.pumpAndSettle();
+    expect(find.text('Save not confirmed'), findsOneWidget);
+    expect(find.text('Finish batch record?'), findsOneWidget);
+    expect(api.sessions.single['status'], 'Completed');
+    expect(api.sessions.single['eggs_hatched'], 6);
+  });
+
+  testWidgets('session completed between pre-check and update is rejected '
+      'by the conditional guard', (tester) async {
+    api.sessions = [_activeRow()];
+    api.completionGate = Completer<void>();
+
+    await openCompletion(tester, api.sessions.single);
+    await tester.enterText(find.byType(TextField), '6');
+    await tester.pump();
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Finish Batch'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    // Pre-check passed while the session was Active; the PATCH is waiting.
+    expect(find.text('Finish batch record?'), findsOneWidget);
+
+    // Another client completes the batch first.
+    api.sessions.single['status'] = 'Completed';
+    api.completionGate!.complete();
+    await tester.pumpAndSettle();
+
+    expect(find.text('Save not confirmed'), findsOneWidget);
+    expect(find.text('Finish batch record?'), findsOneWidget);
+    expect(api.sessions.single['status'], 'Completed');
+  });
+
+  test('completeSession throws SessionNotActiveException for a '
+      'nonexistent session', () async {
+    await expectLater(
+      SupabaseService().completeSession(sessionId: 999, eggsHatched: 5),
+      throwsA(isA<SessionNotActiveException>()),
+    );
+  });
+
+  test('completeSession throws SessionNotActiveException for an already '
+      'Completed session', () async {
+    await expectLater(
+      SupabaseService().completeSession(
+        sessionId: 5,
+        eggsHatched: 10,
+      ),
+      throwsA(isA<SessionNotActiveException>()),
+    );
   });
 }
