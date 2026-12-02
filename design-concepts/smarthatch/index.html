@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#c24e00">
+  <link rel="icon" href="favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32x32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="favicon-16x16.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+  <meta name="description" content="SmartHatch: An Automated Poultry Egg Incubator. A farmer-friendly app and an Arduino-based incubator for Chicken, Duck and Quail.">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="SmartHatch">
+  <meta property="og:title" content="SmartHatch — A little care. A new beginning.">
+  <meta property="og:description" content="A farmer-friendly app and an Arduino-based incubator, made for every little beginning.">
+  <meta property="og:url" content="https://smarthatch-project.vercel.app/">
+  <meta property="og:image" content="https://smarthatch-project.vercel.app/og-image.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="SmartHatch logo and the words 'A little care. A whole new beginning.' beside a photo of the project incubator.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="SmartHatch — A little care. A new beginning.">
+  <meta name="twitter:description" content="A farmer-friendly app and an Arduino-based incubator, made for every little beginning.">
+  <meta name="twitter:image" content="https://smarthatch-project.vercel.app/og-image.png">
+  <meta name="twitter:image:alt" content="SmartHatch logo and the words 'A little care. A whole new beginning.' beside a photo of the project incubator.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; media-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'; frame-src 'self'">
+  <title>SmartHatch — A little care. A new beginning.</title>
+  <link rel="stylesheet" href="fonts.css">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="repo-ui.css">
+  <link rel="stylesheet" href="offline.css">
+  <link rel="stylesheet" href="admin-demo.css">
+</head>
+<body>
+  <section id="landing" class="landing">
+    <header class="landing-nav">
+      <a href="#welcome" class="brand" aria-label="SmartHatch home"><img src="../../assets/logo.png" alt="SmartHatch logo"><span>Smart<span class="orange">Hatch</span><small>SMALL EGGS. BIG POSSIBILITIES.</small></span></a>
+      <nav class="landing-links" aria-label="App introduction"><a href="#about">About</a><a href="#farmer-guide">Farmer guide</a><a href="#watch">Watch</a></nav>
+      <div class="landing-account"><button class="text-button" data-auth="admin">Admin sign in</button><button class="text-button" data-auth="login">Log in</button><button class="button primary" data-auth="signup">Sign up <span>↗</span></button></div>
+    </header>
+    <main>
+      <div class="landing-grid" id="welcome">
+        <div class="landing-copy"><div class="eyebrow"><span class="little-line"></span> MADE FOR EVERY NEW BEGINNING</div><h1>A little care.<br>A whole new<br><em>beginning.</em></h1><p>Get to know your eggs, choose a species, and prepare for your next little beginning.</p><div class="hero-actions"><button class="button primary" data-enter>Get started <span>→</span></button><a class="scroll-link" href="#farmer-guide">How to use the app <span>↓</span></a></div><div class="landing-note"><span class="mini-icon">♡</span> Thoughtful care, from the very first day.</div></div>
+        <div class="hero-art" aria-label="Animated illustration of eggs in an incubator"><div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><div class="floating-note note-top"><span class="icon-chip">☀</span><div>A warmer welcome<small>Care, from the very first day</small></div></div><div class="incubator"><div class="dome"><div class="dome-shine"></div><div class="egg egg-left"></div><div class="egg egg-right"></div><div class="egg egg-main"><span class="egg-face">•ᴗ•</span></div><span class="spark spark-one">✦</span><span class="spark spark-two">✧</span></div><div class="incubator-base"><span class="base-light"></span><span>smarthatch</span><i></i><i></i><i></i></div><div class="incubator-shadow"></div></div><div class="floating-note note-bottom"><span class="icon-chip">◴</span><div>The little details, together<small>Know when a reading was recorded</small></div></div><span class="art-caption">DESIGNED AROUND THE WAY YOU CARE</span></div>
+      </div>
+      <section id="about" class="story-section about-section" aria-labelledby="about-title">
+        <div class="about-emblem"><div class="emblem-orbit"></div><img src="../../assets/logo.png" alt="SmartHatch logo" loading="lazy"><span class="emblem-label">SMALL EGGS. BIG POSSIBILITIES.</span></div>
+        <div class="story-copy"><div class="eyebrow">HELLO, WE’RE SMARTHATCH</div><h2 id="about-title">Made for the eggs.<br>Designed for <em>the people.</em></h2><p>SmartHatch: An Automated Poultry Egg Incubator brings a farmer-friendly app and an Arduino-based incubator together around thoughtful care.</p><p>Explore the Chicken incubation, species details and farmer guide. Days are estimated from the reported start and your device clock; sensor readings remain an older snapshot. This website does not connect to the incubator.</p><button class="text-button" data-enter>Explore SmartHatch →</button></div>
+      </section>
+      <section id="farmer-guide" class="story-section offline-guide" aria-labelledby="guide-title">
+        <div class="section-heading"><div class="eyebrow">A SIMPLE GUIDE FOR FARMERS</div><h2 id="guide-title">A new beginning.<br><em>One step at a time.</em></h2><p>A few simple steps to help you get ready.</p></div>
+        <ol class="farmer-steps">
+          <li><strong>Open SmartHatch and log in.</strong><p>Use the account saved in this browser, or create one. Keep your recovery code somewhere safe. Website and APK accounts do not sync.</p></li>
+          <li><strong>Choose your egg species.</strong><p>Open Species and choose Chicken, Itik or Pugo. Read the description, temperature, humidity and incubation duration.</p></li>
+          <li><strong>Check the current incubation.</strong><p>Open Current Incubation to see the incubation day, the last saved readings and the estimated hatch date.</p></li>
+          <li><strong>Review the species information.</strong><p>Open Species to read the temperature, humidity and incubation duration for Chicken, Itik and Pugo.</p></li>
+          <li><strong>The current batch is already ongoing.</strong><p>A second incubation cannot be started while the Chicken batch is active. Never restart an incubation that is already running.</p></li>
+          <li><strong>Read the not-live warning.</strong><p>The estimated day updates, but sensor readings do not. They remain an older snapshot. This website cannot receive Bluetooth readings, even when you are near the incubator.</p></li>
+        </ol>
+        <button class="button primary" data-enter>Open SmartHatch <span>→</span></button>
+      </section>
+      <section id="watch" class="story-section video-section" aria-labelledby="video-title">
+        <div class="section-heading"><div class="eyebrow">THE STORY BEHIND THE LITTLE BEGINNINGS</div><h2 id="video-title">Meet SmartHatch.<br><em>See how it works.</em></h2></div>
+        <figure class="project-video"><video id="smarthatch-video" controls playsinline preload="none" poster="media/smarthatch-overview-poster.jpg" width="1920" height="1080" aria-label="SmartHatch project overview"><source src="media/smarthatch-overview.mp4" type="video/mp4">Your browser does not support video playback.</video><figcaption>SmartHatch: An Automated Poultry Egg Incubator · Project overview · Play to watch with sound.</figcaption></figure>
+      </section>
+      <section id="watch-actual" class="story-section video-section" aria-labelledby="actual-video-title">
+        <div class="section-heading"><div class="eyebrow">A CLOSER LOOK AT SMARTHATCH</div><h2 id="actual-video-title">From the app<br><em>to the incubator.</em></h2><p>Watch the supplied project walkthrough, with sound.</p></div>
+        <figure class="project-video"><video id="smarthatch-actual-video" controls playsinline preload="none" poster="media/smarthatch-actual-poster.jpg" width="1920" height="1080" aria-label="SmartHatch supplied project walkthrough"><source src="media/smarthatch-actual-web.mp4" type="video/mp4">Your browser does not support video playback. <a href="media/smarthatch-actual-web.mp4">Open the walkthrough video</a>.</video><figcaption>Supplied project recording · Recorded footage, not a live feed. App images in the recording do not establish a live hardware connection.</figcaption></figure>
+      </section>
+      <section class="story-section install-section" aria-labelledby="screens-title">
+        <div class="install-art">
+          <div class="phone-showcase" role="img" aria-label="SmartHatch screens: species, the current incubation and species settings.">
+            <div class="phone-side phone-species" aria-hidden="true"><div class="side-status"><span>9:41</span><span>▰</span></div><div class="side-camera"></div><div class="side-brand"><img src="../../assets/logo.png" alt=""> SmartHatch</div><h3>Egg Species</h3><p>Choose your eggs</p><div class="side-species-row"><img src="../../assets/species/chicken.png" alt=""><div><strong>Chicken</strong><small>Manok</small></div><span>›</span></div><div class="side-species-row"><img src="../../assets/species/duck.png" alt=""><div><strong>Duck</strong><small>Itik</small></div><span>›</span></div><div class="side-species-row"><img src="../../assets/species/quail.png" alt=""><div><strong>Quail</strong><small>Pugo</small></div><span>›</span></div><div class="side-tip">Fresh, fertile eggs.<br>A thoughtful first step.</div><div class="side-tabs"><span>⌂</span><span>◒</span><span>↺</span></div><div class="phone-homebar"></div></div>
+            <div class="phone-mockup phone-center" aria-hidden="true"><div class="phone-hardware"><span>9:41</span><div class="phone-camera"></div><span>▰</span></div><div class="phone-app-brand"><img src="../../assets/logo.png" alt=""><strong>Smart<span>Hatch</span></strong></div><div class="phone-greeting">Good morning, Kath.</div><p class="phone-subtitle">Your incubation at a glance</p><div class="phone-batch"><div class="phone-batch-title"><strong>Chicken incubation</strong></div><small>12 eggs set</small><div class="phone-progress"><div><strong>15</strong><small>OF 21 DAYS</small></div></div><div class="phone-readings"><div><span>Temperature</span><strong>36.3<small> °C</small></strong></div><div><span>Humidity</span><strong>51<small> %</small></strong></div></div><div class="phone-turns">↻ &nbsp; No confirmed turning update</div></div><div class="phone-notice">⚠ &nbsp; Readings are not live</div><div class="phone-bottom"><span class="selected">⌂<small>Home</small></span><span>◒<small>Species</small></span><span>↺<small>History</small></span></div><div class="phone-homebar"></div></div>
+            <div class="phone-side phone-incubation" aria-hidden="true"><div class="side-status"><span>9:41</span><span>▰</span></div><div class="side-camera"></div><div class="side-brand"><img src="../../assets/logo.png" alt=""> SmartHatch</div><h3>Chicken</h3><p>Species settings</p><div class="side-day"><strong>21 days</strong><small>Incubation Duration</small></div><div class="side-reading"><span>Temperature</span><strong>37.5 °C</strong></div><div class="side-reading"><span>Humidity</span><strong>55%</strong></div><div class="side-schedule"><strong>Get to know your eggs</strong><span>○ &nbsp; Read species details</span><span>○ &nbsp; Choose an egg quantity</span><span>○ &nbsp; Review the checklist</span></div><div class="side-tabs"><span>⌂</span><span>◒</span><span>↺</span></div><div class="phone-homebar"></div></div>
+          </div>
+          <span class="install-art-label">CHECK. UNDERSTAND. REMEMBER.</span><button class="text-button motion-toggle" data-motion-toggle aria-pressed="false">Pause animations</button>
+        </div>
+        <div class="story-copy"><div class="eyebrow">GET SMARTHATCH ON YOUR PHONE</div><h2 id="screens-title">Install the app.<br><em>Start monitoring.</em></h2><p>The SmartHatch app is the part that can talk to the incubator over Bluetooth. Install it on your Android phone to review readings and manage the batch.</p><ol class="install-steps"><li><strong>Download the APK</strong><p>Use the button below on your Android phone.</p></li><li><strong>Allow this install</strong><p>When Android asks, allow your browser to install apps from this source.</p></li><li><strong>Open and sign in</strong><p>Launch SmartHatch, create your account, then sign in.</p></li></ol><a class="button primary install-download" href="downloads/SmartHatch-Virtual-0.5.apk" download>Download APK <span>↓</span></a><p class="app-footnote">Android 8.0 and later. This download is the current preview build; the production release is not published yet.</p></div>
+      </section>
+      <section class="story-section physical-section" aria-labelledby="physical-title"><div class="story-copy"><div class="eyebrow">BEYOND THE SCREEN</div><h2 id="physical-title">A real home for<br><em>little beginnings.</em></h2><p>The actual SmartHatch project incubator. These photographs are not live feeds or current-status evidence.</p></div><figure class="physical-gallery"><div class="physical-main"><img id="incubator-photo" src="../../assets/physicalincubator1.png" alt="SmartHatch project incubator, front view" loading="lazy" width="1199" height="1312"></div><figcaption><span>Our incubator, up close.</span><div class="photo-choices" role="group" aria-label="Incubator view"><button data-incubator-view="front" aria-pressed="true">Front view</button><button data-incubator-view="angle" aria-pressed="false">Side angle</button></div></figcaption></figure></section>
+    </main>
+    <footer class="website-footer"><div><a href="#welcome" class="brand"><img src="../../assets/logo.png" alt="SmartHatch logo"><span>Smart<span class="orange">Hatch</span></span></a><p>A little care. A whole new beginning.</p></div><nav aria-label="Introduction sections"><a href="#farmer-guide">Farmer guide</a><a href="#watch">Watch the video</a><a href="#welcome">Back to the beginning ↑</a></nav></footer>
+  </section>
+  <div id="app" class="app-shell adoption-shell repo-ui offline-app website-layout" hidden>
+    <div class="workspace adoption-workspace">
+      <aside id="website-sidebar" class="website-sidebar" aria-label="Website sidebar">
+        <div class="website-sidebar-brand"><img src="../../assets/logo.png" alt=""><strong>SmartHatch<small>Incubation workspace</small></strong></div>
+        <nav id="navigation" class="website-sidebar-nav" aria-label="Website navigation"></nav>
+      </aside>
+      <div class="website-main">
+        <header class="adoption-topbar" aria-label="Screen header"></header>
+        <main id="content" tabindex="-1"></main>
+      </div>
+    </div>
+  </div>
+  <dialog id="modal"><div id="modal-content"></div></dialog>
+  <script src="elapsed-time.js"></script>
+  <script src="admin-config.js"></script>
+  <script src="app.js"></script>
+  <script src="admin-demo.js"></script>
+  <script src="account.js"></script>
+</body>
+</html>
