@@ -37,7 +37,7 @@
     <header class="landing-nav">
       <a href="#welcome" class="brand" aria-label="SmartHatch home"><img src="../../assets/logo.png" alt="SmartHatch logo"><span>Smart<span class="orange">Hatch</span><small>SMALL EGGS. BIG POSSIBILITIES.</small></span></a>
       <nav class="landing-links" aria-label="App introduction"><a href="#about">About</a><a href="#farmer-guide">Farmer guide</a><a href="#watch">Watch</a></nav>
-      <div class="landing-account"><button class="text-button" data-auth="admin">Admin sign in</button><button class="text-button" data-auth="login">Log in</button><button class="button primary" data-auth="signup">Sign up <span>↗</span></button></div>
+      <div class="landing-account"><button class="text-button" data-auth="admin">Local admin sign in</button><button class="text-button" data-auth="login">Local log in</button><button class="button primary" data-auth="signup">Local sign up <span>↗</span></button></div>
     </header>
     <main>
       <div class="landing-grid" id="welcome">
@@ -77,7 +77,7 @@
           </div>
           <span class="install-art-label">CHECK. UNDERSTAND. REMEMBER.</span><button class="text-button motion-toggle" data-motion-toggle aria-pressed="false">Pause animations</button>
         </div>
-        <div class="story-copy"><div class="eyebrow">GET SMARTHATCH ON YOUR PHONE</div><h2 id="screens-title">Install the app.<br><em>Start monitoring.</em></h2><p>The SmartHatch app is the part that can talk to the incubator over Bluetooth. Install it on your Android phone to review readings and manage the batch.</p><ol class="install-steps"><li><strong>Download the APK</strong><p>Use the button below on your Android phone.</p></li><li><strong>Allow this install</strong><p>When Android asks, allow your browser to install apps from this source.</p></li><li><strong>Open and sign in</strong><p>Launch SmartHatch, create your account, then sign in.</p></li></ol><a class="button primary install-download" href="downloads/SmartHatch-Virtual-0.5.apk" download>Download APK <span>↓</span></a><p class="app-footnote">Android 8.0 and later. This download is the current preview build; the production release is not published yet.</p></div>
+        <div class="story-copy"><div class="eyebrow">SMARTHATCH ON YOUR PHONE</div><h2 id="screens-title">Android app.<br><em>Release pending.</em></h2><p>Bluetooth monitoring is the intended Android workflow, not an available connection in this website or the older offline previews. Real account sync is not available in this build.</p><button class="button primary install-download" type="button" disabled aria-describedby="apk-status">APK unavailable</button><p class="app-footnote" id="apk-status">A verified team-provided Android release and download destination are required before enabling this link. No APK is published by this source update.</p></div>
       </section>
       <section class="story-section physical-section" aria-labelledby="physical-title"><div class="story-copy"><div class="eyebrow">BEYOND THE SCREEN</div><h2 id="physical-title">A real home for<br><em>little beginnings.</em></h2><p>The actual SmartHatch project incubator. These photographs are not live feeds or current-status evidence.</p></div><figure class="physical-gallery"><div class="physical-main"><img id="incubator-photo" src="../../assets/physicalincubator1.png" alt="SmartHatch project incubator, front view" loading="lazy" width="1199" height="1312"></div><figcaption><span>Our incubator, up close.</span><div class="photo-choices" role="group" aria-label="Incubator view"><button data-incubator-view="front" aria-pressed="true">Front view</button><button data-incubator-view="angle" aria-pressed="false">Side angle</button></div></figcaption></figure></section>
     </main>
@@ -98,6 +98,7 @@
   <dialog id="modal"><div id="modal-content"></div></dialog>
   <script src="elapsed-time.js"></script>
   <script src="admin-config.js"></script>
+  <script src="account-boundary.js"></script>
   <script src="app.js"></script>
   <script src="admin-demo.js"></script>
   <script src="account.js"></script>

@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 SOURCE = Path(__file__).resolve().parent
 REPO = SOURCE.parents[1]
 PUBLIC = {f'/{name}': SOURCE / name for name in (
-    'index.html', 'elapsed-time.js', 'admin-config.js', 'app.js', 'account.js', 'fonts.css', 'style.css', 'repo-ui.css',
+    'index.html', 'elapsed-time.js', 'admin-config.js', 'account-boundary.js', 'app.js', 'account.js', 'fonts.css', 'style.css', 'repo-ui.css',
     'offline.css', 'admin-demo.js', 'admin-demo.css', 'favicon.ico', 'favicon-16x16.png',
     'favicon-32x32.png', 'apple-touch-icon.png', 'og-image.png',
 )}

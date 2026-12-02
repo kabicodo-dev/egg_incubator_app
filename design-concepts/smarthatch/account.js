@@ -1,13 +1,14 @@
 'use strict';
 // Browser-local accounts. Existing website data stays in the original namespace.
 function readStore(){
+  WebsiteAccounts.requireLocal();
   let raw;try{raw=localStorage.getItem(STORE_KEY);}catch(_){throw Error('Browser storage is unavailable. Please try again.');}
   if(!raw)return {schema:1,accounts:[]};
   let store;try{store=JSON.parse(raw);}catch(_){throw Error('Your saved account could not be read. It has not been replaced.');}
   if(store.schema!==1||!Array.isArray(store.accounts)||store.accounts.some(a=>!a||typeof a.id!=='string'||typeof a.name!=='string'||typeof a.email!=='string'||typeof a.hash!=='string'))throw Error('Your saved account could not be opened. It has not been replaced.');
   return store;
 }
-function writeStore(store){try{localStorage.setItem(STORE_KEY,JSON.stringify(store));}catch(_){throw Error('Changes could not be saved. Check your browser storage and try again.');}}
+function writeStore(store){WebsiteAccounts.requireLocal();try{localStorage.setItem(STORE_KEY,JSON.stringify(store));}catch(_){throw Error('Changes could not be saved. Check your browser storage and try again.');}}
 function currentAccount(){return state.userId?readStore().accounts.find(a=>a.id===state.userId)||null:null;}
 function requireAccount(){const a=currentAccount();if(!a)throw Error('Please log in to continue.');return a;}
 function mutateAccount(change){const store=readStore(),a=store.accounts.find(a=>a.id===state.userId);if(!a)throw Error('Please log in again.');change(a);writeStore(store);}
@@ -42,8 +43,8 @@ function authDialog(mode='login'){
   const administrator=hasAdministrator();
   const defaults=setup?adminDefaults():{name:'',email:''};
   const tabs=(signup||reset||admin||setup)?'':`<div class="auth-tabs" role="group" aria-label="Account access"><button data-auth="login" class="active" aria-pressed="true">Log in</button><button data-auth="signup" aria-pressed="false">Sign up</button></div>`;
-  const title=setup?'Set up administrator access':admin?'Administrator sign in':reset?'Reset your password':signup?'Create your account':'Welcome back';
-  const intro=setup?'Create the administrator account for this browser.':admin?'Sign in with an administrator account.':reset?'Enter your saved recovery code and choose a new password.':signup?'Enter your details to create an account.':'Log in to the account saved in this browser.';
+  const title=setup?'Set up local administrator access':admin?'Local administrator sign in':reset?'Reset your local password':signup?'Create your local account':'Welcome back';
+  const intro=setup?'Create an administrator for this browser workspace only. This does not grant real administrator access.':admin?'Sign in with a browser-local administrator account. This does not authorize cloud access.':reset?'Enter your saved recovery code and choose a new password.':signup?'Create an account in this browser only. Real signup and email verification are not available in this build.':'Log in to the account saved in this browser.';
   const submitLabel=setup?'Create administrator account':admin?'Sign in':reset?'Save new password':signup?'Create account':'Log in';
   showModal(`<div class="auth-layout">
     <aside class="auth-welcome"><img src="../../assets/logo.png" alt="SmartHatch logo"><h2>SmartHatch</h2><p>Your incubation records,<br>in one place.</p><small>${admin||setup?'Administration':'Farmer workspace'}</small></aside>
@@ -61,8 +62,8 @@ function authDialog(mode='login'){
         <p class="auth-error" role="alert" hidden></p>
         <button class="button primary auth-submit" type="submit">${submitLabel}</button>
       </form>
-      ${admin||setup?`<button type="button" class="text-button auth-alt" data-auth="login">← Back to farmer log in</button>`:`<button type="button" class="text-button auth-alt" data-auth="admin">Administrator sign in</button>`}
-      ${admin&&!administrator?`<button type="button" class="text-button auth-alt" data-auth="admin-setup">Set up administrator access</button>`:''}
+      ${admin||setup?`<button type="button" class="text-button auth-alt" data-auth="login">← Back to farmer log in</button>`:`<button type="button" class="text-button auth-alt" data-auth="admin">Local administrator sign in</button>`}
+      ${admin&&!administrator?`<button type="button" class="text-button auth-alt" data-auth="admin-setup">Set up local administrator access</button>`:''}
       <p class="auth-local-note">Accounts are saved in this browser only and do not sync across devices. No verification email is sent; keep your recovery code safe.</p>
     </section></div>`);
   modal.classList.add('auth-dialog');

@@ -47,7 +47,7 @@ function legacyHistory(){
   }).join('');
 }
 function resetViewState(){Object.assign(state,{page:'home',species:'chicken',feedback:null});AdminDemo.reset();}
-function enterAccount(id){resetViewState();state.userId=id;}
+function enterAccount(id){WebsiteAccounts.requireLocal();resetViewState();state.userId=id;}
 function activeBatch(){return currentAccount()?BATCH:null;}
 function allRecords(){return currentAccount()?[BATCH]:[];}
 function expectedHatch(){return new Date(Date.parse(BATCH.start)+BATCH.durationDays*DAY);}
@@ -79,6 +79,7 @@ function render(){
   const heading=state.page==='home'?`${greetingForHour(new Date().getHours())}, <span class="greeting-name">${escapeHtml(account.name.trim().split(/\s+/)[0]||'there')}</span>.`:escapeHtml(titles[state.page]||'SmartHatch');
   header.innerHTML=`<div class="header-copy"><span class="header-eyebrow">${state.page.startsWith('admin-')?'Administration':'Workspace'}</span><h1 ${state.page==='home'?'class="personal-greeting"':''}>${heading}</h1>${descriptions[state.page]?`<p class="header-description">${escapeHtml(descriptions[state.page])}</p>`:''}</div><div class="header-account"><span>${escapeHtml(account.name.trim().split(/\s+/)[0]||'Account')}<small>${AdminDemo.isAdmin()?'Administrator':'Farmer'}</small></span><button class="app-profile-button" data-page="profile" aria-label="Open my account">${icon('profile')}</button></div>`;
   const tab=state.page.startsWith('admin-')?'admin-tools':state.page==='details'?'species':state.page==='edit'||state.page==='guide'?'profile':state.page==='blocked'?'monitor':state.page;
+  if(state.page.startsWith('admin-'))header.querySelector('.header-copy').insertAdjacentHTML('beforeend','<p class="app-footnote">Local administration exercise only. Listed farmers and assignments are illustrative, not real accounts or cloud permissions.</p>');
   const navItem=(id,label,symbol)=>`<button class="nav-item ${tab===id?'active':''}" data-page="${id}" aria-label="${label}" title="${label}" ${tab===id?'aria-current="page"':''}>${icon(symbol)}<span>${label}</span></button>`;
   $('#navigation').innerHTML='<p class="website-nav-label">Workspace</p>'+[['home','Home','home'],['monitor','Current Incubation','monitor'],['species','Species','species'],['history','History','history'],['profile','My Account','profile']].map(([id,label,symbol])=>navItem(id,label,symbol)).join('')+(AdminDemo.isAdmin()?'<p class="website-nav-label">Administration</p>'+navItem('admin-tools','Manage Farmers','farmers'):'')+'<div class="website-sidebar-footer"><button class="nav-item sidebar-logout" data-logout aria-label="Log out" title="Log out">'+icon('logout')+'<span>Log out</span></button></div>';
   $('#navigation').hidden=false;

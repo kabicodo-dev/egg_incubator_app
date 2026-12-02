@@ -43,23 +43,18 @@ test('administrator role opens the farmer table directly',()=>{
   assert.match(html,/View details/);
   assert.doesNotMatch(html,/What would you like to do/);
 });
-test('role is derived from the account, never from a client toggle',()=>{
+test('local presentation role is derived from the account, not real authorization',()=>{
   const source=fs.readFileSync(path.join(__dirname,'admin-demo.js'),'utf8');
   const app=fs.readFileSync(path.join(__dirname,'app.js'),'utf8');
   assert.doesNotMatch(source,/data-demo-role|setRole\(/);
   assert.match(app,/AdminDemo\.applyRole\(account\.role==='admin'\?'admin':'farmer'\)/);
   assert.doesNotMatch(app,/AdminDemo\.toolbar\(/);
 });
-test('no demo scaffolding wording remains in the shipped screens',()=>{
-  const files=['admin-demo.js','app.js','account.js','index.html'];
-  const banned=/\b(demo|DEMO|Demo|fictional|Fictional|sample farmer|Sample Farmer|in preview|in demo|preview session)\b/;
-  for(const file of files){
-    // Asset filenames are not user-visible copy.
-    const text=fs.readFileSync(path.join(__dirname,file),'utf8')
-      .replace(/admin-demo\.(js|css)/g,'')
-      .replace(/data-admin-/g,'');
-    assert.doesNotMatch(text,banned,`${file} still contains demo wording`);
-  }
+test('local administration cannot be mistaken for real account management',()=>{
+  assert.match(fs.readFileSync(path.join(__dirname,'app.js'),'utf8'),
+    /Local administration exercise only[\s\S]*not real accounts or cloud permissions/);
+  assert.match(fs.readFileSync(path.join(__dirname,'account.js'),'utf8'),
+    /This does not grant real administrator access/);
 });
 test('sidebar has no preview note and offers log out',()=>{
   const html=fs.readFileSync(path.join(__dirname,'index.html'),'utf8');
@@ -165,7 +160,7 @@ test('sidebar never closes and titles stay orange',()=>{
 test('admin sign-in offers email and password, not a role toggle',()=>{
   const html=fs.readFileSync(path.join(__dirname,'account.js'),'utf8');
   assert.match(html,/mode==='admin'/);
-  assert.match(html,/Administrator sign in/);
+  assert.match(html,/Local administrator sign in/);
   assert.match(html,/data-auth="admin-setup"/);
   assert.match(html,/does not have administrator access/);
   assert.match(html,/An administrator account already exists in this browser/);
@@ -193,6 +188,7 @@ test('configured defaults prefill the setup form and are escaped',()=>{
       STORE_KEY:'test.store',
       localStorage:{getItem:()=>null,setItem(){}},
     });
+    vm.runInContext(fs.readFileSync(path.join(__dirname,'account-boundary.js'),'utf8'),context);
     vm.runInContext(fs.readFileSync(path.join(__dirname,'account.js'),'utf8'),context);
     context.authDialog('admin-setup');
     return html;

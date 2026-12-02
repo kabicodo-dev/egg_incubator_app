@@ -15,7 +15,7 @@ PREVIOUS = TEMP / 'smarthatch-vercel-0.5'
 
 def stage():
     STAGE.mkdir(exist_ok=False)
-    for name in ['index.html', 'fonts.css', 'elapsed-time.js', 'admin-config.js', 'app.js', 'account.js', 'repo-ui.css', 'offline.css', 'admin-demo.js', 'admin-demo.css']:
+    for name in ['index.html', 'fonts.css', 'elapsed-time.js', 'admin-config.js', 'account-boundary.js', 'app.js', 'account.js', 'repo-ui.css', 'offline.css', 'admin-demo.js', 'admin-demo.css']:
         text = (SOURCE / name).read_text(encoding='utf-8')
         (STAGE / name).write_text(text.replace('../../assets/', 'assets/'), encoding='utf-8')
     # fonts.css declares the local Poppins faces; only drop the remote @import.

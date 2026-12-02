@@ -1,5 +1,14 @@
 # SmartHatch — website and isolated app editions
 
+## Current real-account readiness — 2026-12-02
+
+The website remains browser-local; real signup, sessions and cloud sync are
+unavailable. Browser-created administrators are not real authorization. The APK
+download is disabled pending a verified release. See
+[REAL_ACCOUNT_READINESS.md](REAL_ACCOUNT_READINESS.md) for the fail-closed
+preparation boundary, local checks and implementation blockers. Historical
+deployment/release evidence below does not enable real accounts.
+
 ## Preservation candidate scope — 2026-12-02
 
 This branch preserves the isolated website source without changing its behavior.
@@ -8,8 +17,8 @@ documentation, favicons/social card, the two landing videos and two posters that
 `index.html` references, and the upstream tracked artwork/fonts/licence. Raw
 `assets/actualvids/`, the unused 13.8 MB `media/smarthatch-actual.mp4`, APKs,
 other concept folders, generated outputs and private configuration are excluded.
-The APK download link in `index.html` is unchanged from the original source and
-will not resolve in this source-only candidate.
+At preservation commit `3f7ece2`, the APK link was unchanged and did not resolve
+in the source-only candidate. The readiness follow-up above disables that link.
 
 ## Favicon and social preview — 2026-11-07
 
