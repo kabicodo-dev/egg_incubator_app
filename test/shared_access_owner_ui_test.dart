@@ -185,6 +185,7 @@ Future<void> _pumpAccess(
   return _pump(
     tester,
     IncubationAccessScreen(
+      currentUserId: 'owner-user-id',
       controller: fake,
       sessionId: 7,
       batchLabel: 'Batch 12',
@@ -203,7 +204,11 @@ Future<void> _pumpNotifications(
 }) {
   return _pump(
     tester,
-    NotificationsScreen(controller: fake, onOpenIncubation: onOpenIncubation),
+    NotificationsScreen(
+      controller: fake,
+      onOpenIncubation: onOpenIncubation,
+      canReviewSession: (_) async => true,
+    ),
     width: width,
     scale: scale,
   );

@@ -9,13 +9,15 @@ import 'package:egg_incubator_app/widgets/common/section_label.dart';
 import 'package:egg_incubator_app/widgets/species_illustration.dart';
 import '../../models/farmer_notice.dart';
 import '../../widgets/common/farmer_notice_card.dart';
+import '../../navigation/incubation_routes.dart';
 
 // ══════════════════════════════════════════════
 // HISTORY SCREEN
 // ══════════════════════════════════════════════
 
 class HistoryScreen extends StatefulWidget {
-  const HistoryScreen({super.key});
+  const HistoryScreen({super.key, this.service});
+  final SupabaseService? service;
 
   @override
   State<HistoryScreen> createState() => _HistoryScreenState();
@@ -30,6 +32,8 @@ class _HistoryScreenState extends State<HistoryScreen> {
   bool _tabActive = true;
   bool _loadFailed = false;
   FarmerNotice? _savedNotice;
+  final Set<int> _pendingResults = {};
+  final Set<int> _monitorSessions = {};
 
   @override
   void didChangeDependencies() {
@@ -65,10 +69,27 @@ class _HistoryScreenState extends State<HistoryScreen> {
 
   Future<void> _loadBatches() async {
     try {
-      final sessions = await SupabaseService().getSessions();
+      final sessions = await (widget.service ?? SupabaseService())
+          .getSessions();
       if (mounted) {
         setState(() {
           _batches = sessions.map((s) => BatchData.fromSession(s)).toList();
+          _pendingResults
+            ..clear()
+            ..addAll(
+              sessions
+                  .where(
+                    (s) => s['_result_status'] == 'pending_owner_confirmation',
+                  )
+                  .map((s) => s['id'] as int),
+            );
+          _monitorSessions
+            ..clear()
+            ..addAll(
+              sessions
+                  .where((s) => s['_access_role'] == 'monitor')
+                  .map((s) => s['id'] as int),
+            );
           _loading = false;
           _loadFailed = false;
         });
@@ -78,6 +99,9 @@ class _HistoryScreenState extends State<HistoryScreen> {
         setState(() {
           _loading = false;
           _loadFailed = true;
+          _batches = [];
+          _pendingResults.clear();
+          _monitorSessions.clear();
         });
       }
     }
@@ -618,6 +642,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                           temperature: batch.temperature,
                           status: batch.status,
                           isSuccess: batch.isSuccess,
+                          waitingForOwner: _pendingResults.contains(batch.id),
                           initiallyExpanded: batch.id == batches.first.id,
                           // Reloading on return keeps Active/Completed statuses
                           // and hatch results accurate after the details screen -
@@ -626,7 +651,9 @@ class _HistoryScreenState extends State<HistoryScreen> {
                             final saved = await Navigator.push<bool>(
                               context,
                               MaterialPageRoute(
-                                builder: (_) => BatchDetailsScreen(batch: b),
+                                builder: (_) => _monitorSessions.contains(b.id)
+                                    ? AccountIncubationRoute(sessionId: b.id)
+                                    : BatchDetailsScreen(batch: b),
                               ),
                             );
                             if (mounted) {
@@ -748,6 +775,7 @@ class _FilterChoiceChip extends StatelessWidget {
 }
 
 class _HistoryBatchCard extends StatelessWidget {
+  final bool waitingForOwner;
   final bool initiallyExpanded;
   final int id;
   final String batchNumber;
@@ -767,6 +795,7 @@ class _HistoryBatchCard extends StatelessWidget {
   final Future<void> Function(BatchData batch)? onOpenDetails;
 
   const _HistoryBatchCard({
+    this.waitingForOwner = false,
     this.initiallyExpanded = false,
     required this.id,
     required this.batchNumber,
@@ -934,7 +963,9 @@ class _HistoryBatchCard extends StatelessWidget {
                             )
                           else
                             Text(
-                              'Batch open · $eggsTotal eggs set',
+                              waitingForOwner
+                                  ? 'Waiting for owner confirmation'
+                                  : 'Batch open · $eggsTotal eggs set',
                               style: const TextStyle(
                                 fontSize: 16,
                                 fontWeight: FontWeight.w600,

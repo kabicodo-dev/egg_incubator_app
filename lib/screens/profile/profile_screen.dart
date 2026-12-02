@@ -5,7 +5,6 @@ import 'package:egg_incubator_app/screens/profile/account_settings_screen.dart';
 import 'package:egg_incubator_app/screens/profile/edit_profile_screen.dart';
 import 'package:egg_incubator_app/screens/shared_access/incubation_access_screen.dart';
 import 'package:egg_incubator_app/screens/shared_access/notifications_screen.dart';
-import 'package:egg_incubator_app/screens/shared_access/shared_access_contract.dart';
 import 'package:egg_incubator_app/screens/shared_access/shared_access_controller.dart';
 import 'package:egg_incubator_app/services/shared_incubation_access_service.dart';
 import 'package:egg_incubator_app/navigation/incubation_routes.dart';
@@ -14,6 +13,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../models/farmer_notice.dart';
 import '../../widgets/common/farmer_notice_card.dart';
 import '../auth/account_sign_out_button.dart';
+import '../shared_access/invitations_screen.dart';
 
 // ══════════════════════════════════════════════
 // PROFILE SCREEN
@@ -65,7 +65,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   /// Shared access needs the signed-in Supabase client. It is created lazily so
   /// widget tests that never open these screens do not need a provider.
-  SharedAccessApi? _sharedAccessApi() {
+  SharedAccessController? _sharedAccessApi() {
     try {
       return SharedAccessController(
         SharedIncubationAccessService(Supabase.instance.client),
@@ -97,6 +97,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
       MaterialPageRoute<void>(
         builder: (_) => NotificationsScreen(
           controller: api,
+          canReviewSession: (id) async =>
+              (await _service.getSessionById(id))?['_access_role'] == 'owner',
           onOpenIncubation: (sessionId) async {
             try {
               final row = await _service.getSessionById(sessionId);
@@ -124,9 +126,24 @@ class _ProfileScreenState extends State<ProfileScreen> {
       return;
     }
     try {
-      final active = await _service.getActiveSession();
+      final sessions = await _service.getSessions();
+      final owned = sessions.where(
+        (row) => row['_access_role'] == 'owner' && row['status'] == 'Active',
+      );
+      final active = owned.isEmpty ? null : owned.first;
       if (!mounted) return;
       final id = active?['id'];
+      if (active?['_access_role'] != 'owner') {
+        setState(
+          () => _notice = const FarmerNotice(
+            title: 'Owner access required',
+            message:
+                'Only the owner can manage invitations for this incubation.',
+            tone: FarmerNoticeTone.information,
+          ),
+        );
+        return;
+      }
       if (id is! int) {
         setState(
           () => _notice = const FarmerNotice(
@@ -146,6 +163,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             controller: api,
             sessionId: id,
             batchLabel: 'Batch #$id',
+            currentUserId: _service.currentAccountId,
           ),
         ),
       );
@@ -153,6 +171,28 @@ class _ProfileScreenState extends State<ProfileScreen> {
       if (!mounted) return;
       _showSharedAccessUnavailable();
     }
+  }
+
+  Future<void> _openInvitations() async {
+    final api = _sharedAccessApi();
+    if (api == null) {
+      _showSharedAccessUnavailable();
+      return;
+    }
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => InvitationsScreen(
+          api: api,
+          onOpenIncubation: (id) => Navigator.push<void>(
+            context,
+            MaterialPageRoute(
+              builder: (_) => AccountIncubationRoute(sessionId: id),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -204,6 +244,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     const SectionLabel(text: 'ACCOUNT'),
                     const SizedBox(height: 10),
                     const AccountSignOutButton(),
+                    ProfileOption(
+                      icon: Icons.mail_outline,
+                      title: 'Invitations',
+                      subtitle: 'Accept and open incubations shared with you',
+                      onTap: _openInvitations,
+                    ),
                     ProfileOption(
                       icon: Icons.edit_outlined,
                       title: 'Edit Profile',

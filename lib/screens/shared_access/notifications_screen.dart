@@ -19,10 +19,12 @@ class NotificationsScreen extends StatefulWidget {
     super.key,
     required this.controller,
     required this.onOpenIncubation,
+    this.canReviewSession,
   });
 
   final SharedAccessApi controller;
   final ValueChanged<int> onOpenIncubation;
+  final Future<bool> Function(int)? canReviewSession;
 
   @override
   State<NotificationsScreen> createState() => _NotificationsScreenState();
@@ -36,6 +38,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   bool _loadFailed = false;
   String? _busyId;
   FarmerNotice? _notice;
+  Set<int> _ownerSessions = {};
 
   @override
   void initState() {
@@ -56,6 +59,17 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 
     try {
       final items = await widget.controller.listNotifications(limit: 50);
+      final ownerSessions = <int>{};
+      for (final id
+          in items.map((item) => item.sessionId).whereType<int>().toSet()) {
+        try {
+          if (await widget.canReviewSession?.call(id) == true) {
+            ownerSessions.add(id);
+          }
+        } catch (_) {
+          // Missing role evidence must not expose review controls.
+        }
+      }
       if (!mounted) return;
       final sorted = List<IncubationNotification>.of(items)..sort(_newestFirst);
       setState(() {
@@ -65,6 +79,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                 ? _withState(item, NotificationState.actioned)
                 : item,
         ];
+        _ownerSessions = ownerSessions;
         _loading = false;
         _loadFailed = false;
       });
@@ -112,6 +127,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   }
 
   Future<void> _approve(IncubationNotification notification) async {
+    if (!_ownerSessions.contains(notification.sessionId)) return;
     final resultId = _resultIdOf(notification);
     if (resultId == null) {
       _showMissingResult();
@@ -150,6 +166,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   }
 
   Future<void> _disapprove(IncubationNotification notification) async {
+    if (!_ownerSessions.contains(notification.sessionId)) return;
     final resultId = _resultIdOf(notification);
     if (resultId == null) {
       _showMissingResult();
@@ -229,11 +246,17 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     });
 
     try {
-      await widget.controller.reviewResult(
+      final result = await widget.controller.reviewResult(
         resultId: resultId,
         approve: approve,
         note: note,
       );
+      if (result.resultId != resultId ||
+          result.sessionId != notification.sessionId ||
+          result.status !=
+              (approve ? ResultStatus.approved : ResultStatus.returned)) {
+        throw const SharedAccessException(SharedAccessFailure.unavailable);
+      }
       if (!mounted) return;
 
       _actionedIds.add(notification.id);
@@ -358,6 +381,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                     notification: notification,
                     busy: _busyId == notification.id,
                     showActions:
+                        _ownerSessions.contains(notification.sessionId) &&
                         notification.type == NotificationType.resultPending &&
                         notification.actionState !=
                             NotificationState.actioned &&

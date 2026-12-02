@@ -12,6 +12,58 @@ class SharedIncubationAccessService {
 
   final SupabaseClient _client;
 
+  /// Read from the already-defined, session-scoped result table and its RLS.
+  /// No global result/telemetry fallback when the read is unavailable.
+  Future<IncubationResultSummary?> latestResult(int sessionId) async {
+    try {
+      final rows = await _client
+          .from('incubation_results')
+          .select()
+          .eq('session_id', sessionId)
+          .order('submitted_at', ascending: false)
+          .limit(1);
+      return rows.isEmpty
+          ? null
+          : _read<IncubationResultSummary>(
+              rows.first,
+              SharedAccessResponseParser.parseResult,
+            );
+    } catch (error) {
+      throw SharedAccessResponseParser.exceptionForError(error);
+    }
+  }
+
+  /// Existing membership table, protected by recipient/owner RLS. No guessed
+  /// discovery RPC: if that schema is unavailable the caller gets a safe error.
+  Future<List<IncubationMember>> listMyInvitations() async {
+    try {
+      final user = _client.auth.currentUser;
+      final email = user?.email?.trim().toLowerCase();
+      if (user == null || user.isAnonymous) {
+        throw const SharedAccessException(SharedAccessFailure.notAuthenticated);
+      }
+      if (user.emailConfirmedAt == null || email == null || email.isEmpty) {
+        throw const SharedAccessException(SharedAccessFailure.emailNotVerified);
+      }
+      final rows = await _client
+          .from('incubation_memberships')
+          .select()
+          .eq('invitee_email', email)
+          .eq('role', 'monitor')
+          .inFilter('status', ['pending', 'active'])
+          .order('invited_at', ascending: false);
+      if (_client.auth.currentUser?.id != user.id) {
+        throw const SharedAccessException(SharedAccessFailure.notAuthenticated);
+      }
+      return _read<List<IncubationMember>>(
+        rows,
+        SharedAccessResponseParser.parseMembers,
+      );
+    } catch (error) {
+      throw SharedAccessResponseParser.exceptionForError(error);
+    }
+  }
+
   /// Owner-only: invite [email] to monitor [sessionId].
   Future<IncubationMember> inviteMonitor({
     required int sessionId,

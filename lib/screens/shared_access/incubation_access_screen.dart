@@ -20,11 +20,13 @@ class IncubationAccessScreen extends StatefulWidget {
     required this.controller,
     required this.sessionId,
     required this.batchLabel,
+    this.currentUserId,
   });
 
   final SharedAccessApi controller;
   final int sessionId;
   final String batchLabel;
+  final String? currentUserId;
 
   @override
   State<IncubationAccessScreen> createState() => _IncubationAccessScreenState();
@@ -69,6 +71,10 @@ class _IncubationAccessScreenState extends State<IncubationAccessScreen> {
 
     try {
       final access = await widget.controller.listAccess(widget.sessionId);
+      if (widget.currentUserId == null ||
+          access.ownerUserId != widget.currentUserId) {
+        throw const SharedAccessException(SharedAccessFailure.notAuthorized);
+      }
       if (!mounted) return;
       setState(() {
         _access = access;
@@ -87,6 +93,7 @@ class _IncubationAccessScreenState extends State<IncubationAccessScreen> {
     } catch (error) {
       if (!mounted) return;
       setState(() {
+        _access = null;
         _loading = false;
         _notice = FarmerNotice(
           title: 'Access list not loaded',

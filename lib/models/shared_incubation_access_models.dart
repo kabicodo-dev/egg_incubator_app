@@ -151,6 +151,7 @@ class IncubationMember {
     this.invitedAt,
     this.acceptedAt,
     this.expiresAt,
+    this.sessionId,
   });
 
   final String membershipId;
@@ -161,6 +162,7 @@ class IncubationMember {
   final DateTime? invitedAt;
   final DateTime? acceptedAt;
   final DateTime? expiresAt;
+  final int? sessionId;
 
   factory IncubationMember.fromJson(Map<String, dynamic> json) {
     return IncubationMember(
@@ -178,6 +180,7 @@ class IncubationMember {
       invitedAt: _dateValue(json['invited_at']),
       acceptedAt: _dateValue(json['accepted_at']),
       expiresAt: _dateValue(json['expires_at']),
+      sessionId: json['session_id'] is int ? json['session_id'] as int : null,
     );
   }
 }

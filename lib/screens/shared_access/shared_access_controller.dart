@@ -10,10 +10,23 @@ import 'shared_access_contract.dart';
 /// values. This adapter keeps that behaviour and also converts any unexpected
 /// error into an unavailable-service failure, so the widgets can always show a
 /// safe [SharedAccessException.message] without leaking server text.
-class SharedAccessController implements SharedAccessApi {
+class SharedAccessController
+    implements SharedAccessApi, SharedInvitationsApi, SharedResultReadApi {
   const SharedAccessController(this._service);
 
   final SharedIncubationAccessService _service;
+
+  @override
+  Future<IncubationResultSummary?> latestResult(int sessionId) =>
+      _guard(() => _service.latestResult(sessionId));
+
+  @override
+  Future<List<IncubationMember>> listMyInvitations() =>
+      _guard(_service.listMyInvitations);
+
+  @override
+  Future<IncubationMember> acceptInvitation(String membershipId) =>
+      _guard(() => _service.acceptInvitation(membershipId: membershipId));
 
   @override
   Future<AccessList> listAccess(int sessionId) {

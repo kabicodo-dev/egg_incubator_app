@@ -31,6 +31,16 @@ abstract interface class SharedAccessApi {
   Future<void> markNotification(String id, NotificationState state);
 }
 
+/// Separate discovery port so existing result/owner fakes stay narrowly scoped.
+abstract interface class SharedInvitationsApi {
+  Future<List<IncubationMember>> listMyInvitations();
+  Future<IncubationMember> acceptInvitation(String membershipId);
+}
+
+abstract interface class SharedResultReadApi {
+  Future<IncubationResultSummary?> latestResult(int sessionId);
+}
+
 /// Maximum number of active monitors when the server does not send a limit.
 const int sharedAccessDefaultMonitorLimit = 5;
 

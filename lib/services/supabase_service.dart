@@ -1,22 +1,50 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../models/shared_incubation_access_models.dart';
+import 'shared_incubation_access_service.dart';
 
 class SupabaseService {
+  SupabaseService({SupabaseClient? client}) : _injectedClient = client;
+  final SupabaseClient? _injectedClient;
   // Lazy so the service can be constructed even when Supabase has not been
   // initialised yet (e.g. widget tests); only calls that touch the client fail.
-  SupabaseClient get _client => Supabase.instance.client;
+  SupabaseClient get _client => _injectedClient ?? Supabase.instance.client;
+
+  String? get currentAccountId {
+    try {
+      final user = _client.auth.currentUser;
+      return user == null || user.isAnonymous ? null : user.id;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  String _requireAccount() {
+    final id = currentAccountId;
+    if (id == null) throw StateError('Sign in to view your incubations.');
+    return id;
+  }
 
   // ── Profile ──
 
   String? _displayNameCache;
+  String? _displayNameAccount;
 
   /// Saved display name: in-memory cache first, then the signed-in user's
   /// auth metadata. Returns null when nothing has been saved yet.
   String? getDisplayName() {
+    final account = currentAccountId;
+    if (account != _displayNameAccount) {
+      _displayNameCache = null;
+      _displayNameAccount = account;
+    }
+    if (account == null) return null;
     final cached = _displayNameCache;
     if (cached != null && cached.trim().isNotEmpty) return cached.trim();
 
     try {
-      final name = _displayNameFromMetadata(_client.auth.currentUser?.userMetadata);
+      final name = _displayNameFromMetadata(
+        _client.auth.currentUser?.userMetadata,
+      );
       if (name != null) _displayNameCache = name;
       return name;
     } catch (_) {
@@ -38,15 +66,19 @@ class SupabaseService {
   /// value that was actually stored. Throws when the update fails so the UI
   /// can report the error instead of claiming a save that never happened.
   Future<String> updateDisplayName(String name) async {
+    final account = _requireAccount();
     final trimmed = name.trim();
     if (trimmed.isEmpty) {
       throw ArgumentError.value(name, 'name', 'Display name cannot be empty');
     }
 
-    final response = await _client.auth
-        .updateUser(UserAttributes(data: {'display_name': trimmed}));
+    final response = await _client.auth.updateUser(
+      UserAttributes(data: {'display_name': trimmed}),
+    );
     final saved =
         _displayNameFromMetadata(response.user?.userMetadata) ?? trimmed;
+    if (currentAccountId != account) throw StateError('Account changed.');
+    _displayNameAccount = account;
     _displayNameCache = saved;
     return saved;
   }
@@ -69,30 +101,17 @@ class SupabaseService {
     required int humidity,
     required int incubationDays,
   }) async {
-    final existing = await _client
-        .from('active_settings')
-        .select('id')
-        .limit(1)
-        .maybeSingle();
-
-    if (existing != null) {
-      await _client
-          .from('active_settings')
-          .update({
-            'egg_type': eggType,
-            'target_temperature': temperature,
-            'target_humidity': humidity,
-            'incubation_days': incubationDays,
-          })
-          .eq('id', existing['id']);
-    } else {
-      await _client.from('active_settings').insert({
-        'egg_type': eggType,
-        'target_temperature': temperature,
-        'target_humidity': humidity,
-        'incubation_days': incubationDays,
-      });
+    final session = await getActiveSession();
+    if (session?['_access_role'] != 'owner') {
+      throw StateError(
+        'Owner access is required to change incubation settings.',
+      );
     }
+    // The legacy singleton has no approved session/account association.
+    // Do not select or overwrite another incubator's global settings row.
+    throw UnsupportedError(
+      'Session-linked settings are unavailable in this app version.',
+    );
   }
 
   // ── Incubation Sessions ──
@@ -132,6 +151,13 @@ class SupabaseService {
     // incubator_sessions.egg_quantity.
     final quantityError = eggQuantityError(eggQuantity);
     if (quantityError != null) throw EggQuantityException(quantityError);
+    final account = _requireAccount();
+
+    // Assigned monitor accounts must not enter the legacy owner Start path.
+    // New-account provisioning/assignment is a separate server-owned gate.
+    if (!(await _sessionRoles(account)).values.contains('owner')) {
+      throw StateError('An owner assignment is required to start a batch.');
+    }
 
     // ── ONE active incubation at a time (P6.1) ──
     // Friendly pre-check before anything is written: while another batch -
@@ -189,11 +215,61 @@ class SupabaseService {
   }
 
   Future<List<Map<String, dynamic>>> getSessions() async {
+    final account = _requireAccount();
+    final roles = await _sessionRoles(account);
+    if (roles.isEmpty) return [];
     final response = await _client
         .from('incubator_sessions')
         .select()
+        .inFilter('id', roles.keys.toList())
         .order('start_date', ascending: false);
-    return response;
+    final results = await _client
+        .from('incubation_results')
+        .select('session_id,status,submitted_at')
+        .inFilter('session_id', roles.keys.toList())
+        .order('submitted_at', ascending: false);
+    final latestStatus = <int, String>{};
+    for (final result in results) {
+      if (result['session_id'] is int && result['status'] is String) {
+        latestStatus.putIfAbsent(
+          result['session_id'] as int,
+          () => result['status'] as String,
+        );
+      }
+    }
+    if (currentAccountId != account) throw StateError('Account changed.');
+    return [
+      for (final row in response)
+        if (roles.containsKey(row['id']))
+          {
+            ...row,
+            '_access_role': roles[row['id']],
+            '_result_status': latestStatus[row['id']],
+          },
+    ];
+  }
+
+  // Explicit query scoping is presentation/data isolation, NOT authorization.
+  // Every read still requires the server's ownership/membership/session RLS.
+  // Missing tables/policies fail closed; there is no global-session fallback.
+  Future<Map<int, String>> _sessionRoles(String account) async {
+    final owned = await _client
+        .from('incubation_ownership')
+        .select('session_id')
+        .eq('owner_user_id', account);
+    final shared = await _client
+        .from('incubation_memberships')
+        .select('session_id')
+        .eq('user_id', account)
+        .eq('role', 'monitor')
+        .eq('status', 'active');
+    if (currentAccountId != account) throw StateError('Account changed.');
+    return {
+      for (final row in shared)
+        if (row['session_id'] is int) row['session_id'] as int: 'monitor',
+      for (final row in owned)
+        if (row['session_id'] is int) row['session_id'] as int: 'owner',
+    };
   }
 
   /// The batch that is currently incubating, or null when none is.
@@ -202,12 +278,9 @@ class SupabaseService {
   /// database unique index enforces it); limit(1) keeps this safe even for
   /// stray duplicates created before the rule existed.
   Future<Map<String, dynamic>?> getActiveSession() async {
-    final response = await _client
-        .from('incubator_sessions')
-        .select()
-        .eq('status', 'Active')
-        .order('id', ascending: false)
-        .limit(1);
+    final response =
+        (await getSessions()).where((row) => row['status'] == 'Active').toList()
+          ..sort((a, b) => (b['id'] as int).compareTo(a['id'] as int));
     if (response.isEmpty) return null;
     return response.first;
   }
@@ -217,57 +290,57 @@ class SupabaseService {
   /// The Active Incubation screen uses this to always act on the REAL saved
   /// session (status, quantity, start date) instead of screen parameters.
   Future<Map<String, dynamic>?> getSessionById(int id) async {
+    final account = _requireAccount();
+    final roles = await _sessionRoles(account);
+    if (!roles.containsKey(id)) return null;
     final response = await _client
         .from('incubator_sessions')
         .select()
         .eq('id', id)
         .limit(1);
     if (response.isEmpty) return null;
-    return response.first;
+    if (currentAccountId != account) throw StateError('Account changed.');
+    return {...response.first, '_access_role': roles[id]};
   }
 
-  /// Completes the batch with the farmer-entered hatch count. The single
-  /// UPDATE is the only write: status, end timestamp and eggs_hatched are
-  /// saved together or not at all - nothing is ever fabricated.
+  /// Owner completion uses the existing result RPC and checks its response.
+  /// Server attribution/approval rules apply; no direct legacy UPDATE bypass.
+  /// The optional legacy [endDate] is not a trustworthy completion timestamp
+  /// and is not sent. This records a result, never a physical Stop.
   Future<void> completeSession({
     required int sessionId,
     DateTime? endDate,
     int? eggsHatched,
   }) async {
-    await _client
-        .from('incubator_sessions')
-        .update({
-          'status': 'Completed',
-          'end_date': (endDate ?? DateTime.now()).toIso8601String(),
-          'eggs_hatched': eggsHatched,
-        })
-        .eq('id', sessionId);
+    final row = await getSessionById(sessionId);
+    if (row?['_access_role'] != 'owner') {
+      throw StateError('Only the owner can finish this batch.');
+    }
+    if (eggsHatched == null) throw StateError('Enter the hatched egg count.');
+    final result = await SharedIncubationAccessService(
+      _client,
+    ).submitResult(sessionId: sessionId, eggsHatched: eggsHatched);
+    if (result.sessionId != sessionId ||
+        result.eggsHatched != eggsHatched ||
+        result.status != ResultStatus.approved) {
+      throw StateError('Owner result approval was not confirmed.');
+    }
   }
 
   // ── Stats ──
 
   Future<int> getTotalSessions() async {
-    final response = await _client
-        .from('incubator_sessions')
-        .select('id')
-        .count();
-    return response.count;
+    return (await getSessions()).length;
   }
 
   Future<int> getCompletedSessions() async {
-    final response = await _client
-        .from('incubator_sessions')
-        .select('id')
-        .eq('status', 'Completed')
-        .count();
-    return response.count;
+    return (await getSessions())
+        .where((row) => row['status'] == 'Completed')
+        .length;
   }
 
   Future<String?> getTopSpecies() async {
-    final response = await _client
-        .from('incubator_sessions')
-        .select('egg_type')
-        .limit(1000);
+    final response = await getSessions();
     if (response.isEmpty) return null;
 
     final counts = <String, int>{};
@@ -276,8 +349,7 @@ class SupabaseService {
       counts[type] = (counts[type] ?? 0) + 1;
     }
     if (counts.isEmpty) return null;
-    return (counts.entries.toList()
-          ..sort((a, b) => b.value.compareTo(a.value)))
+    return (counts.entries.toList()..sort((a, b) => b.value.compareTo(a.value)))
         .first
         .key;
   }
@@ -285,14 +357,11 @@ class SupabaseService {
   // ── Sensor Readings ──
 
   Future<Map<String, dynamic>?> getLatestReading() async {
-    // limit(1) keeps maybeSingle() valid once the table holds many rows.
-    final response = await _client
-        .from('sensor_readings')
-        .select()
-        .order('recorded_at', ascending: false)
-        .limit(1)
-        .maybeSingle();
-    return response;
+    // No approved session link exists in the legacy readings table. A global
+    // latest row is not evidence for the incubation being viewed, for owners
+    // or monitors. Keep the honest unavailable state until a scoped contract
+    // is supplied; do not guess a sensor session_id column or read endpoint.
+    return null;
   }
 }
 

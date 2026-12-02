@@ -30,6 +30,7 @@ class MonitorIncubationView extends StatefulWidget {
     this.returnedNote,
     this.onSubmitResult,
     this.onOpenResult,
+    this.resultEntryEnabled = true,
   });
 
   final SharedAccessApi api;
@@ -55,6 +56,7 @@ class MonitorIncubationView extends StatefulWidget {
   final Future<void> Function(int)? onSubmitResult;
 
   final VoidCallback? onOpenResult;
+  final bool resultEntryEnabled;
 
   @override
   State<MonitorIncubationView> createState() => _MonitorIncubationViewState();
@@ -64,6 +66,7 @@ class _MonitorIncubationViewState extends State<MonitorIncubationView> {
   AccessList? _access;
   bool _loading = true;
   FarmerNotice? _notice;
+  IncubationResultSummary? _result;
 
   @override
   void initState() {
@@ -83,9 +86,14 @@ class _MonitorIncubationViewState extends State<MonitorIncubationView> {
 
     try {
       final access = await widget.api.listAccess(widget.sessionId);
+      final api = widget.api;
+      final result = api is SharedResultReadApi
+          ? await (api as SharedResultReadApi).latestResult(widget.sessionId)
+          : null;
       if (!mounted) return;
       setState(() {
         _access = access;
+        _result = result;
         _loading = false;
       });
     } catch (error) {
@@ -109,10 +117,15 @@ class _MonitorIncubationViewState extends State<MonitorIncubationView> {
     }
     // Default path: submit through the shared-access API. The server decides
     // whether this becomes a final owner result or a pending monitor result.
-    await widget.api.submitResult(
+    final saved = await widget.api.submitResult(
       sessionId: widget.sessionId,
       eggsHatched: count,
     );
+    if (saved.sessionId != widget.sessionId ||
+        saved.status != ResultStatus.pendingOwnerConfirmation) {
+      throw const SharedAccessException(SharedAccessFailure.unavailable);
+    }
+    if (mounted) setState(() => _result = saved);
   }
 
   @override
@@ -161,9 +174,14 @@ class _MonitorIncubationViewState extends State<MonitorIncubationView> {
                 const SizedBox(height: AppSpacing.lg),
                 MonitorResultCard(
                   originalQuantity: widget.originalQuantity,
-                  existingCount: widget.existingCount,
-                  readOnly: false,
-                  returnedNote: widget.returnedNote,
+                  existingCount: _result?.eggsHatched ?? widget.existingCount,
+                  readOnly:
+                      !widget.resultEntryEnabled ||
+                      _result?.status ==
+                          ResultStatus.pendingOwnerConfirmation ||
+                      _result?.status == ResultStatus.approved,
+                  returnedNote: _result?.reviewNote ?? widget.returnedNote,
+                  resultStatus: _result?.status,
                   onSubmit: _submitResult,
                   onOpenResult: widget.onOpenResult,
                 ),
@@ -242,8 +260,9 @@ class _MonitorIncubationViewState extends State<MonitorIncubationView> {
             _SummaryRow(label: 'Owner', value: widget.ownerLabel.trim()),
           const SizedBox(height: AppSpacing.xs),
           Text(
-            'Readings and History are shown elsewhere as read-only shared '
-            'information. Nothing on this screen changes the incubator.',
+            'Session-linked readings are unavailable in this app version. '
+            'No other incubator’s readings are substituted. Recording a hatch '
+            'result does not send a Stop command to the incubator.',
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
               color: AppColors.textSecondary,
               height: 1.4,

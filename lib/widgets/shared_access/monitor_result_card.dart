@@ -21,6 +21,7 @@ class MonitorResultCard extends StatefulWidget {
     this.existingCount,
     this.returnedNote,
     this.onOpenResult,
+    this.resultStatus,
   });
 
   /// Number of eggs originally set in the batch, the upper bound for a count.
@@ -42,6 +43,7 @@ class MonitorResultCard extends StatefulWidget {
 
   /// Opens the recorded result, when the caller can show its detail.
   final VoidCallback? onOpenResult;
+  final ResultStatus? resultStatus;
 
   @override
   State<MonitorResultCard> createState() => _MonitorResultCardState();
@@ -60,7 +62,8 @@ class _MonitorResultCardState extends State<MonitorResultCard> {
     return note == null || note.isEmpty ? null : note;
   }
 
-  bool get _hasReturned => _returnedNote != null;
+  bool get _hasReturned =>
+      widget.resultStatus == ResultStatus.returned || _returnedNote != null;
 
   String get _text => _controller.text.trim();
 
@@ -171,7 +174,9 @@ class _MonitorResultCardState extends State<MonitorResultCard> {
             FarmerNoticeCard(
               notice: FarmerNotice(
                 title: 'Returned by the owner',
-                message: 'The owner returned this count: $_returnedNote',
+                message: _returnedNote == null
+                    ? 'The owner returned this count. Submit a corrected count.'
+                    : 'The owner returned this count: $_returnedNote',
                 tone: FarmerNoticeTone.warning,
               ),
             ),
@@ -292,10 +297,15 @@ class _MonitorResultCardState extends State<MonitorResultCard> {
 
   Widget _buildStatus(BuildContext context) {
     final count = _recordedCount;
-    final title = count == null
+    final approved = widget.resultStatus == ResultStatus.approved;
+    final title = approved
+        ? 'Approved by the owner'
+        : count == null
         ? 'No hatch result yet'
         : 'Waiting for owner confirmation';
-    final body = count == null
+    final body = approved
+        ? '$count eggs recorded. Owner confirmation saved; no physical Stop is implied.'
+        : count == null
         ? 'No hatch count has been recorded for this batch.'
         : '$count eggs recorded. It is not final until the owner approves.';
 

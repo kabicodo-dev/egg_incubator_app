@@ -26,7 +26,13 @@ import 'package:egg_incubator_app/widgets/species_illustration.dart';
 // ══════════════════════════════════════════════
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key, this.inspectionController, this.notice});
+  const HomeScreen({
+    super.key,
+    this.inspectionController,
+    this.notice,
+    this.service,
+  });
+  final SupabaseService? service;
   final FarmerNotice? notice;
 
   final InterruptionInspectionController? inspectionController;
@@ -41,6 +47,7 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _loading = true;
   bool _tabActive = true;
   FarmerNotice? _loadError;
+  final Map<int, String> _roles = {};
 
   @override
   void didChangeDependencies() {
@@ -75,10 +82,18 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _loadData() async {
     try {
-      final sessions = await SupabaseService().getSessions();
+      final sessions = await (widget.service ?? SupabaseService())
+          .getSessions();
       if (mounted) {
         setState(() {
           _batches = sessions.map((s) => BatchData.fromSession(s)).toList();
+          _roles
+            ..clear()
+            ..addEntries(
+              sessions.map(
+                (s) => MapEntry(s['id'] as int, '${s['_access_role']}'),
+              ),
+            );
           _loading = false;
           _loadError = null;
         });
@@ -87,6 +102,8 @@ class _HomeScreenState extends State<HomeScreen> {
       if (mounted) {
         setState(() {
           _loading = false;
+          _batches = [];
+          _roles.clear();
           _loadError = const FarmerNotice(
             title: 'Batch records could not be loaded',
             message:
@@ -144,6 +161,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final hasOwnedBatch = _roles.values.contains('owner');
     final totalBatches = _batches.length;
     final completedBatches = _batches
         .where((b) => b.status == 'Completed')
@@ -247,7 +265,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   if (mounted) _loadData();
                 },
               ),
-            ] else
+            ] else if (hasOwnedBatch)
               _primaryPill(
                 icon: Icons.add,
                 label: 'Start a new incubation',
@@ -265,10 +283,29 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             const SizedBox(height: 24),
 
-            InterruptionInspectionWarning(controller: _inspectionController),
-            const SizedBox(height: 16),
-            // Live incubator status (visible on the dashboard, no navigation needed)
-            LiveIncubatorStatusCard(controller: _arduino),
+            for (final batch in _batches.where(
+              (b) => b.status == 'Active' && b.id != activeBatch?.id,
+            )) ...[
+              _CurrentIncubationCard(
+                batch: batch,
+                onTap: () async {
+                  await Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => activeIncubationScreenForBatch(batch),
+                    ),
+                  );
+                  if (mounted) _loadData();
+                },
+              ),
+              const SizedBox(height: 16),
+            ],
+            if (hasOwnedBatch) ...[
+              InterruptionInspectionWarning(controller: _inspectionController),
+              const SizedBox(height: 16),
+              // Live incubator status (visible on the dashboard, no navigation needed)
+              LiveIncubatorStatusCard(controller: _arduino),
+            ],
             const SizedBox(height: 24),
 
             const SectionLabel(text: 'OVERVIEW'),
