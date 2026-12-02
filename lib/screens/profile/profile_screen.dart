@@ -3,7 +3,14 @@ import 'package:egg_incubator_app/widgets/common/profile_option.dart';
 import 'package:egg_incubator_app/services/supabase_service.dart';
 import 'package:egg_incubator_app/screens/profile/account_settings_screen.dart';
 import 'package:egg_incubator_app/screens/profile/edit_profile_screen.dart';
+import 'package:egg_incubator_app/screens/shared_access/incubation_access_screen.dart';
+import 'package:egg_incubator_app/screens/shared_access/notifications_screen.dart';
+import 'package:egg_incubator_app/screens/shared_access/shared_access_contract.dart';
+import 'package:egg_incubator_app/screens/shared_access/shared_access_controller.dart';
+import 'package:egg_incubator_app/services/shared_incubation_access_service.dart';
+import 'package:egg_incubator_app/navigation/incubation_routes.dart';
 import 'package:egg_incubator_app/widgets/common/section_label.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../models/farmer_notice.dart';
 import '../../widgets/common/farmer_notice_card.dart';
 
@@ -53,6 +60,98 @@ class _ProfileScreenState extends State<ProfileScreen> {
         );
       }
     });
+  }
+
+  /// Shared access needs the signed-in Supabase client. It is created lazily so
+  /// widget tests that never open these screens do not need a provider.
+  SharedAccessApi? _sharedAccessApi() {
+    try {
+      return SharedAccessController(
+        SharedIncubationAccessService(Supabase.instance.client),
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  void _showSharedAccessUnavailable() {
+    setState(
+      () => _notice = const FarmerNotice(
+        title: 'Shared access is unavailable',
+        message:
+            'Sign in to SmartHatch and check your connection, then try again.',
+        tone: FarmerNoticeTone.error,
+      ),
+    );
+  }
+
+  Future<void> _openNotifications() async {
+    final api = _sharedAccessApi();
+    if (api == null) {
+      _showSharedAccessUnavailable();
+      return;
+    }
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => NotificationsScreen(
+          controller: api,
+          onOpenIncubation: (sessionId) async {
+            try {
+              final row = await _service.getSessionById(sessionId);
+              if (!mounted || row == null) return;
+              await Navigator.push<void>(
+                context,
+                MaterialPageRoute<void>(
+                  builder: (_) => activeIncubationScreenFor(row),
+                ),
+              );
+            } catch (_) {
+              if (!mounted) return;
+              _showSharedAccessUnavailable();
+            }
+          },
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openSharedAccess() async {
+    final api = _sharedAccessApi();
+    if (api == null) {
+      _showSharedAccessUnavailable();
+      return;
+    }
+    try {
+      final active = await _service.getActiveSession();
+      if (!mounted) return;
+      final id = active?['id'];
+      if (id is! int) {
+        setState(
+          () => _notice = const FarmerNotice(
+            title: 'No incubation to share yet',
+            message:
+                'Start or open an incubation first. Then you can invite '
+                'someone to monitor it.',
+            tone: FarmerNoticeTone.information,
+          ),
+        );
+        return;
+      }
+      await Navigator.push<void>(
+        context,
+        MaterialPageRoute<void>(
+          builder: (_) => IncubationAccessScreen(
+            controller: api,
+            sessionId: id,
+            batchLabel: 'Batch #$id',
+          ),
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      _showSharedAccessUnavailable();
+    }
   }
 
   @override
@@ -121,21 +220,21 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       },
                     ),
                     const SizedBox(height: 16),
+                    const SectionLabel(text: 'SHARED ACCESS'),
+                    const SizedBox(height: 10),
+                    ProfileOption(
+                      icon: Icons.group_outlined,
+                      title: 'Shared access',
+                      subtitle: 'Invite someone to monitor this incubation',
+                      onTap: _openSharedAccess,
+                    ),
+                    const SizedBox(height: 16),
                     const SectionLabel(text: 'SETTINGS'),
                     const SizedBox(height: 10),
                     ProfileOption(
                       icon: Icons.notifications_outlined,
                       title: 'Notifications',
-                      onTap: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => const SettingsPlaceholderScreen(
-                              title: 'Notifications',
-                            ),
-                          ),
-                        );
-                      },
+                      onTap: _openNotifications,
                     ),
                     ProfileOption(
                       icon: Icons.thermostat_outlined,
