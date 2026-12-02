@@ -13,6 +13,7 @@ import 'package:egg_incubator_app/widgets/common/section_label.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../models/farmer_notice.dart';
 import '../../widgets/common/farmer_notice_card.dart';
+import '../auth/account_sign_out_button.dart';
 
 // ══════════════════════════════════════════════
 // PROFILE SCREEN
@@ -202,6 +203,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     const SizedBox(height: 24),
                     const SectionLabel(text: 'ACCOUNT'),
                     const SizedBox(height: 10),
+                    const AccountSignOutButton(),
                     ProfileOption(
                       icon: Icons.edit_outlined,
                       title: 'Edit Profile',

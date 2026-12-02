@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// Authentication only: this never grants record, admin or controller access.
@@ -56,27 +58,91 @@ abstract interface class AccountAuthenticator {
   Future<void> signOut();
 }
 
+/// Optional identity evidence lets the gate discard state on account changes,
+/// even if both consecutive sessions are verified.
+abstract interface class AccountSessionIdentity {
+  String? get accountIdentity;
+}
+
 /// UI-independent implementation of the approved email/password account flow.
 ///
 /// Inject `Supabase.instance.client.auth` after approved environment setup.
 /// The caller owns the client, persistence and subscription lifecycle. This
-/// service is deliberately not wired into existing startup/screens while their
-/// UI is being revised. It neither signs in anonymously nor assigns records.
+/// service neither signs in anonymously nor assigns records.
 /// Hosted email confirmation, redirect configuration, RLS and Android callbacks
 /// still require separate environment/integration verification.
-class AccountAuthService implements AccountAuthenticator {
+class AccountAuthService
+    implements AccountAuthenticator, AccountSessionIdentity {
   AccountAuthService(this._auth);
 
   final GoTrueClient _auth;
   bool _requestPending = false;
+  final _sessionObservers = <void Function()>{};
 
   /// Local session changes only; never a server authorization signal.
   @override
-  Stream<AccountAuthStatus> get statusChanges =>
-      _auth.onAuthStateChange.map((_) => status).distinct();
+  Stream<AccountAuthStatus> get statusChanges => Stream.multi((controller) {
+    Timer? expiry;
+    void emit() {
+      expiry?.cancel();
+      controller.add(status);
+      final expiresAt = _auth.currentSession?.expiresAt;
+      if (expiresAt != null && status == AccountAuthStatus.signedIn) {
+        final remaining = DateTime.fromMillisecondsSinceEpoch(
+          expiresAt * 1000,
+        ).difference(DateTime.now());
+        expiry = Timer(
+          remaining.isNegative ? Duration.zero : remaining,
+          () => controller.add(status),
+        );
+      }
+    }
+
+    _sessionObservers.add(emit);
+    final subscription = _auth.onAuthStateChange.listen(
+      (_) => emit(),
+      onError: (Object error, StackTrace stack) {
+        expiry?.cancel();
+        controller.addError(
+          const AccountAuthException(AccountAuthFailure.unavailable),
+        );
+      },
+    );
+    emit();
+    controller.onCancel = () {
+      _sessionObservers.remove(emit);
+      expiry?.cancel();
+      return subscription.cancel();
+    };
+  });
 
   @override
-  Future<void> signOut() => _auth.signOut();
+  String? get accountIdentity => status == AccountAuthStatus.signedIn
+      ? _auth.currentSession?.user.id
+      : null;
+
+  @override
+  Future<void> signOut() async {
+    if (_requestPending) {
+      throw const AccountAuthException(AccountAuthFailure.rejected);
+    }
+    _requestPending = true;
+    try {
+      // Local scope does not revoke other devices. The SDK removes local
+      // credentials before attempting remote token revocation.
+      await _auth.signOut(scope: SignOutScope.local);
+    } catch (_) {
+      throw const AccountAuthException(AccountAuthFailure.unavailable);
+    } finally {
+      _requestPending = false;
+      // The SDK clears its in-memory session before deleting persisted PKCE
+      // state. If storage fails before its signedOut event, still close the
+      // workspace rather than retaining private screens with no valid session.
+      for (final observer in _sessionObservers.toList()) {
+        observer();
+      }
+    }
+  }
 
   /// Local session evidence only, not a server authorization or hardware gate.
   @override

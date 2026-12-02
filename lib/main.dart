@@ -3,6 +3,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:egg_incubator_app/app.dart';
 import 'package:egg_incubator_app/config/supabase_config.dart';
 import 'package:egg_incubator_app/screens/startup/missing_config_screen.dart';
+import 'package:egg_incubator_app/services/account_auth_service.dart';
+import 'package:egg_incubator_app/screens/startup/startup_failure_screen.dart';
 
 export 'app_exports.dart';
 
@@ -27,15 +29,21 @@ Future<void> main() async {
     return;
   }
 
-  await Supabase.initialize(
-    url: config.normalizedUrl,
-    publishableKey: config.normalizedAnonKey,
-  );
-
-  final session = Supabase.instance.client.auth.currentSession;
-  if (session == null) {
-    await Supabase.instance.client.auth.signInAnonymously();
+  try {
+    await Supabase.initialize(
+      url: config.normalizedUrl,
+      publishableKey: config.normalizedAnonKey,
+    );
+    final authenticator = AccountAuthService(Supabase.instance.client.auth);
+    // Discard unusable legacy credentials, never convert an anonymous account
+    // or reassign its records. Verified restored accounts keep their session.
+    if (Supabase.instance.client.auth.currentSession != null &&
+        authenticator.status != AccountAuthStatus.signedIn) {
+      await authenticator.signOut();
+    }
+    runApp(SmartHatchApp(authenticator: authenticator));
+  } catch (_) {
+    // Never render provider exceptions, URLs, keys or persisted credentials.
+    runApp(const SmartHatchApp(home: StartupFailureScreen()));
   }
-
-  runApp(const SmartHatchApp());
 }

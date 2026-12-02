@@ -10,10 +10,9 @@ import 'package:egg_incubator_app/widgets/common/farmer_notice_card.dart';
 
 /// Email/password sign-in and sign-up for the approved account flow.
 ///
-/// This screen is intentionally **not** wired into startup yet: hosted email
-/// confirmation, redirect configuration and Android callbacks still need
-/// verification. Signing in never assigns incubator records, starts incubation
-/// or connects to hardware.
+/// Hosted email confirmation, redirect configuration and Android callbacks
+/// still need integration verification. Signing in never assigns incubator
+/// records, starts incubation or connects to hardware.
 class AccountAccessScreen extends StatefulWidget {
   const AccountAccessScreen({
     super.key,
@@ -104,6 +103,9 @@ class _AccountAccessScreenState extends State<AccountAccessScreen> {
         return;
       }
 
+      if (result != AccountAuthStatus.signedIn) {
+        throw const AccountAuthException(AccountAuthFailure.unavailable);
+      }
       setState(() {
         _submitting = false;
         _notice = const FarmerNotice(
@@ -139,6 +141,31 @@ class _AccountAccessScreenState extends State<AccountAccessScreen> {
           tone: FarmerNoticeTone.error,
         );
       });
+    }
+  }
+
+  Future<void> _clearSession() async {
+    if (_submitting) return;
+    setState(() => _submitting = true);
+    try {
+      await widget.authenticator.signOut();
+      if (!mounted) return;
+      setState(() {
+        _passwordController.clear();
+        _confirmController.clear();
+        _notice = null;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(
+        () => _notice = const FarmerNotice(
+          title: 'Account service unavailable',
+          message: 'Please try again before signing in with another account.',
+          tone: FarmerNoticeTone.error,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _submitting = false);
     }
   }
 
@@ -300,6 +327,10 @@ class _AccountAccessScreenState extends State<AccountAccessScreen> {
                     ),
                   ),
                   const SizedBox(height: 20),
+                  TextButton(
+                    onPressed: _submitting ? null : _clearSession,
+                    child: const Text('Reset sign-in on this device'),
+                  ),
                   Text(
                     'Signing in does not start incubation, send commands or '
                     'connect to the incubator.',

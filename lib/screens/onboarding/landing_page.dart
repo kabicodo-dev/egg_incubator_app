@@ -1,13 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:egg_incubator_app/theme/app_theme.dart';
-import 'package:egg_incubator_app/navigation/main_navigation.dart';
 
 // ══════════════════════════════════════════════
 // LANDING PAGE
 // ══════════════════════════════════════════════
 
 class LandingPage extends StatefulWidget {
-  const LandingPage({super.key});
+  const LandingPage({super.key, this.workspaceBuilder});
+
+  /// Production supplies the account gate; public browsing never opens records.
+  final WidgetBuilder? workspaceBuilder;
 
   @override
   State<LandingPage> createState() => _LandingPageState();
@@ -47,7 +49,13 @@ class _LandingPageState extends State<LandingPage> {
   void _goHome() {
     Navigator.pushReplacement(
       context,
-      MaterialPageRoute(builder: (_) => const MainNavigation()),
+      MaterialPageRoute(
+        builder:
+            widget.workspaceBuilder ??
+            (_) => const Scaffold(
+              body: Center(child: Text('Account service unavailable.')),
+            ),
+      ),
     );
   }
 
@@ -283,7 +291,7 @@ class _LandingPageState extends State<LandingPage> {
                       ),
                       const SizedBox(height: 20),
 
-                      // Sign in link removed — no auth required
+                      // Account access is required after the public overview.
                     ],
                   ),
                 ),

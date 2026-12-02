@@ -2,16 +2,20 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:egg_incubator_app/theme/app_theme.dart';
 import 'package:egg_incubator_app/screens/onboarding/landing_page.dart';
+import 'package:egg_incubator_app/screens/startup/auth_gate.dart';
+import 'package:egg_incubator_app/services/account_auth_service.dart';
+import 'package:egg_incubator_app/navigation/main_navigation.dart';
 
 // ──────────────────────────────────────────────
 // Root Widget
 // ──────────────────────────────────────────────
 
 class SmartHatchApp extends StatelessWidget {
-  const SmartHatchApp({super.key, this.home});
+  const SmartHatchApp({super.key, this.home, this.authenticator});
 
   /// Optional isolated UI surface; normal startup still opens the landing page.
   final Widget? home;
+  final AccountAuthenticator? authenticator;
 
   @override
   Widget build(BuildContext context) {
@@ -61,7 +65,18 @@ class SmartHatchApp extends StatelessWidget {
           centerTitle: true,
         ),
       ),
-      home: home ?? const LandingPage(),
+      home:
+          home ??
+          LandingPage(
+            workspaceBuilder: (_) => authenticator == null
+                ? const Scaffold(
+                    body: Center(child: Text('Account service unavailable.')),
+                  )
+                : AuthGate(
+                    authenticator: authenticator!,
+                    child: const MainNavigation(),
+                  ),
+          ),
     );
   }
 }

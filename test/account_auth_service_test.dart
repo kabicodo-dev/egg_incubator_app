@@ -9,6 +9,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 class _MemoryStorage implements GotrueAsyncStorage {
   final Map<String, String> _values = {};
+  bool failRemoval = false;
 
   @override
   Future<String?> getItem({required String key}) async => _values[key];
@@ -20,6 +21,7 @@ class _MemoryStorage implements GotrueAsyncStorage {
 
   @override
   Future<void> removeItem({required String key}) async {
+    if (failRemoval) throw StateError('private storage details');
     _values.remove(key);
   }
 }
@@ -60,6 +62,7 @@ void main() {
   late List<http.Request> requests;
   late Map<String, dynamic> responseBody;
   late int responseStatus;
+  late _MemoryStorage storage;
   Completer<void>? requestGate;
 
   setUp(() {
@@ -73,7 +76,10 @@ void main() {
       // Any unexpected route fails locally. No real network client is created.
       expect(request.url.host, 'account-test.example.invalid');
       expect(request.method, 'POST');
-      expect(request.url.path, anyOf('/auth/v1/signup', '/auth/v1/token'));
+      expect(
+        request.url.path,
+        anyOf('/auth/v1/signup', '/auth/v1/token', '/auth/v1/logout'),
+      );
       return http.Response(
         jsonEncode(responseBody),
         responseStatus,
@@ -83,11 +89,12 @@ void main() {
         },
       );
     });
+    storage = _MemoryStorage();
     auth = GoTrueClient(
       url: 'https://account-test.example.invalid/auth/v1',
       autoRefreshToken: false,
       httpClient: httpClient,
-      asyncStorage: _MemoryStorage(),
+      asyncStorage: storage,
     );
     service = AccountAuthService(auth);
   });
@@ -101,6 +108,71 @@ void main() {
     expect(service.status, AccountAuthStatus.signedOut);
     expect(requests, isEmpty);
   });
+
+  test(
+    'logout clears the local account and only revokes this session',
+    () async {
+      await service.signIn(email: 'farmer@example.invalid', password: 'secret');
+      expect(service.accountIdentity, isNotNull);
+      await service.signOut();
+      expect(service.status, AccountAuthStatus.signedOut);
+      expect(service.accountIdentity, isNull);
+      expect(requests.last.url.path, '/auth/v1/logout');
+      expect(requests.last.url.queryParameters['scope'], 'local');
+    },
+  );
+
+  test(
+    'logout failure is sanitized and local credentials remain cleared',
+    () async {
+      await service.signIn(email: 'farmer@example.invalid', password: 'secret');
+      responseStatus = 400;
+      responseBody = {'code': 'unexpected_failure', 'msg': 'sensitive details'};
+      await expectLater(
+        service.signOut(),
+        throwsA(
+          isA<AccountAuthException>().having(
+            (error) => error.toString(),
+            'message',
+            isNot(contains('sensitive')),
+          ),
+        ),
+      );
+      expect(service.status, AccountAuthStatus.signedOut);
+      expect(auth.currentSession, isNull);
+    },
+  );
+
+  test('logout cannot race an in-flight sign-in', () async {
+    requestGate = Completer<void>();
+    final login = service.signIn(
+      email: 'farmer@example.invalid',
+      password: 'secret',
+    );
+    await expectLater(service.signOut(), throwsA(isA<AccountAuthException>()));
+    requestGate!.complete();
+    await login;
+    expect(requests, hasLength(1));
+  });
+
+  test(
+    'storage failure during logout still emits a closed local session',
+    () async {
+      await service.signIn(email: 'farmer@example.invalid', password: 'secret');
+      final states = <AccountAuthStatus>[];
+      final subscription = service.statusChanges.listen(states.add);
+      await Future<void>.delayed(Duration.zero);
+      storage.failRemoval = true;
+      await expectLater(
+        service.signOut(),
+        throwsA(isA<AccountAuthException>()),
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(auth.currentSession, isNull);
+      expect(states.last, AccountAuthStatus.signedOut);
+      await subscription.cancel();
+    },
+  );
 
   for (final email in ['', 'missing-at', 'person@', 'a b@example.invalid']) {
     test('invalid email is refused before any request: $email', () async {
