@@ -1,0 +1,2 @@
+# Preserve the supplied historical candidate's exact bytes (including CRLF).
+supabase/migrations/20261107120000_shared_incubation_access.sql -text
