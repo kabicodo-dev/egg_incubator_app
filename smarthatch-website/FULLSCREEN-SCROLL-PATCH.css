@@ -1,0 +1,55 @@
+﻿/* =====================================================================
+   Full-screen, one-section-at-a-time scrolling for the landing page.
+   Each major section fills one viewport and snap-scrolls to the top so
+   the next section never peeks into view. Sections use min-height (not a
+   fixed height) so longer content on small screens can still grow without
+   being clipped. The nav is not made sticky: it scrolls away exactly as
+   before, and the "nav + hero" pair counts as the first full screen.
+   ===================================================================== */
+
+:root {
+  --nav-h: 80px; /* landing nav height (desktop) */
+}
+
+html {
+  scroll-snap-type: y proximity;
+  scroll-padding-top: 0; /* keep section tops flush; avoids the old 25px gap */
+}
+
+/* The very top of the page (nav + hero) is the first snap point. */
+.landing-nav {
+  scroll-snap-align: start;
+}
+
+/* The hero fills the rest of the first screen, below the nav. */
+.landing-grid {
+  min-height: calc(100vh - var(--nav-h));
+  min-height: calc(100svh - var(--nav-h));
+}
+
+/* Every major story section is one full viewport. */
+#landing .story-section {
+  min-height: 100vh;
+  min-height: 100svh;
+  scroll-snap-align: start;
+}
+
+/* Keep the footer reachable as the final snap target. */
+.website-footer {
+  scroll-snap-align: start;
+}
+
+/* Short, single-row desktop nav (tighter vertical padding). */
+@media (min-width: 1001px) and (max-height: 800px) {
+  :root { --nav-h: 72px; }
+}
+
+/* Tablet width: the nav wraps to two rows. */
+@media (min-width: 761px) and (max-width: 1000px) {
+  :root { --nav-h: 126px; }
+}
+
+/* Mobile: the nav wraps, with tighter padding. */
+@media (max-width: 760px) {
+  :root { --nav-h: 118px; }
+}
