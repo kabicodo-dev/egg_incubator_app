@@ -1,0 +1,105 @@
+## Recommendation
+
+**Represent this as an existing autonomous batch awaiting reconciliation—not a new Start.** The app must not restart incubation, replay a Start, or create a second batch merely to obtain an app record.
+
+For now, the supported statement is:
+
+> **Incubation already running — reported by operator. App not connected; controller identity, original Start evidence, RTC and Bluetooth verification pending.**
+
+Your update establishes the reported operating situation. It does not retroactively establish controller-confirmed timing, physical-test completion, or safety clearance.
+
+**No files, database records, migrations, deployments, or controller commands were changed or sent.**
+
+## 1. Do existing contracts support this?
+
+**They support the preservation principles, but not a complete approved onboarding path for this exact situation.**
+
+| Exact reference | Support and limitation |
+|---|---|
+| [K06 v0.4](docs/SmartHatch_K06_Consolidated_17_Decision_Contract_v0.4_Bluetooth_Android_Bridge.md), **INT-04, INT-05, CHA-03, CHA-05–08** | Preserve original batch/start, avoid duplicate Starts, distinguish uncertain time and wrong-batch readings. CHA-05 distinguishes recovery of the **same SmartHatch batch** from transferred-egg onboarding. It does **not explicitly define first app registration of an independently started batch**. |
+| [Shared Communication Contract v1.3 — decision-ready draft](docs/integration/decision-consolidation-2026-10-30/SmartHatch_Shared_Communication_Contract_v1.3_DECISION_READY_DRAFT.md), **§2 C-01–C-06, §3** | Separates reported state, historical transitions, identity and timestamps; prohibits fabricated Start evidence and automatic replay. **Not jointly approved.** Its fresh-egg Start flow must not be reused to register this existing batch. |
+| [DB-02 Exact API **0.1-review**](docs/contract-review/DB-02_Exact_Bridge_Sync_API.md), **§§1–3, §5**; [Recovery **0.1-review**](docs/contract-review/DB-02_Conflict_Receipt_And_Recovery.md), **§3** | Provides candidate reconciliation and immutable identity rules. However, accepted `started` requires original manifest/controller transition evidence; a current STATE alone cannot replace it. **No manual existing-batch registration operation is defined.** |
+| [DB-02 Schema/Security **0.1-review**](docs/contract-review/DB-02_Proposed_Schema_And_Security.md), **§2.3** | Proposes additive identity mapping, preserving existing session IDs, original counts and unknown Start time. Proposal—not deployed capability. |
+| [DB-02 manual-result **0.2-review**](docs/contract-review/DB-02_Manual_Result_API_0.2-review.md), **§1** | Separates manual results from Stop/lifecycle/admission, but still requires trusted original manifest/mapping. **Not an existing-batch registration API.** |
+
+The [current decision ledger](docs/contract-review/CONTRACT-FREEZE-01_Team_Decisions.md), **§2 D01–D06**, still leaves shared source, identity, recovery and time choices open. Its later scoped manual-result review acceptance does not approve this missing reconciliation path.
+
+## 2. Proposed mapping
+
+These are **logical concepts for review, not approved new columns or API fields**.
+
+| Fact | Proposed treatment |
+|---|---|
+| Original species | Reuse `egg_type`; preserve the operator’s original species statement and its evidence. Keep controller-reported species/profile separately until reconciled. Do not replace it from current presets. |
+| Original eggs set | Reuse `egg_quantity`; preserve the original count, not remaining eggs or eventual hatch count. Unknown stays unknown—never infer it from capacity or a default. |
+| Existing cloud identity | If a matching session exists, retain its bigint `incubator_sessions.id`, losslessly represented in APIs. An `Active` row alone is not proof it matches this physical batch. |
+| Controller batch identity | Preserve the exact original token and its firmware/device context **if available**. Do not cast a numeric firmware token into the candidate UUID format. |
+| No recoverable batch token | Keep identity reconciliation unresolved. A later app-created reference could identify the reconciliation case, but must not masquerade as an original controller batch/event ID. |
+| Original Start evidence | Preserve each available item: operator account, contemporaneous notes/photos, original logs, retained firmware records. Record provenance and precision separately. |
+| Controller-confirmed Start | Populate only from accepted original controller evidence. A fresh “running” observation proves neither the original transition nor its time. |
+
+A future authorized registration must mean **“record this existing batch”**, never **“start incubation.”** It needs stable registration identity, duplicate detection and conflict handling before writes are enabled.
+
+### Uncertain/manual Start information
+
+Keep distinct:
+
+- **Controller Start instant:** null unless substantiated; validity false/unknown as applicable.
+- **Operator-reported Start:** exact reported text/date/time, reporter, timezone if known, evidence reference and precision—exact, approximate, date-only, interval or unknown.
+- **Record-entry time:** when that account was entered, not when incubation began.
+
+Do not turn a date-only report into midnight UTC. Do not overwrite an uncertain original time with reconnect, phone or cloud time.
+
+Display **“Start reported by operator; controller time unverified.”** Any estimated day must be explicitly labeled and separately approved; otherwise show **“Incubation day not verified.”** Never default to today or silently reset Day 1.
+
+## 3. Safe, initially read-only reconciliation
+
+1. **Begin with existing evidence only.** Do not connect or launch the unfinished app against the running controller as part of this review.
+2. Collect original species/count/start information and existing logs without changing settings or firmware.
+3. After separately scoped access approval, inspect possible cloud matches read-only. Do not select whichever session is latest or `Active`.
+4. Ask Ally to establish what the **actually running firmware** can safely reveal.
+5. Only after that review, consider a separately authorized read-only capture. Prefer already-emitted telemetry; even a STATUS request needs confirmed non-mutating semantics.
+6. Produce one of: **matched existing session**, **unmapped existing batch**, or **conflict requiring adjudication**. None triggers creation, completion, settings synchronization or command replay.
+
+Opening a serial connection can reset some Uno configurations. Therefore **“read-only application code” is not enough to establish a non-disruptive connection**. No USB attachment, reset-line changes, flashing or connection experiment should be assumed safe here.
+
+An absent cloud record does not mean incubation failed or should be started again.
+
+## 4. Historical observations versus telemetry
+
+Maintain separate provenance categories:
+
+| Category | Time meaning |
+|---|---|
+| Manual/historical observation | Reported observation time, uncertainty, recorder and later entry time |
+| Device sample | Original acquisition time and clock validity; source sample identity where actually supported |
+| Phone receipt | When Android received that frame; not acquisition time |
+| Cloud receipt | When the server received/committed it; not observation or Start time |
+
+Also separate **device-reported**, **source-authenticated**, and **physically/calibration-verified** evidence. These are not interchangeable.
+
+Manual observations must not enter the verified telemetry stream as fabricated device samples. Delayed telemetry remains historical; recent receipt does not make it live. Missing identity/time stays unresolved or quarantined, and setpoints never substitute for actual measurements.
+
+The [27 October schema inventory](SmartHatch_Supabase_Actual_Schema_Inventory.md), **§§2.3–2.5**, documents that existing `sensor_readings` lacks these associations and provenance distinctions. That is dated evidence, not a fresh production inspection.
+
+## 5. Unresolved requirements and Ally handoff
+
+I found no direct Ally communication channel here, so **this handoff is prepared, not delivered or answered**:
+
+> **Ally — existing running batch; no intervention requested.**  
+> Please identify, from already available evidence:
+> - The actual running/flashed firmware and protocol—not merely development HEAD.
+> - Whether an original batch token exists, its scope, persistence and reset/reuse behavior.
+> - Whether original species, eggs-set count and Start evidence are retained or exposed.
+> - What timing actually exists: RTC, monotonic counter, elapsed estimate or none; validity, wrap/reboot and outage limitations.
+> - Whether any observation path is genuinely non-mutating, including connection/reset side effects.
+> - Exact existing frames/logs supporting those answers. Mark unavailable evidence unknown; do not flash, set RTC, reset, replay Start or alter this batch to obtain it.
+
+The remaining shared decisions are:
+
+- Explicitly permit **registration of the same already-running SmartHatch batch**, without introducing transferred-egg/new-Start behavior.
+- Define acceptable evidence and manual adjudication when original controller identity/manifest is missing.
+- Agree uncertain-time/day-display rules with Ally and Kath.
+- Specify minimal additive provenance storage and atomic, idempotent registration.
+- Preserve existing History and Active safeguards; never auto-complete/delete a conflicting row.
+- Test duplicate registration, conflicting metadata, missing time/identity, delayed observations and **zero controller-command dispatch** before separately approving implementation.

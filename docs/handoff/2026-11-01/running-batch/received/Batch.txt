@@ -1,0 +1,38 @@
+Ally,
+
+Before anyone connects, flashes, power-cycles, rewires, or sends commands to the current batch, please establish and document the following. Treat it as a live batch.
+
+Do not flash, power-cycle, rewire, run relay/servo tests, or send NEW_BATCH, RESET, SELECT_*, START, or TURN_NOW. TURN_NOW immediately moves the servo, and NEW_BATCH/RESET/SELECT_* replace batch state. If a fact cannot be established safely, mark it UNKNOWN and escalate rather than testing on this batch.
+
+Exact firmware running
+Provide the sketch path, source commit/hash, build/upload log, board markings, and serial banner.
+State whether it is the committed 80971f9 firmware or the working-tree HW-IMP-01 parser patch.
+Note: the firmware has no build-hash/version command. controller_ready only reports protocol smarthatch-ndjson-v1 at 9600 baud, and the LCD says SmartHatch v6; STATUS returns telemetry, not firmware identity. Serial output alone cannot prove the exact build, so do not reflash to find out.
+Actual temperature/humidity verification
+Confirm whether the displayed values are live DHT11 measurements and whether they are independently checked, not just compared with configured targets.
+Use a calibrated or known-good independent thermometer/hygrometer at egg level. Record actual values, time, instrument ID/calibration, placement, and any offset from firmware telemetry.
+Note: the over-temperature cutoff is software-only on the same DHT11; there is no independent hardware sensor/fuse. If no independent instrument is available, get guidance rather than inferring from targets.
+Turning timing and stop/lockdown boundary
+Confirm the interval, angle sequence, move delay, schedule reference, lockdown boundary, completion boundary, and all gates.
+Current source cross-check: 4-hour interval; 0°→180°→90°; 400 ms per move; lockdown when incubationDay() >= lockdownStartDay (chicken 19, duck 26, quail 15); complete at hatch day; turning blocked in lockdown, after completion, and on invalid incubator sensor.
+Confirm whether these values apply to the exact running build and this batch. Report the actual batch day/stage and next expected turn without sending TURN_NOW.
+Current telemetry does not appear to include turning interval/turns-today fields, so derive this from the build and observed events, not only the app display.
+After reset or power failure
+Confirm what restores from EEPROM, the save interval, relay-off behavior at boot, whether outage time is counted, whether a pending START is replayed, what happens when batch identity is unknown, and what is guaranteed for torn/corrupt EEPROM writes.
+Separate source/host evidence from physical verification. Current documentation says relays are off at setup, elapsed time restores, outage time is not counted, pending START is not replayed, and there is no RTC or watchdog; torn-write behavior is not proven.
+Do not power-cycle the live batch. If physical confirmation is required, use an empty/bench setup with dummy loads and the required HW-10 clearance.
+Whether connecting or app commands can alter the batch
+Confirm whether opening the serial port asserts DTR and resets the Uno.
+Confirm whether the app sends anything automatically on connect, and which commands can change batch or actuator state.
+Source inspection shows the app’s connect() opens/configures/flushes the port and waits for telemetry; actuator commands are only sent by explicit user actions. However, DTR/reset behavior is not verified.
+Until confirmed, do not connect the app or a serial monitor to the live controller. If monitoring is essential, use an approved isolated/read-only tap; otherwise rely on existing logs and telemetry evidence.
+Escalation: If any item cannot be answered from records, source, or truly read-only observation without disturbing the batch, stop and obtain hardware/incubation guidance. Do not experiment on this batch. Keep it on its current controller and settings, and record unknowns explicitly.
+
+Reply format: item, answer, evidence, confidence (VERIFIED / UNKNOWN), and whether any action is needed. Do not change the batch to complete this request.
+
+Why the request is worded this way
+STATUS is read-only, but the firmware exposes no build hash, so exact firmware identity must come from upload records/provenance.
+TURN_NOW has an immediate physical side effect; NEW_BATCH, RESET, and SELECT_* replace batch state.
+Opening a serial port may reset an Uno via DTR, so “just watching” is not automatically safe.
+The current recovery and turning claims are mostly source/host-verified, not physically verified, and the over-temperature cutoff uses the same DHT11 rather than an independent sensor.
+No files were changed and no hardware was flashed, connected, power-cycled, or operated.
