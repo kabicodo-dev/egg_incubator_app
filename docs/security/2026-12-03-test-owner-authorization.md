@@ -102,6 +102,24 @@ are not part of that set; a bare `supabase db push` would include them.
 
 All cases ran inside `BEGIN … ROLLBACK`; no test data persisted.
 
+## Scope decisions (2026-12-03)
+
+- **Monitor authorization is accepted at the RPC/database level.** The matrix
+  cases above cover provisional submission, monitor approval denial, and owner
+  approval completing the batch. Monitor UI implementation and UI E2E are
+  tracked separately and are not a blocker for backend authorization closure.
+- **Hosted anonymous sign-ins stay enabled for now.** This is an explicit
+  project decision, not a security control. Anonymous access is still denied by
+  RLS: a read-only audit found zero table grants for `anon` and all 13 policies
+  target `authenticated` only. Do not change the Auth setting without separate
+  approval.
+- **Synthetic TEST accounts were not created.** They require explicit approval
+  and must be stored only in a Git-ignored local file.
+
+One matrix gap remains to be tested explicitly before closure: **a monitor
+cannot complete a session** (the owner-completion UPDATE policy is owner-only,
+but the denial has not been exercised as its own case).
+
 ## Not done / remaining
 
 1. **MAIN is unchanged.** The owner model is TEST-only until a separate,
@@ -121,8 +139,9 @@ All cases ran inside `BEGIN … ROLLBACK`; no test data persisted.
    dashboard-only and were not changed. A read-only `GET /auth/v1/settings`
    check on 2026-12-03 shows `mailer_autoconfirm = false` (confirmation
    required) but `external.anonymous_users = true` (anonymous sign-ins still
-   enabled). TEST has 4 Auth users (1 confirmed, 1 anonymous); monitor E2E needs
-   a second confirmed account.
+   enabled). This is an explicit project decision for now; do not change it
+   without separate approval. TEST has 4 Auth users (1 confirmed, 1 anonymous);
+   monitor E2E needs a second confirmed account, which has not been created.
 6. **One-active rule on TEST is per-owner** (`incubator_sessions_single_active_per_owner`),
    not global. This is consistent with multiple incubators but should be an
    explicit decision before a single-unit production rollout.

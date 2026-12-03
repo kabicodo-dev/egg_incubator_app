@@ -19,7 +19,7 @@ approval. It matches the migrations below when applied in order:
 
 | Role | Meaning |
 |------|---------|
-| `anon` | No user JWT, or an anonymous Supabase session. RLS denies every table in this matrix. Observed 2026-12-03: hosted anonymous sign-ins are still enabled on TEST, so this role must be closed in the dashboard. |
+| `anon` | No user JWT, or an anonymous Supabase session. RLS denies every table in this matrix: `anon` has no table grants and no policy targets it. Observed 2026-12-03: hosted anonymous sign-ins remain enabled on TEST by explicit project decision; do not change without separate approval. |
 | `authenticated` | Any signed-in user. RLS still requires a confirmed email and an owner/monitor relationship where stated. |
 | owner | Verified `authenticated` user with `incubation_ownership.owner_user_id = auth.uid()` for the session. |
 | monitor | Verified `authenticated` user with an active `incubation_memberships` row for the session. |
@@ -186,6 +186,11 @@ only and are used by the settings policies.
   `external.anonymous_users = true` (anonymous sign-ins still enabled). The
   `auth.users` table holds 4 users: 1 confirmed, 1 anonymous. There is not yet
   a second confirmed account for monitor end-to-end testing.
+- **Anonymous access audit (read-only, 2026-12-03):**
+  `information_schema.role_table_grants` returns **no rows** for `anon` on the
+  nine tables, and all 13 RLS policies target `authenticated` only. Anonymous
+  callers therefore have no table read/write path, independent of the Auth
+  sign-in setting.
 
 ## Deferred
 

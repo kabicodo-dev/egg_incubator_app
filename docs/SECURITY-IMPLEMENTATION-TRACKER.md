@@ -67,23 +67,37 @@ grants and function ACLs matched the captured pre-hardening catalog 7/7. A
 full-chain replay then matched the current TEST policies, table grants, column
 grants and 25 of 26 function ACLs; the single difference is the intentional
 revoke of client `EXECUTE` on the `incubator_sessions_lock_owner()` trigger
-function. The
-applied TEST chain is recorded in `docs/security/RLS-POLICY-MATRIX.md`. The
+function. The applied TEST chain is recorded in `docs/security/RLS-POLICY-MATRIX.md`. The
 pending/superseded candidates `20261130100700_incubator_sessions_update_guard.sql`
 and `20261130120000_sec01_user_id_column.sql` are not part of that chain; a bare
 `supabase db push` would include them. MAIN remains on the legacy permissive
 profile until a separately scoped production change with backup/rollback.
 
 **Still open for #48:** end-to-end app verification against TEST (registration,
-start/finish, settings, presets, history, monitor invite/submit, owner approval)
-and the hosted Auth settings (anonymous sign-ins off, confirmations on, redirect
-URLs). The DB-level matrix is verified and the per-table matrix is recorded.
-A read-only check on 2026-12-03 found email confirmation already required on
-TEST (`mailer_autoconfirm = false`) but anonymous sign-ins still enabled
-(`external.anonymous_users = true`). TEST holds 4 Auth users (1 confirmed,
-1 anonymous); there is no second confirmed account for monitor E2E yet. The
-Flutter SDK is not installed in the current workspace, so the app run must be
-done from a machine that has it.
+start/finish, settings, presets, history) and the hosted Auth settings (anonymous
+sign-ins off, confirmations on, redirect URLs). The DB-level matrix is verified
+and the per-table matrix is recorded.
+
+Scope decisions recorded 2026-12-03:
+
+- Hosted Auth: email confirmation is required on TEST (`mailer_autoconfirm =
+  false`). Anonymous sign-ins remain **enabled** (`external.anonymous_users =
+  true`) by explicit project decision; do not change without separate approval.
+  The RLS layer still denies anonymous users: a read-only audit found **zero**
+  table grants for `anon` on the nine tables and all 13 policies target
+  `authenticated` only.
+- Monitor authorization is accepted at the RPC/database level. Monitor UI
+  implementation and UI E2E are tracked separately and are not a blocker for
+  backend authorization closure.
+- Synthetic TEST accounts are not created yet. They require explicit approval
+  and must be stored only in a Git-ignored local file (`.env.*` is ignored).
+
+Flutter preflight (2026-12-03): SDK `C:\EggIncubator\flutter` (3.47.2 stable,
+Dart 3.13.2). `flutter analyze --no-pub lib test` clean; `flutter test --no-pub`
+591/591 passed; `flutter build web --no-pub` succeeded; `flutter devices`
+reports Windows, Chrome 158 and Edge 158. Web uses the serial stub via a
+conditional import, so Chrome is viable for auth/records E2E; hardware serial is
+desktop-only.
 
 ### #50 — SEC-03 key exposure and rotation
 
