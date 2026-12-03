@@ -419,6 +419,10 @@ ACLs). The applied TEST chain and per-table matrix are recorded in
 **Remaining gaps:** MAIN still uses the legacy permissive profile; hosted Auth
 settings (anonymous sign-ins off, confirmations on) are dashboard-only and
 unchanged; the real app end-to-end flow against TEST has not been exercised.
+A read-only 2026-12-03 check found TEST already requires email confirmation but
+still allows anonymous sign-ins, and only one confirmed account exists, so a
+second verified monitor account is needed before monitor E2E. The current
+workspace has no Flutter SDK.
 
 ## Current immediate priority
 

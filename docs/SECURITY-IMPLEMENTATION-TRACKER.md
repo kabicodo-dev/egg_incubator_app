@@ -78,6 +78,12 @@ profile until a separately scoped production change with backup/rollback.
 start/finish, settings, presets, history, monitor invite/submit, owner approval)
 and the hosted Auth settings (anonymous sign-ins off, confirmations on, redirect
 URLs). The DB-level matrix is verified and the per-table matrix is recorded.
+A read-only check on 2026-12-03 found email confirmation already required on
+TEST (`mailer_autoconfirm = false`) but anonymous sign-ins still enabled
+(`external.anonymous_users = true`). TEST holds 4 Auth users (1 confirmed,
+1 anonymous); there is no second confirmed account for monitor E2E yet. The
+Flutter SDK is not installed in the current workspace, so the app run must be
+done from a machine that has it.
 
 ### #50 — SEC-03 key exposure and rotation
 

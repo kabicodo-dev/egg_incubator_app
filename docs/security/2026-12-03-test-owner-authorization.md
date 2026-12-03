@@ -118,7 +118,11 @@ All cases ran inside `BEGIN … ROLLBACK`; no test data persisted.
    `SessionNotActiveException`. Adding `.eq('owner_user_id', user.id)` in Dart
    must wait until the column exists on MAIN, or MAIN builds would break.
 5. **Hosted Auth settings** (anonymous sign-ins off, email confirmations on) are
-   dashboard-only and were not changed.
+   dashboard-only and were not changed. A read-only `GET /auth/v1/settings`
+   check on 2026-12-03 shows `mailer_autoconfirm = false` (confirmation
+   required) but `external.anonymous_users = true` (anonymous sign-ins still
+   enabled). TEST has 4 Auth users (1 confirmed, 1 anonymous); monitor E2E needs
+   a second confirmed account.
 6. **One-active rule on TEST is per-owner** (`incubator_sessions_single_active_per_owner`),
    not global. This is consistent with multiple incubators but should be an
    explicit decision before a single-unit production rollout.
