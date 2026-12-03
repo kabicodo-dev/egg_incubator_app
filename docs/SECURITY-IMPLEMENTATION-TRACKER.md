@@ -25,7 +25,7 @@
 
 | Field | Value |
 |-------|-------|
-| Status | IN PROGRESS — TEST owner-only matrix applied and verified 2026-12-03; MAIN and repository baseline reconciliation pending |
+| Status | IN PROGRESS - TEST baseline reconstructed and validated, policy matrix recorded, DB matrix verified; app E2E, hosted Auth and MAIN pending |
 | Corresponding task | SEC-01 |
 | Scope | RLS hardening across MAIN legacy tables |
 | Approved design | 7-point verified-account + trusted-hardware authorization model (November 30, 2026) |
@@ -59,11 +59,25 @@
 - Flutter: `flutter analyze --no-pub lib test` clean; full suite 591/591 passed.
 - Evidence: `docs/security/2026-12-03-test-owner-authorization.md`.
 
-**Not yet implemented on MAIN.** The SHARE-01 baseline
-(`20261107120000_shared_incubation_access.sql`) is applied on TEST but is missing
-from this repository, so the repository still cannot reproduce TEST from
-migrations. MAIN remains on the legacy permissive profile until a separately
-scoped production change with backup/rollback.
+**Baseline reconstructed (2026-12-03).** The SHARE-01 baseline
+(`20261107120000_shared_incubation_access.sql`) is now in the repository. It was
+rebuilt from the live TEST catalog and replayed in a rolled-back TEST
+transaction; columns, indexes, policies, triggers, function identities, table
+grants and function ACLs matched the captured pre-hardening catalog 7/7. A
+full-chain replay then matched the current TEST policies, table grants, column
+grants and 25 of 26 function ACLs; the single difference is the intentional
+revoke of client `EXECUTE` on the `incubator_sessions_lock_owner()` trigger
+function. The
+applied TEST chain is recorded in `docs/security/RLS-POLICY-MATRIX.md`. The
+pending/superseded candidates `20261130100700_incubator_sessions_update_guard.sql`
+and `20261130120000_sec01_user_id_column.sql` are not part of that chain; a bare
+`supabase db push` would include them. MAIN remains on the legacy permissive
+profile until a separately scoped production change with backup/rollback.
+
+**Still open for #48:** end-to-end app verification against TEST (registration,
+start/finish, settings, presets, history, monitor invite/submit, owner approval)
+and the hosted Auth settings (anonymous sign-ins off, confirmations on, redirect
+URLs). The DB-level matrix is verified and the per-table matrix is recorded.
 
 ### #50 — SEC-03 key exposure and rotation
 

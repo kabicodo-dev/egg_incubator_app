@@ -12,11 +12,57 @@ MAIN (`egg incubator`, `suopuhgtwyqkpupzvdng`) was **not** modified.
 
 | Order | File | Effect on TEST |
 | --- | --- | --- |
+| 0 | `20261107120000_shared_incubation_access.sql` | SHARE-01 baseline (owner/monitor model, 5 tables, functions, triggers, policies). Reconstructed from the live catalog on 2026-12-03; see below. |
 | 1 | `20261202000001_sec04_session_completion_column_privileges.sql` | Revoked table-wide UPDATE; granted column UPDATE on `status`, `end_date`, `eggs_hatched` to `authenticated`. |
 | 2 | `20261203000000_sec04_owner_completion_guard.sql` | Owner-only `Active → Completed` UPDATE policy; revoked client DELETE; created `active_settings_singleton`. |
 | 3 | `20261203000100_sec01_authorization_hardening.sql` | Verified-email owner checks; owner-owned `active_settings`; verified-only reads of settings/readings/presets/notifications; revoked unused client writes on SHARE-01 tables. |
 
 Applied in one `BEGIN … COMMIT` via `supabase db query --linked --project-ref zbwntspdecnglicllwlw`.
+
+## Baseline reconstruction (2026-12-03)
+
+`20261107120000_shared_incubation_access.sql` was reconstructed from the live
+TEST catalog because the original file was never committed. It recreates:
+
+- `incubator_sessions.owner_user_id`, the owner index and the
+  one-active-batch-per-owner index;
+- `incubation_ownership`, `incubation_memberships`, `incubation_results`,
+  `incubation_notifications`, `incubation_access_audit` (columns, keys, checks,
+  indexes);
+- the 22 `incubation_*` / `shared_*` functions and their execute ACLs;
+- the six triggers and the SHARE-01 RLS policies and grants.
+
+Validation method: inside one `BEGIN … ROLLBACK` on TEST, the SHARE-01 and
+December hardening objects were dropped, the baseline was replayed, and the
+resulting catalog was compared with the captured pre-hardening catalog.
+
+| Check | Result |
+| --- | --- |
+| columns (6 tables) | match |
+| indexes (6 tables) | match |
+| policies (6 tables) | match |
+| triggers (6 tables) | match |
+| function identities (22) | match |
+| table grants (5 SHARE-01 tables) | match |
+| function ACLs (22) | match |
+
+The transaction ended with `ROLLBACK`; TEST data and the post-hardening
+policies were unchanged. One deliberate tightening versus the observed TEST
+state: `PUBLIC`/`anon` `EXECUTE` on the trigger function
+`incubator_sessions_lock_owner()` is revoked in the reconstructed baseline.
+Trigger functions do not need client `EXECUTE`.
+
+A second rolled-back replay applied the full TEST chain (baseline plus
+`20261130092600`, `20261202000001`, `20261203000000`, `20261203000100`). It
+matched the current TEST policies, table grants, column grants and 25 of 26
+function ACLs. The only difference is the same intentional
+`incubator_sessions_lock_owner` `EXECUTE` tightening.
+
+The applied TEST set is baseline + `20261130092600` + `20261202000001` +
+`20261203000000` + `20261203000100`. Pending/superseded candidates
+`20261130100700_incubator_sessions_update_guard.sql` (bare `DROP POLICY`,
+never applied) and `20261130120000_sec01_user_id_column.sql` (unused `user_id`)
+are not part of that set; a bare `supabase db push` would include them.
 
 ## Before → after (TEST)
 
@@ -60,11 +106,11 @@ All cases ran inside `BEGIN … ROLLBACK`; no test data persisted.
 
 1. **MAIN is unchanged.** The owner model is TEST-only until a separate,
    explicitly scoped production change with backup/rollback.
-2. **SHARE-01 baseline is still missing from the repository.** TEST already had
-   `20261107120000_shared_incubation_access.sql` applied (5 tables, functions,
-   triggers, policies) and it was not preserved in this checkout. The new
-   hardening migration therefore depends on that baseline. A `pg_dump`-based
-   reconciliation is still required for full migration reproducibility.
+2. **SHARE-01 baseline is now reconstructed and validated.** The file is in
+   the repository and the rolled-back replay matched 7/7. Full migration
+   reproducibility still requires deciding what to do with the pending
+   candidates `20261130100700` and `20261130120000` before a bare
+   `supabase db push` can run cleanly.
 3. **`20261130120000_sec01_user_id_column.sql` is superseded.** It adds
    `user_id`; the approved model uses `owner_user_id`. It is marked DO NOT APPLY.
 4. **App-side owner filter is deferred.** `completeSession()` still filters only
@@ -79,11 +125,12 @@ All cases ran inside `BEGIN … ROLLBACK`; no test data persisted.
 
 ## Issue impact
 
-- **#51 (SEC-04):** the completion guard, column-level protection, no-DELETE
-  posture and `active_settings` singleton are now enforced on TEST. Remaining
-  before closure: MAIN rollout decision, CI green, and the missing baseline
-  capture.
+- **#51 (SEC-04):** closed after PR #72 merged. The completion guard,
+  column-level protection, no-DELETE posture and `active_settings` singleton
+  are enforced on TEST; CI is green. MAIN rollout remains deferred.
 - **#48 (SEC-01):** the TEST authorization matrix now matches owner-only
-  completion, monitor provisional results, and anonymous/unverified denial.
-  Keep the issue open until the SHARE-01 baseline is in the repo, MAIN has a
-  scoped plan, and the live Flutter path is exercised end-to-end.
+  completion, monitor provisional results, and anonymous/unverified denial. The
+  baseline is in the repo and the per-table matrix is recorded in
+  `docs/security/RLS-POLICY-MATRIX.md`. Keep the issue open until the live
+  Flutter path is exercised end-to-end against TEST, hosted Auth settings are
+  confirmed, and MAIN has a scoped plan.

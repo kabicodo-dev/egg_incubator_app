@@ -293,15 +293,15 @@ Local Flutter validation is complete. It is distinct from static review and from
 - [x] Review existing table privileges and policies.
 - [x] Complete C-4 sensor-reading INSERT restriction on MAIN and TEST.
 - [x] Review historical session, settings, and preset permission restrictions.
-- [ ] Reconcile policy behavior with the approved authentication model.
-- [ ] Verify public access is restricted to explicitly selected current-status fields.
-- [ ] Verify historical readings and batch history require verified registered users.
-- [ ] Verify session creation and completion require verified registered users.
-- [ ] Verify settings changes require verified registered users.
-- [ ] Verify anonymous Auth users cannot bypass registered-user restrictions.
-- [ ] Prepare a per-table RLS policy matrix.
-- [ ] Prepare exact migration proposals.
-- [ ] Validate in TEST after approval.
+- [x] Reconcile policy behavior with the approved authentication model (TEST).
+- [x] Verify public access is denied on TEST; there is no anonymous table access.
+- [x] Verify historical readings and batch history require verified registered users (TEST).
+- [x] Verify session creation and completion require verified registered users (TEST).
+- [x] Verify settings changes require verified registered users and the owner (TEST).
+- [x] Verify anonymous Auth users cannot bypass registered-user restrictions (TEST matrix).
+- [x] Prepare a per-table RLS policy matrix: `docs/security/RLS-POLICY-MATRIX.md`.
+- [x] Prepare exact migration proposals: `20261107120000`, `20261130092600`, `20261202000001`, `20261203000000`, `20261203000100`.
+- [x] Validate the DB-level matrix in TEST after approval (14-case rollback matrix; baseline replay 7/7).
 - [ ] Obtain explicit approval before MAIN changes.
 - [x] MAIN privilege hardening executed manually: TRUNCATE revoked from anon and authenticated on all four legacy tables (active_settings, incubator_presets, incubator_sessions, sensor_readings); DELETE revoked from anon and authenticated on sensor_readings.
 - [x] Post-application verification: all eight TRUNCATE checks false; both DELETE checks false; service_role DELETE and TRUNCATE true on all four tables; SELECT/INSERT/UPDATE unchanged.
@@ -408,7 +408,17 @@ Local Flutter validation is complete. It is distinct from static review and from
 - 14-case rollback-only matrix passed; Flutter analyzer clean; full suite 591/591 passed.
 - Full evidence: `docs/security/2026-12-03-test-owner-authorization.md`.
 
-**Remaining gaps:** the SHARE-01 baseline migration is applied on TEST but missing from this repository; MAIN still uses the legacy permissive profile; hosted Auth settings (anonymous sign-ins off, confirmations on) are dashboard-only and unchanged.
+**Baseline reconstructed (2026-12-03):** the SHARE-01 baseline
+(`20261107120000_shared_incubation_access.sql`) is now in the repository. A
+rolled-back TEST replay matched the captured pre-hardening catalog 7/7
+(columns, indexes, policies, triggers, function identities, grants, function
+ACLs). The applied TEST chain and per-table matrix are recorded in
+`docs/security/RLS-POLICY-MATRIX.md`. Pending/superseded candidates
+`20261130100700` and `20261130120000` are not part of the TEST chain.
+
+**Remaining gaps:** MAIN still uses the legacy permissive profile; hosted Auth
+settings (anonymous sign-ins off, confirmations on) are dashboard-only and
+unchanged; the real app end-to-end flow against TEST has not been exercised.
 
 ## Current immediate priority
 
@@ -416,7 +426,7 @@ Local Flutter validation is complete. It is distinct from static review and from
 
 App-level authentication (Revision 3) is implemented; its static review is accepted and local Flutter validation is complete (analyzer clean; complete Flutter test suite 591/591 passed). Database authorization enforcement is now verified on TEST. Still pending: exercise the real end-to-end Auth flow (registration, email confirmation delivery, session handoff) against TEST and confirm the hosted Auth settings.
 
-SEC-04 (Proposal 1 and Proposal 2) is implemented and verified on TEST, and the full suite passes. MAIN rollout remains deferred. Repository migration reproducibility remains blocked on the missing SHARE-01 baseline.
+SEC-04 (Proposal 1 and Proposal 2) is implemented and verified on TEST, and the full suite passes. MAIN rollout remains deferred. The missing SHARE-01 baseline has been reconstructed and validated on TEST; remaining SEC-01 work is the real app end-to-end flow and the hosted Auth settings. MAIN is still out of scope.
 
 ## Important project-wide restrictions
 
