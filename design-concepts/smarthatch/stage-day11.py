@@ -13,7 +13,7 @@ import os
 STAGE = TEMP / os.environ.get('SMARTHATCH_STAGE_NAME', 'smarthatch-vercel-release-20261107')
 PREVIOUS = TEMP / 'smarthatch-vercel-0.5'
 MAIN_FILES = ['index.html', 'main-account-page.js', 'public-config.js',
-              'real-workspace.js',
+              'real-workspace.js', 'workspace-contract.js',
               'account-page.css', 'fonts.css', 'real-account-auth.js',
               'repo-ui.css', 'offline.css', 'admin-demo.css']
 TEST_FILES = ['preview.html', 'elapsed-time.js', 'admin-config.js',

@@ -18,10 +18,12 @@ class AccountAccessScreen extends StatefulWidget {
     super.key,
     required this.authenticator,
     this.onSignedIn,
+    this.adminEntry = false,
   });
 
   final AccountAuthenticator authenticator;
   final VoidCallback? onSignedIn;
+  final bool adminEntry;
 
   @override
   State<AccountAccessScreen> createState() => _AccountAccessScreenState();
@@ -174,7 +176,9 @@ class _AccountAccessScreenState extends State<AccountAccessScreen> {
     final actionLabel = _isSignUp ? 'Create account' : 'Sign in';
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Account')),
+      appBar: AppBar(
+        title: Text(widget.adminEntry ? 'Admin sign in' : 'Account'),
+      ),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -185,7 +189,7 @@ class _AccountAccessScreenState extends State<AccountAccessScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    'SmartHatch account',
+                    widget.adminEntry ? 'Admin sign in' : 'SmartHatch account',
                     style: Theme.of(context).textTheme.headlineSmall?.copyWith(
                       fontWeight: FontWeight.w700,
                       color: AppColors.textPrimary,
@@ -193,7 +197,11 @@ class _AccountAccessScreenState extends State<AccountAccessScreen> {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    _isSignUp
+                    widget.adminEntry
+                        ? 'Use the same SmartHatch account as the website. '
+                              'Administration is limited to incubations assigned '
+                              'to you as owner; signing in does not grant access.'
+                        : _isSignUp
                         ? 'Create an account with your email address. The team '
                               'assigns your incubator records afterwards.'
                         : 'Sign in to see the incubator records assigned to '
@@ -309,23 +317,26 @@ class _AccountAccessScreenState extends State<AccountAccessScreen> {
                     ),
                   ),
                   const SizedBox(height: 12),
-                  TextButton(
-                    key: const Key('account-switch-mode'),
-                    onPressed: _submitting
-                        ? null
-                        : () => _switchMode(
-                            _isSignUp ? _AccessMode.signIn : _AccessMode.signUp,
-                          ),
-                    child: Text(
-                      _isSignUp
-                          ? 'I already have an account'
-                          : 'Create an account',
-                      style: const TextStyle(
-                        color: AppColors.primaryDarkPressed,
-                        fontWeight: FontWeight.w600,
+                  if (!widget.adminEntry)
+                    TextButton(
+                      key: const Key('account-switch-mode'),
+                      onPressed: _submitting
+                          ? null
+                          : () => _switchMode(
+                              _isSignUp
+                                  ? _AccessMode.signIn
+                                  : _AccessMode.signUp,
+                            ),
+                      child: Text(
+                        _isSignUp
+                            ? 'I already have an account'
+                            : 'Create an account',
+                        style: const TextStyle(
+                          color: AppColors.primaryDarkPressed,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
-                  ),
                   const SizedBox(height: 20),
                   TextButton(
                     onPressed: _submitting ? null : _clearSession,

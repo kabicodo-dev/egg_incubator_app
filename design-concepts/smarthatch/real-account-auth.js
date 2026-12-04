@@ -96,8 +96,19 @@ const RealAccountAuth=(()=>{
         throw failure('unavailable');
       }
     }
+    function id(value){
+      if(typeof value!=='string'||!/^[1-9][0-9]*$/.test(value)||BigInt(value)>9223372036854775807n)
+        throw failure('invalidInput');
+      return value;
+    }
+    function uuid(value){
+      if(typeof value!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value))
+        throw failure('invalidInput');
+      return value;
+    }
     return Object.freeze({
       get status(){return status();},
+      get accountId(){return status()==='signedIn'?session.user.id:null;},
       checkSession(){if(session&&status()==='signedOut')update(null);return status();},
       get accountRevision(){return epoch;},
       data:Object.freeze({
@@ -106,6 +117,19 @@ const RealAccountAuth=(()=>{
           if(typeof id!=='string'||!/^[1-9][0-9]*$/.test(id)||BigInt(id)>9223372036854775807n)
             return Promise.reject(failure('invalidInput'));
           return readAccount('shared_get_session',{p_session_id:id});
+        },
+        listNotifications:()=>readAccount('shared_list_notifications',{p_limit:50}),
+        listAccess:sessionId=>readAccount('shared_list_access',{p_session_id:id(sessionId)}),
+        inviteMonitor:(sessionId,email)=>readAccount('shared_invite_monitor',{p_session_id:id(sessionId),p_email:String(email).trim().toLowerCase()}),
+        revokeMonitor:membershipId=>readAccount('shared_revoke_monitor',{p_membership_id:uuid(membershipId)}),
+        acceptInvitation:membershipId=>readAccount('shared_accept_invitation',{p_membership_id:uuid(membershipId)}),
+        submitResult:(sessionId,count)=>{
+          if(!Number.isSafeInteger(count)||count<0)throw failure('invalidInput');
+          return readAccount('shared_submit_result',{p_session_id:id(sessionId),p_eggs_hatched:count});
+        },
+        reviewResult:(resultId,approve,note)=>{
+          if(typeof approve!=='boolean')throw failure('invalidInput');
+          return readAccount('shared_review_result',{p_result_id:uuid(resultId),p_approve:approve,p_note:typeof note==='string'?note.trim()||null:null});
         }
       }),
       workspaceReady:false,

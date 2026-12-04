@@ -10,9 +10,15 @@ import 'package:egg_incubator_app/services/account_auth_service.dart';
 /// session change only: it never starts incubation, assigns records or connects
 /// to hardware, and a role or assignment is still enforced by the server.
 class AuthGate extends StatefulWidget {
-  const AuthGate({super.key, required this.authenticator, required this.child});
+  const AuthGate({
+    super.key,
+    required this.authenticator,
+    required this.child,
+    this.adminEntry = false,
+  });
 
   final AccountAuthenticator authenticator;
+  final bool adminEntry;
 
   /// Shown only when the local session is a verified, non-anonymous account.
   final Widget child;
@@ -120,7 +126,10 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
         ),
       );
     }
-    return AccountAccessScreen(authenticator: widget.authenticator);
+    return AccountAccessScreen(
+      authenticator: widget.authenticator,
+      adminEntry: widget.adminEntry,
+    );
   }
 }
 

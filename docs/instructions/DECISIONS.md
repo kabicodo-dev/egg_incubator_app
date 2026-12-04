@@ -536,6 +536,24 @@ assign accounts/records, provision administrators, delete accounts, merge or
 deploy. Exact hosted execution still requires a reviewed plan and separate
 approval. D38's email-return/callback deferral remains until explicitly resolved.
 
+### D42 — separate Admin sign in, same accounts, own scope, received 2026-12-03
+
+Kath explicitly requested a visible **Admin sign in** entry/form using the same
+Supabase account system, not a second administrator account store. After login,
+administrators retain normal farmer screens plus administration for **their own
+incubations**: invite/remove farmer monitors, review results and inspect access
+history. Asked about system-wide scope, Kath selected **Their own incubations**.
+
+"Admin" in this scope is the own-incubation owner-management UI, not authority
+over other owners or all farmers. The server must derive authority from verified
+ownership bindings. Choosing the admin entry is navigation intent, never a role
+grant. A monitor-only or unassigned account cannot obtain owner tools via that
+entry, metadata, browser storage or public signup. No ownership assignment,
+legacy claim, provisioning, hosted change or deployment was authorized.
+
+This refines D41's normal-login presentation: a separate admin entry is wanted,
+while the shared identity/record system and server authorization remain unchanged.
+
 ## Current operating context — not a new contract approval
 
 ### ENV-01 — test and final backend targets, received 2026-11-06

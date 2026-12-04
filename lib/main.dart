@@ -5,6 +5,7 @@ import 'package:egg_incubator_app/config/supabase_config.dart';
 import 'package:egg_incubator_app/screens/startup/missing_config_screen.dart';
 import 'package:egg_incubator_app/services/account_auth_service.dart';
 import 'package:egg_incubator_app/screens/startup/startup_failure_screen.dart';
+import 'config/shared_account_target.dart';
 
 export 'app_exports.dart';
 
@@ -30,6 +31,9 @@ Future<void> main() async {
   }
 
   try {
+    if (!isMainAccountProject(config.normalizedUrl)) {
+      throw StateError('Main account project required');
+    }
     await Supabase.initialize(
       url: config.normalizedUrl,
       publishableKey: config.normalizedAnonKey,

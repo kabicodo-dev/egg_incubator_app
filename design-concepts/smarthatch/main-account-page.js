@@ -11,7 +11,7 @@ const MainAccountPage=(()=>{
     function open(next='login'){
       if(disposed||busy)return;
       opened=true;feedback='';
-      mode=next==='signup'?'signup':'login';
+      mode=next==='signup'?'signup':next==='admin'?'admin':'login';
       if(!auth){
         try{
           auth=adapterFactory(config);
@@ -55,8 +55,8 @@ if(typeof document!=='undefined'){
   const dialog=document.querySelector('#modal');
   const body=document.querySelector('#modal-content');
   let workspace=null,workspacePage='home',workspaceId,accountAuth=null;
-  // Trusted development target, independent of caller-controlled public config.
-  const PROJECT_REF='zbwntspdecngnicllwlw';
+  // Main project selected by the user; never fall back to the test database.
+  const PROJECT_REF='suopuhgtwyqkpupzvdng';
   const escape=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const controller=MainAccountPage.create({
     config:typeof REAL_ACCOUNT_CONFIG==='undefined'?null:REAL_ACCOUNT_CONFIG,
@@ -67,8 +67,7 @@ if(typeof document!=='undefined'){
       });
       accountAuth=auth;
       workspace=RealWorkspace.create({auth,
-        // Deliberately unavailable until the exact backend contract is relayed.
-        port:null,
+        port:SharedWorkspaceContract.createPort(auth),
         show:view=>{
           if(!dialog.open)return;
           body.innerHTML=RealWorkspace.render(view);
@@ -80,20 +79,21 @@ if(typeof document!=='undefined'){
       const ready=view.status==='signedIn',unavailable=view.status==='unavailable',unverified=view.status==='verificationRequired';
       if(ready){
         if(!dialog.open)dialog.showModal();
-        void workspace.open(workspacePage,workspaceId);return;
+         if(view.mode==='admin'&&workspacePage==='home')workspacePage='administration';
+         void workspace.open(workspacePage,workspaceId);return;
       }
-      const title=unavailable?'Account access unavailable':unverified?'Verify your email':view.mode==='signup'?'Create your SmartHatch account':'Log in to SmartHatch';
+      const title=unavailable?'Account access unavailable':unverified?'Verify your email':view.mode==='signup'?'Create your SmartHatch account':view.mode==='admin'?'Admin sign in':'Log in to SmartHatch';
       const fields=ready||unavailable||unverified?'':`<form id="real-auth-form">
         <div class="field"><label for="real-email">Email</label><input id="real-email" name="email" type="email" maxlength="254" autocomplete="email" required></div>
         <div class="field"><label for="real-password">Password</label><input id="real-password" name="password" type="password" autocomplete="${view.mode==='signup'?'new-password':'current-password'}" required></div>
         ${view.mode==='signup'?'<div class="field"><label for="real-confirm">Confirm password</label><input id="real-confirm" name="confirm" type="password" autocomplete="new-password" required></div>':''}
         <button class="button primary" type="submit" ${view.busy?'disabled':''}>${view.busy?'Please wait…':view.mode==='signup'?'Create account':'Log in'}</button>
-        <button class="text-button" type="button" data-real-auth="${view.mode==='signup'?'login':'signup'}" ${view.busy?'disabled':''}>${view.mode==='signup'?'Back to log in':'Create an account'}</button>
+        <button class="text-button" type="button" data-real-auth="${view.mode==='signup'||view.mode==='admin'?'login':'signup'}" ${view.busy?'disabled':''}>${view.mode==='signup'||view.mode==='admin'?'Back to log in':'Create an account'}</button>
       </form>`;
       body.innerHTML=`<section class="real-account-panel"><h2 id="real-account-title">${title}</h2>
         ${unverified?'<p role="status">This session has no verified email. It cannot access records. Clear the session before signing in again.</p><button class="button secondary" data-real-logout '+(view.busy?'disabled':'')+'>Clear unverified session</button>':''}
         ${view.message?`<p role="status">${escape(view.message)}</p>`:''}${fields}
-        <p class="auth-local-note">Use your verified SmartHatch account on website and Android. Email return pages and password recovery are not available in this build.</p>
+        <p class="auth-local-note">Use the same SmartHatch account on website and Android. Admin sign in opens management only for incubations assigned to you as owner. Email return pages and password recovery are not available in this build.</p>
         <button class="text-button" type="button" data-real-close>Close</button></section>`;
       dialog.setAttribute('aria-labelledby','real-account-title');
       if(!dialog.open)dialog.showModal();
@@ -101,8 +101,11 @@ if(typeof document!=='undefined'){
   });
   document.addEventListener('click',event=>{
     const el=event.target.closest('button,a');if(!el)return;
-    if(el.hasAttribute('data-enter'))controller.open();
-    else if(el.hasAttribute('data-real-auth'))controller.open(el.dataset.realAuth);
+    if(el.hasAttribute('data-enter')){workspacePage='home';workspaceId=undefined;controller.open();}
+    else if(el.hasAttribute('data-real-auth')){
+      workspacePage=el.dataset.realAuth==='admin'?'administration':'home';workspaceId=undefined;
+      controller.open(el.dataset.realAuth);
+    }
     else if(el.hasAttribute('data-real-close')){controller.close();dialog.close();}
     else if(el.hasAttribute('data-real-logout'))void controller.logout();
     else if(el.hasAttribute('data-workspace-page')){
@@ -112,6 +115,15 @@ if(typeof document!=='undefined'){
       workspacePage='detail';workspaceId=el.dataset.workspaceSession;
       void workspace?.open(workspacePage,workspaceId);
     }else if(el.hasAttribute('data-workspace-refresh'))void workspace?.open(workspacePage,workspaceId);
+    else if(el.hasAttribute('data-accept-invitation'))void workspace?.perform('accept',{id:el.dataset.acceptInvitation});
+    else if(el.hasAttribute('data-revoke-monitor')){
+      if(globalThis.confirm?.('Remove this monitor’s access to your incubation?'))
+        void workspace?.perform('revoke',{id:el.dataset.revokeMonitor});
+    }else if(el.hasAttribute('data-review-result')){
+      const approve=el.dataset.approve==='true';
+      if(globalThis.confirm?.(approve?'Approve this saved hatch result? This completes the cloud record, not a physical Stop.':'Disapprove this result and return it to the monitor?'))
+        void workspace?.perform('review',{id:el.dataset.reviewResult,approve});
+    }
     else if(el.hasAttribute('data-motion-toggle')){
       const paused=document.documentElement.classList.toggle('motion-paused');
       el.setAttribute('aria-pressed',String(paused));el.textContent=paused?'Resume animations':'Pause animations';
@@ -123,12 +135,24 @@ if(typeof document!=='undefined'){
     }
   });
   document.addEventListener('submit',event=>{
+    if(event.target.hasAttribute?.('data-workspace-invite')){
+      event.preventDefault();const data=new FormData(event.target);
+      void workspace?.perform('invite',{email:data.get('email')});return;
+    }
+    if(event.target.hasAttribute?.('data-workspace-submit')){
+      event.preventDefault();const data=new FormData(event.target),value=data.get('count');
+      if(typeof value==='string'&&/^[0-9]+$/.test(value)&&globalThis.confirm?.(`Save ${value} hatched eggs? This is a manual record, not a hardware Stop.`))
+        void workspace?.perform('submit',{count:Number(value)});
+      return;
+    }
     if(event.target.id!=='real-auth-form')return;
     event.preventDefault();
     const data=new FormData(event.target);
     void controller.submit({email:data.get('email'),password:data.get('password'),confirm:data.get('confirm')});
   });
-  dialog.addEventListener('close',()=>controller.close());
+  dialog.addEventListener('close',()=>{
+    controller.close();workspace?.clear();body.innerHTML='';
+  });
   document.addEventListener('visibilitychange',()=>accountAuth?.checkSession());
   window.addEventListener('pageshow',()=>accountAuth?.checkSession());
   window.addEventListener('pagehide',event=>{if(!event.persisted){workspace?.dispose();controller.dispose();}document.querySelectorAll('video').forEach(v=>v.pause());});

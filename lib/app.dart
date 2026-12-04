@@ -5,6 +5,7 @@ import 'package:egg_incubator_app/screens/onboarding/landing_page.dart';
 import 'package:egg_incubator_app/screens/startup/auth_gate.dart';
 import 'package:egg_incubator_app/services/account_auth_service.dart';
 import 'package:egg_incubator_app/navigation/main_navigation.dart';
+import 'screens/shared_access/owned_administration_screen.dart';
 
 // ──────────────────────────────────────────────
 // Root Widget
@@ -68,6 +69,15 @@ class SmartHatchApp extends StatelessWidget {
       home:
           home ??
           LandingPage(
+            adminWorkspaceBuilder: (_) => authenticator == null
+                ? const Scaffold(
+                    body: Center(child: Text('Account service unavailable.')),
+                  )
+                : AuthGate(
+                    authenticator: authenticator!,
+                    adminEntry: true,
+                    child: const OwnedAdministrationScreen(),
+                  ),
             workspaceBuilder: (_) => authenticator == null
                 ? const Scaffold(
                     body: Center(child: Text('Account service unavailable.')),

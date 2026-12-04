@@ -6,10 +6,15 @@ import 'package:egg_incubator_app/theme/app_theme.dart';
 // ══════════════════════════════════════════════
 
 class LandingPage extends StatefulWidget {
-  const LandingPage({super.key, this.workspaceBuilder});
+  const LandingPage({
+    super.key,
+    this.workspaceBuilder,
+    this.adminWorkspaceBuilder,
+  });
 
   /// Production supplies the account gate; public browsing never opens records.
   final WidgetBuilder? workspaceBuilder;
+  final WidgetBuilder? adminWorkspaceBuilder;
 
   @override
   State<LandingPage> createState() => _LandingPageState();
@@ -46,12 +51,14 @@ class _LandingPageState extends State<LandingPage> {
     super.dispose();
   }
 
-  void _goHome() {
+  void _goHome() => _openWorkspace(widget.workspaceBuilder);
+
+  void _openWorkspace(WidgetBuilder? builder) {
     Navigator.pushReplacement(
       context,
       MaterialPageRoute(
         builder:
-            widget.workspaceBuilder ??
+            builder ??
             (_) => const Scaffold(
               body: Center(child: Text('Account service unavailable.')),
             ),
@@ -90,6 +97,15 @@ class _LandingPageState extends State<LandingPage> {
                     ),
                   ),
                 ),
+                if (widget.adminWorkspaceBuilder != null)
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton(
+                      onPressed: () =>
+                          _openWorkspace(widget.adminWorkspaceBuilder),
+                      child: const Text('Admin sign in'),
+                    ),
+                  ),
 
                 // Page view
                 SizedBox(

@@ -15,7 +15,7 @@ historical task definitions or acceptance evidence. **Release is NOT ready.**
   accepted. **Blocked / deferred / NOT RUN** never count as completed.
 - Lane ownership is work coordination; Kath retains Flutter/backend ownership,
   Ally firmware/hardware, Cha/Mary historical backend attribution and paper work.
-- Direction source: [D33–D40](../instructions/DECISIONS.md). Main target is
+- Direction source: [D33–D42](../instructions/DECISIONS.md). Main target is
   `https://suopuhgtwyqkpupzvdng.supabase.co`; old test database is not the transfer
   target. Keep its isolated launcher pending deliberate retirement.
 - No more hosted activity, production mutation, push/merge/deploy or hardware
@@ -67,12 +67,40 @@ or physical acceptance. Restarted child reviews failed on connection/DNS errors;
 the coordinator recovered work and completed the documented direct review/tests.
 The native EDB download is blocked; no archive was executed without verification.
 
+## One-account integration follow-up — 2026-12-03
+
+D41–D42 settle the account/admin question: one Supabase identity across website
+and Android, with separate **Admin sign in** presentation and server-verified
+management of **owned incubations only**. Do not reopen global-admin provisioning
+as a prerequisite for this chosen scope.
+
+- **B03:** exact workspace/session read SQL integrated through `efb06bf`.
+  Fresh `shared_access_review_static_test.mjs`: **19/19 passed**; fresh disposable
+  PostgreSQL/WASM grants/RLS/behavior and workspace assertions passed. Still no
+  independent-connection concurrency or hosted evidence.
+- **B07:** Android separate Admin entry, exact-ID workspace model/service and
+  ownership-rechecked management navigation added locally. Targeted one-account
+  tests pass; full regression results are tracked in the dated checkpoint.
+  Ordinary record/detail screens are not yet fully migrated to the exact read
+  envelope. Durable access history/result-review integration remains partial.
+- **B08:** exact shared read decoder, same-client actions and readback, separate
+  real Admin entry and main-project pin added locally. Simulator choices removed
+  from the normal journey, artifacts/history preserved. Live configuration remains
+  absent; this is not enabled or verified hosted synchronization.
+- **B20:** current work remains local and unmerged. Earlier 642-test and 60-test
+  counts above describe their baseline only, not verification of newer edits.
+  Fresh checks: **663 full Flutter + 8 focused Flutter**, clean analysis,
+  **80 website Node + 5 Python**. The focused run includes the final added
+  successful-RPC case. See the
+  [checkpoint](ONE_ACCOUNT_CHECKPOINT_2026-12-03.md) for exact commands/boundaries
+  and [implementation plan](ONE_ACCOUNT_IMPLEMENTATION_PLAN_2026-12-03.md).
+
 ## Pending user choices — request answers, do not select defaults
 
 | ID | Narrow question / decision owner | Current boundary |
 | --- | --- | --- |
 | U01 | Kath: what attributable account/record mapping and treatment are intended for unowned session 4? | No assignment guessed; avoid private identifiers in public docs |
-| U02 | Kath: remaining Auth-setting/sender/admin-provisioning choices, only when ready; email-return page explicitly DEFERRED | No callback/recovery/hosted-redirect approval. SDK 2.120.0 local/mock self-hosting is approved; self-signup/verification, slot rule, batch-specific settings and SHARE-01 cloud completion are settled, not questions to reopen |
+| U02 | Kath: remaining Auth-setting/sender choices, only when ready; email-return page explicitly DEFERRED | No callback/recovery/hosted-redirect approval. Own-incubation admin scope is settled by D42, not global provisioning. SDK 2.120.0 local/mock self-hosting, self-signup/verification, slot rule, batch-specific settings and SHARE-01 cloud completion are settled, not questions to reopen |
 | U03 | Kath: when ready, approve which exact hosted transfer/cleanup plan, backup/conflict/rollback sequence and operator? | **No more hosted activity now.** Anonymous deletion approval remains valid but deferred; do not ask for another blanket approval or execute it |
 | U04 | Kath: which omitted concept variants and paper/presentation sources belong in source history, and which final binary deliverables belong in release assets? | No manifest approved; historical variants not silently adopted/retired |
 | U05 | Kath/Cha: approve a per-file publication manifest, licensing/privacy review and retention location for selected media/documents/generated reports? | No bulk copy/publish, Git LFS installation, large binaries or external upload |
