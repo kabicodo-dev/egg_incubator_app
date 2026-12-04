@@ -6,6 +6,10 @@ const vm=require('node:vm');
 const path=require('node:path');
 const read=name=>fs.readFileSync(path.join(__dirname,name),'utf8');
 const credentials={email:'real@example.com',password:'mock-password',confirm:'mock-password'};
+test('landing account actions have scoped narrow-screen wrapping',()=>{
+  assert.match(read('preview.html'),/<body class="local-preview-page">/);
+  assert.match(read('account-page.css'),/\.landing-nav \.landing-account\s*\{[^}]*flex-wrap:\s*wrap/);
+});
 function setup({missing=false,result='signedIn',failure=null}={}){
   const views=[],calls=[],events={};let status='signedOut',storageCalls=0,sessionListener;
   const document={querySelector:()=>null,addEventListener(name,fn){events[name]=fn;}};

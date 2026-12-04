@@ -18,3 +18,13 @@
 .real-account-panel .field { margin: 18px 0; }
 .real-account-panel .modal-actions { flex-wrap: wrap; }
 .real-account-panel .auth-local-note { margin-top: 20px; }
+@media (max-width: 600px) {
+  /* Entry actions must wrap rather than push either page past 320px. */
+  .landing-nav .landing-account {
+    flex-wrap: wrap;
+    flex-shrink: 1;
+    width: 100%;
+    margin-left: 0;
+    justify-content: flex-start;
+  }
+}
