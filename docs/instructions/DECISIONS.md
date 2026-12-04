@@ -491,6 +491,51 @@ hosted redirect configuration are not approved; do not select or configure them.
 This narrow SDK approval does not approve the separate Auth-setting
 recommendation in D35 or supersede the hosted freeze.
 
+### D39 — real website entry and separate local preview, received 2026-12-02
+
+Kath selected **Separate preview page**: the public main landing uses the real
+account entry, and the existing browser-local workspace remains accessible on a
+separate clearly labeled page. Implemented locally in website `9a0768f`
+(`preview.html`), integrated as `c0b9235`. Preserve the same-origin local storage
+keys and existing accounts/history; do not upload or reinterpret local records.
+Verified Auth alone does not unlock real records, sync or administration.
+Missing public configuration fails closed. This does not choose an email-return
+URL or override D38's callback/recovery deferral, nor authorize deployment.
+
+### D40 — isolated local SQL runtime, received 2026-12-02
+
+Kath approved preparing an isolated local PostgreSQL test runtime, including
+reviewed tooling downloads and temporary synthetic database storage. Ask again
+if administrator privileges or a system-wide installation are necessary.
+Use only disposable local clusters: no connection to either hosted Supabase
+project, production account changes, migration or hardware access follows.
+Runtime provisioning and executed SQL/RLS/concurrency results must be reported
+separately; approval or a downloaded archive does not establish a test PASS.
+
+On 2026-12-03 Kath renewed parallel backlog coding and emphasized quality.
+Continue independent lanes in isolated worktrees; usage/network failures do not
+make unfinished work complete or permit weakening verification.
+
+### D41 — one cross-platform account system, clarified 2026-12-03
+
+Kath explicitly confirmed one real account across the website and Android app:
+both use the main Supabase project and the same authorized records/roles.
+Everyone uses ordinary login; server-enforced owner/admin capabilities determine
+which administration tools appear after login. There is no second production
+account system and no public self-assignment of administration.
+
+Kath approved resuming quality-first parallel local implementation on this
+clarified goal. Finish the account-and-data flow before unrelated UI/release work.
+Keep the historical simulator only as a labeled testing tool, outside the normal
+user journey, with its existing local data preserved and never uploaded or
+converted into genuine records. This supersedes D39's visible local-preview
+entry in the main user journey, not preservation of the separate test artifact.
+
+This approval does not apply migrations, change hosted Auth/redirect settings,
+assign accounts/records, provision administrators, delete accounts, merge or
+deploy. Exact hosted execution still requires a reviewed plan and separate
+approval. D38's email-return/callback deferral remains until explicitly resolved.
+
 ## Current operating context — not a new contract approval
 
 ### ENV-01 — test and final backend targets, received 2026-11-06
