@@ -79,7 +79,7 @@ test('closing account dialog does not reopen on a late request or event',async()
 });
 test('main and preview have disjoint Auth scripts and no main simulator routes',()=>{
   const main=read('index.html'),preview=read('preview.html'),page=read('main-account-page.js');
-  assert.match(main,/href="preview.html">Local simulator preview/);
+  assert.doesNotMatch(main,/preview\.html|local simulator|local admin|administrator setup/i);
   for(const file of ['app.js','account.js','admin-config.js','admin-demo.js','account-boundary.js']){
     assert.doesNotMatch(main,new RegExp(`src="${file.replaceAll('.','\\.')}"`));
     assert.match(preview,new RegExp(`src="${file.replaceAll('.','\\.')}"`));
@@ -90,7 +90,7 @@ test('main and preview have disjoint Auth scripts and no main simulator routes',
   }
   assert.doesNotMatch(main,/data-auth=|data-page=|id="app"|data-real-auth="admin"/);
   assert.doesNotMatch(page,/\b(localStorage|sessionStorage|AdminDemo|enterAccount|navigate|STORE_KEY)\b/);
-  assert.match(page,/Record access is unavailable/);
+  assert.match(page,/RealWorkspace\.create/);
   assert.match(preview,/Local simulator preview/);
   assert.match(preview,/href="index.html"/);
   assert.match(preview,/connect-src 'none'/);
@@ -104,6 +104,18 @@ test('all main/preview resources are explicit and default config is unavailable'
   assert.match(read('public-config.js'),/const REAL_ACCOUNT_CONFIG=null;/);
   assert.doesNotMatch(read('public-config.js'),/https:\/\/|sb_publishable_|eyJ/);
   assert.doesNotMatch(read('main-account-page.js'),/emailRedirectTo|resetPasswordForEmail|exchangeCodeForSession|location\.hash|location\.search/);
+  assert.match(read('main-account-page.js'),/const PROJECT_REF='zbwntspdecngnicllwlw'/);
+  assert.doesNotMatch(read('main-account-page.js'),/expectedProjectRef:config/);
+  assert.match(read('main-account-page.js'),/visibilitychange/);
+  assert.match(read('main-account-page.js'),/pageshow/);
+});
+test('default release list excludes local account/admin source; historical test opt-in is explicit',()=>{
+  const stage=read('stage-day11.py'),main=stage.match(/MAIN_FILES = \[([\s\S]*?)\]/)[1];
+  for(const file of ['preview.html','app.js','account.js','admin-demo.js','admin-config.js','account-boundary.js'])
+    assert.ok(!main.includes(`'${file}'`));
+  for(const file of ['main-account-page.js','real-account-auth.js','real-workspace.js'])
+    assert.ok(main.includes(`'${file}'`));
+  assert.match(stage,/SMARTHATCH_INCLUDE_TEST_PREVIEW/);
 });
 test('actual DOM click/submit wiring with a mock provider renders no simulator or admin',async()=>{
   let html='',requests=0,providerCalls=0;
@@ -129,7 +141,7 @@ test('actual DOM click/submit wiring with a mock provider renders no simulator o
     localStorage:{getItem(){throw Error('Local read');},setItem(){throw Error('Local write');}},
     fetch(){throw Error('Network forbidden');}
   });
-  vm.runInContext(read('real-account-auth.js')+'\n'+read('public-config.js')+'\n'+read('main-account-page.js'),context);
+  vm.runInContext(read('real-account-auth.js')+'\n'+read('real-workspace.js')+'\n'+read('public-config.js')+'\n'+read('main-account-page.js'),context);
   const click=attrs=>events.click({target:{closest:()=>({
     hasAttribute:name=>Object.hasOwn(attrs,name),dataset:{realAuth:attrs['data-real-auth']}
   })}});
@@ -137,15 +149,15 @@ test('actual DOM click/submit wiring with a mock provider renders no simulator o
   assert.match(html,/Account access unavailable/);assert.equal(providerCalls,0);
   // Separate context is required: config is source-loaded once, never a local-store toggle.
   const configured=vm.createContext({...context,
-    REAL_ACCOUNT_CONFIG:{url:'https://abcdefghijklmnopqrst.supabase.co',
-      publicKey:'sb_publishable_mock',expectedProjectRef:'abcdefghijklmnopqrst'}});
-  vm.runInContext(read('real-account-auth.js')+'\n'+read('main-account-page.js'),configured);
+     REAL_ACCOUNT_CONFIG:{url:'https://zbwntspdecngnicllwlw.supabase.co',
+       publicKey:'sb_publishable_mock',expectedProjectRef:'ignored-caller-value'}});
+  vm.runInContext(read('real-account-auth.js')+'\n'+read('real-workspace.js')+'\n'+read('main-account-page.js'),configured);
   click({'data-real-auth':'login'});assert.match(html,/id="real-auth-form"/);
   events.submit({target:{id:'real-auth-form'},preventDefault(){}});
   // Allow the mocked async Auth/controller pipeline to settle; no timers/network.
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(requests,1);assert.equal(providerCalls,1);
-  assert.match(html,/Account ready/);assert.match(html,/Record access is unavailable/);
+  assert.match(html,/Home/);assert.match(html,/Account record access is unavailable/);
   assert.doesNotMatch(html,/data-page=|data-auth=|admin-setup|36\.3|Chicken incubation/);
   click({'data-auth':'admin-setup'});
   assert.doesNotMatch(html,/admin-setup|Create administrator account/);

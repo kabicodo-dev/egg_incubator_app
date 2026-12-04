@@ -7,8 +7,8 @@ const path=require('node:path');
 const source=fs.readFileSync(path.join(__dirname,'real-account-auth.js'),'utf8');
 const config={url:'https://abcdefghijklmnopqrst.supabase.co',publicKey:'sb_publishable_mock-only'};
 const good=()=>({expires_at:200,user:{email:'test@example.com',email_confirmed_at:'confirmed',is_anonymous:false}});
-function setup(overrides={}){
-  const calls=[];let handler,options,unsubscribed=false;
+function setup(overrides={},runtime={}){
+  const calls=[],rpcCalls=[];let handler,options,unsubscribed=false;
   const auth={
     onAuthStateChange(fn){handler=fn;return {data:{subscription:{unsubscribe(){unsubscribed=true;}}}};},
     async getSession(){calls.push('getSession');return {data:{session:good()}};},
@@ -20,8 +20,8 @@ function setup(overrides={}){
   const context=vm.createContext({URL,atob,Date});
   vm.runInContext(source+'\nglobalThis.factory=RealAccountAuth;',context);
   const adapter=context.factory.create({config,expectedProjectRef:'abcdefghijklmnopqrst',
-    now:()=>100000,createClient(...args){options=args[2];return {auth};}});
-  return {adapter,calls,options,factory:context.factory,event:s=>handler('SIGNED_IN',s),
+    now:()=>100000,...runtime,createClient(...args){options=args[2];return {auth,async rpc(name,args){rpcCalls.push([name,args]);return runtime.rpc?runtime.rpc(name,args):{data:{mock:true}};}};}});
+  return {adapter,calls,rpcCalls,options,factory:context.factory,event:s=>handler('SIGNED_IN',s),
     unsubscribed:()=>unsubscribed};
 }
 const credentials={email:' test@example.com ',password:' untrimmed '};
@@ -111,6 +111,46 @@ test('verified Auth never enables real workspace/sync/admin',async()=>{
   assert.equal(t.adapter.workspaceReady,false);
   for(const method of ['enterWorkspace','sync','authorizeAdmin'])
     assert.throws(()=>t.adapter[method]({role:'admin',records:['virtual']}),e=>e.code==='REAL_WORKSPACE_NOT_READY');
+});
+test('SDK signed-in callback before login response is not mistaken for logout cancellation',async()=>{
+  let t;
+  t=setup({async signInWithPassword(){t.event(good());return {data:{session:good()}};}});
+  assert.equal(await t.adapter.signIn(credentials),'signedIn');
+});
+test('data port reuses the only memory client, requires verified login and preserves bigint IDs',async()=>{
+  const t=setup();
+  await assert.rejects(t.adapter.data.getWorkspace());
+  await t.adapter.signIn(credentials);
+  await t.adapter.data.getWorkspace();await t.adapter.data.getSession('9007199254740993');
+  assert.deepEqual(JSON.parse(JSON.stringify(t.rpcCalls)),[
+    ['shared_get_workspace',{}],['shared_get_session',{p_session_id:'9007199254740993'}]]);
+  for(const id of [1,'01','0','-1','9223372036854775808'])await assert.rejects(t.adapter.data.getSession(id));
+  await t.adapter.signOut();await assert.rejects(t.adapter.data.getWorkspace());
+  assert.equal(t.rpcCalls.length,2);
+  assert.equal(t.adapter.client,undefined);assert.equal(t.adapter.session,undefined);
+});
+test('expiry timer and resume check notify private views without a new request',async()=>{
+  let clock=100000,timer,delay,cancelled=0;
+  const t=setup({}, {now:()=>clock,schedule(fn,ms){timer=fn;delay=ms;return 7;},cancel(){cancelled++;}});
+  const events=[];t.adapter.subscribe(value=>events.push(value));
+  await t.adapter.signIn(credentials);assert.equal(delay,100000);
+  clock=200000;timer();assert.equal(t.adapter.status,'signedOut');assert.equal(events.at(-1),'signedOut');
+  clock=100000;await t.adapter.signIn(credentials);clock=201000;
+  assert.equal(t.adapter.checkSession(),'signedOut');assert.equal(events.at(-1),'signedOut');
+  assert.ok(cancelled>0);
+});
+test('pending data response is rejected after switch, logout or expiry',async()=>{
+  for(const operation of ['switch','logout','expire']){
+    let finish,clock=100000,timer;
+    const t=setup({}, {now:()=>clock,schedule(fn){timer=fn;return 1;},cancel(){},
+      rpc:()=>new Promise(resolve=>finish=resolve)});
+    await t.adapter.signIn(credentials);const pending=t.adapter.data.getWorkspace();
+    if(operation==='switch')t.event({...good(),user:{...good().user,email:'another@example.com'}});
+    if(operation==='logout')await t.adapter.signOut();
+    if(operation==='expire'){clock=200000;timer();}
+    finish({data:{private:'old account'}});
+    await assert.rejects(pending,e=>e.code==='rejected');
+  }
 });
 test('no local-store migration, redirect choice or recovery implementation; real entry is isolated',()=>{
   assert.doesNotMatch(source,/localStorage|STORE_KEY|emailRedirectTo|resetPasswordForEmail|exchangeCodeForSession/);

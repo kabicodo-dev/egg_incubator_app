@@ -53,10 +53,12 @@ test('boundary loads before callers and is included in static allowlists',()=>{
   assert.match(source('app.js'),/function enterAccount\(id\)\{WebsiteAccounts\.requireLocal\(\)/);
   assert.doesNotMatch(source('account-boundary.js'),/localStorage|sessionStorage|URLSearchParams|https?:|supabase/i);
 });
-test('APK remains unavailable and Bluetooth/sync are not claimed implemented',()=>{
+test('APK remains unavailable and D41 telemetry/sync are not claimed verified',()=>{
   const html=source('index.html');
   assert.doesNotMatch(html,/href="downloads\/[^"]+\.apk"/);
   assert.match(html,/disabled aria-describedby="apk-status"/);
-  assert.match(html,/Real account sync is not available/);
+  assert.match(html,/not a claim of live synchronization/);
+  assert.match(html,/Uno → ESP32 → Wi-Fi → Supabase/);
+  assert.doesNotMatch(html,/Bluetooth monitoring is the intended/);
   assert.doesNotMatch(html,/app is the part that can talk to the incubator/);
 });

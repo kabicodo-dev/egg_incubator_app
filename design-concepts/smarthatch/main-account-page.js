@@ -54,16 +54,35 @@ const MainAccountPage=(()=>{
 if(typeof document!=='undefined'){
   const dialog=document.querySelector('#modal');
   const body=document.querySelector('#modal-content');
+  let workspace=null,workspacePage='home',workspaceId,accountAuth=null;
+  // Trusted development target, independent of caller-controlled public config.
+  const PROJECT_REF='zbwntspdecngnicllwlw';
   const escape=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const controller=MainAccountPage.create({
     config:typeof REAL_ACCOUNT_CONFIG==='undefined'?null:REAL_ACCOUNT_CONFIG,
-    adapterFactory:config=>RealAccountAuth.create({
-      config,expectedProjectRef:config?.expectedProjectRef,
-      createClient:globalThis.supabase?.createClient
-    }),
+    adapterFactory:config=>{
+      const auth=RealAccountAuth.create({
+        config,expectedProjectRef:PROJECT_REF,
+        createClient:globalThis.supabase?.createClient
+      });
+      accountAuth=auth;
+      workspace=RealWorkspace.create({auth,
+        // Deliberately unavailable until the exact backend contract is relayed.
+        port:null,
+        show:view=>{
+          if(!dialog.open)return;
+          body.innerHTML=RealWorkspace.render(view);
+          dialog.setAttribute('aria-labelledby','real-workspace-title');
+        }});
+      return auth;
+    },
     show(view){
       const ready=view.status==='signedIn',unavailable=view.status==='unavailable',unverified=view.status==='verificationRequired';
-      const title=ready?'Account ready':unavailable?'Account access unavailable':unverified?'Verify your email':view.mode==='signup'?'Create your SmartHatch account':'Log in to SmartHatch';
+      if(ready){
+        if(!dialog.open)dialog.showModal();
+        void workspace.open(workspacePage,workspaceId);return;
+      }
+      const title=unavailable?'Account access unavailable':unverified?'Verify your email':view.mode==='signup'?'Create your SmartHatch account':'Log in to SmartHatch';
       const fields=ready||unavailable||unverified?'':`<form id="real-auth-form">
         <div class="field"><label for="real-email">Email</label><input id="real-email" name="email" type="email" maxlength="254" autocomplete="email" required></div>
         <div class="field"><label for="real-password">Password</label><input id="real-password" name="password" type="password" autocomplete="${view.mode==='signup'?'new-password':'current-password'}" required></div>
@@ -72,10 +91,9 @@ if(typeof document!=='undefined'){
         <button class="text-button" type="button" data-real-auth="${view.mode==='signup'?'login':'signup'}" ${view.busy?'disabled':''}>${view.mode==='signup'?'Back to log in':'Create an account'}</button>
       </form>`;
       body.innerHTML=`<section class="real-account-panel"><h2 id="real-account-title">${title}</h2>
-        ${ready?'<p role="status">Your verified account is signed in. Record access is unavailable until the account-scoped backend APIs are verified. No incubator records, settings, live readings or administration tools are available here.</p><button class="button primary" data-real-logout '+(view.busy?'disabled':'')+'>Log out</button>':''}
         ${unverified?'<p role="status">This session has no verified email. It cannot access records. Clear the session before signing in again.</p><button class="button secondary" data-real-logout '+(view.busy?'disabled':'')+'>Clear unverified session</button>':''}
         ${view.message?`<p role="status">${escape(view.message)}</p>`:''}${fields}
-        <p class="auth-local-note">Real accounts are separate from the <a href="preview.html">local simulator preview</a>. Preview records are never uploaded. Email return pages and password recovery are not available in this build.</p>
+        <p class="auth-local-note">Use your verified SmartHatch account on website and Android. Email return pages and password recovery are not available in this build.</p>
         <button class="text-button" type="button" data-real-close>Close</button></section>`;
       dialog.setAttribute('aria-labelledby','real-account-title');
       if(!dialog.open)dialog.showModal();
@@ -87,6 +105,13 @@ if(typeof document!=='undefined'){
     else if(el.hasAttribute('data-real-auth'))controller.open(el.dataset.realAuth);
     else if(el.hasAttribute('data-real-close')){controller.close();dialog.close();}
     else if(el.hasAttribute('data-real-logout'))void controller.logout();
+    else if(el.hasAttribute('data-workspace-page')){
+      workspacePage=el.dataset.workspacePage;workspaceId=undefined;
+      void workspace?.open(workspacePage);
+    }else if(el.hasAttribute('data-workspace-session')){
+      workspacePage='detail';workspaceId=el.dataset.workspaceSession;
+      void workspace?.open(workspacePage,workspaceId);
+    }else if(el.hasAttribute('data-workspace-refresh'))void workspace?.open(workspacePage,workspaceId);
     else if(el.hasAttribute('data-motion-toggle')){
       const paused=document.documentElement.classList.toggle('motion-paused');
       el.setAttribute('aria-pressed',String(paused));el.textContent=paused?'Resume animations':'Pause animations';
@@ -104,5 +129,7 @@ if(typeof document!=='undefined'){
     void controller.submit({email:data.get('email'),password:data.get('password'),confirm:data.get('confirm')});
   });
   dialog.addEventListener('close',()=>controller.close());
-  window.addEventListener('pagehide',event=>{if(!event.persisted)controller.dispose();document.querySelectorAll('video').forEach(v=>v.pause());});
+  document.addEventListener('visibilitychange',()=>accountAuth?.checkSession());
+  window.addEventListener('pageshow',()=>accountAuth?.checkSession());
+  window.addEventListener('pagehide',event=>{if(!event.persisted){workspace?.dispose();controller.dispose();}document.querySelectorAll('video').forEach(v=>v.pause());});
 }

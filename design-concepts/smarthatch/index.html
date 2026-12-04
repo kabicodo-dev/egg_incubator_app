@@ -38,7 +38,7 @@
     <header class="landing-nav">
       <a href="#welcome" class="brand" aria-label="SmartHatch home"><img src="../../assets/logo.png" alt="SmartHatch logo"><span>Smart<span class="orange">Hatch</span><small>SMALL EGGS. BIG POSSIBILITIES.</small></span></a>
       <nav class="landing-links" aria-label="App introduction"><a href="#about">About</a><a href="#farmer-guide">Farmer guide</a><a href="#watch">Watch</a></nav>
-      <div class="landing-account"><a class="text-button" href="preview.html">Local simulator preview</a><button class="text-button" data-real-auth="login">Log in</button><button class="button primary" data-real-auth="signup">Sign up <span>↗</span></button></div>
+      <div class="landing-account"><button class="text-button" data-real-auth="login">Log in</button><button class="button primary" data-real-auth="signup">Sign up <span>↗</span></button></div>
     </header>
     <main>
       <div class="landing-grid" id="welcome">
@@ -47,15 +47,15 @@
       </div>
       <section id="about" class="story-section about-section" aria-labelledby="about-title">
         <div class="about-emblem"><div class="emblem-orbit"></div><img src="../../assets/logo.png" alt="SmartHatch logo" loading="lazy"><span class="emblem-label">SMALL EGGS. BIG POSSIBILITIES.</span></div>
-        <div class="story-copy"><div class="eyebrow">HELLO, WE’RE SMARTHATCH</div><h2 id="about-title">Made for the eggs.<br>Designed for <em>the people.</em></h2><p>SmartHatch: An Automated Poultry Egg Incubator brings a farmer-friendly app and an Arduino-based incubator together around thoughtful care.</p><p>The main account entry is separate from the browser-local preview. Real record access and live monitoring are not available in this build. This website does not connect to the incubator.</p><a class="text-button" href="preview.html">Explore the local simulator preview →</a></div>
+        <div class="story-copy"><div class="eyebrow">HELLO, WE’RE SMARTHATCH</div><h2 id="about-title">Made for the eggs.<br>Designed for <em>the people.</em></h2><p>SmartHatch: An Automated Poultry Egg Incubator brings a farmer-friendly app and an Arduino-based incubator together around thoughtful care.</p><p>Use the same verified SmartHatch email and password on the website and Android. Available records depend on your server-authorized access. Account services remain unavailable until reviewed configuration is enabled.</p></div>
       </section>
       <section id="farmer-guide" class="story-section offline-guide" aria-labelledby="guide-title">
         <div class="section-heading"><div class="eyebrow">A SIMPLE GUIDE FOR FARMERS</div><h2 id="guide-title">A new beginning.<br><em>One step at a time.</em></h2><p>A few simple steps to help you get ready.</p></div>
         <ol class="farmer-steps">
           <li><strong>Use the real account entry.</strong><p>Main-page login and signup use the real-account adapter only. If public configuration is missing, account access remains unavailable.</p></li>
           <li><strong>Verify your email.</strong><p>Email verification is required. The email return-page and recovery flow are still pending; no email delivery or hosted setup is claimed here.</p></li>
-          <li><strong>Keep record access separate.</strong><p>A verified login shows account readiness only. Real records, batch settings and live monitoring remain unavailable until backend APIs are verified.</p></li>
-          <li><strong>Try the separate local preview.</strong><p>The clearly labeled local simulator preview retains browser-local accounts, earlier virtual History and the reported snapshot. They are not uploaded or converted into real accounts.</p></li>
+          <li><strong>Open your authorized records.</strong><p>Home and History use account-scoped server records only. Missing readings remain unavailable; signing in is not proof of connected monitoring.</p></li>
+          <li><strong>Share only with verified accounts.</strong><p>Owners and invited monitors use their own accounts. Access must be granted by the server, not selected at signup.</p></li>
           <li><strong>Protect any existing incubation.</strong><p>Signing in never starts, restarts, assigns or changes an incubation.</p></li>
           <li><strong>Recognize the illustrations.</strong><p>Phone art and recorded videos are presentation, not live readings or proof of connected monitoring.</p></li>
         </ol>
@@ -78,7 +78,7 @@
           </div>
           <span class="install-art-label">CHECK. UNDERSTAND. REMEMBER.</span><button class="text-button motion-toggle" data-motion-toggle aria-pressed="false">Pause animations</button>
         </div>
-        <div class="story-copy"><div class="eyebrow">SMARTHATCH ON YOUR PHONE</div><h2 id="screens-title">Android app.<br><em>Release pending.</em></h2><p>Bluetooth monitoring is the intended Android workflow, not an available connection in this website or the older offline previews. Real account sync is not available in this build.</p><button class="button primary install-download" type="button" disabled aria-describedby="apk-status">APK unavailable</button><p class="app-footnote" id="apk-status">A verified team-provided Android release and download destination are required before enabling this link. No APK is published by this source update.</p></div>
+        <div class="story-copy"><div class="eyebrow">SMARTHATCH ON YOUR PHONE</div><h2 id="screens-title">Android app.<br><em>Release pending.</em></h2><p>The selected telemetry path is Uno → ESP32 → Wi-Fi → Supabase. Actual sensor delivery has not been verified. Website and Android account integration is prepared locally, not a claim of live synchronization.</p><button class="button primary install-download" type="button" disabled aria-describedby="apk-status">APK unavailable</button><p class="app-footnote" id="apk-status">A verified team-provided Android release and download destination are required before enabling this link. No APK is published by this source update.</p></div>
       </section>
       <section class="story-section physical-section" aria-labelledby="physical-title"><div class="story-copy"><div class="eyebrow">BEYOND THE SCREEN</div><h2 id="physical-title">A real home for<br><em>little beginnings.</em></h2><p>The actual SmartHatch project incubator. These photographs are not live feeds or current-status evidence.</p></div><figure class="physical-gallery"><div class="physical-main"><img id="incubator-photo" src="../../assets/physicalincubator1.png" alt="SmartHatch project incubator, front view" loading="lazy" width="1199" height="1312"></div><figcaption><span>Our incubator, up close.</span><div class="photo-choices" role="group" aria-label="Incubator view"><button data-incubator-view="front" aria-pressed="true">Front view</button><button data-incubator-view="angle" aria-pressed="false">Side angle</button></div></figcaption></figure></section>
     </main>
@@ -88,6 +88,7 @@
   <script src="vendor/supabase-2.120.0.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV"></script>
   <script src="public-config.js"></script>
   <script src="real-account-auth.js"></script>
+  <script src="real-workspace.js"></script>
   <script src="main-account-page.js"></script>
 </body>
 </html>

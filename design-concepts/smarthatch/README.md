@@ -1,6 +1,19 @@
 # SmartHatch — website and isolated app editions
 
-## Current real-account readiness — 2026-12-02
+## Current one-account preparation — 2026-12-03
+
+Normal landing/login/help no longer link to local accounts, simulator or local
+administrator setup. The simulator remains an explicit developer testing artifact,
+with its original source and store untouched, excluded from default release files.
+Verified login opens Home/History/Invitations/Notifications through a narrow
+server-data port; wire decoding is deliberately unavailable until the exact shared
+API response contract is relayed. The same memory-only Auth client handles reads,
+with account-generation, logout, expiry-timer and resume isolation. No actual
+configuration or network activation was added.
+See [ONE_ACCOUNT_WORKSPACE.md](ONE_ACCOUNT_WORKSPACE.md) for implementation,
+contract needs, tests and historical staging compatibility.
+
+## Previous real-account readiness — 2026-12-02
 
 Main-page login/signup now use only the real Auth adapter, with a clean unavailable
 state when explicit public configuration is missing. Verified mocked login stops

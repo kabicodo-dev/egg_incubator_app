@@ -12,13 +12,21 @@ TEMP = Path(r'C:\Users\ACER\AppData\Local\Temp\opencode')
 import os
 STAGE = TEMP / os.environ.get('SMARTHATCH_STAGE_NAME', 'smarthatch-vercel-release-20261107')
 PREVIOUS = TEMP / 'smarthatch-vercel-0.5'
+MAIN_FILES = ['index.html', 'main-account-page.js', 'public-config.js',
+              'real-workspace.js',
+              'account-page.css', 'fonts.css', 'real-account-auth.js',
+              'repo-ui.css', 'offline.css', 'admin-demo.css']
+TEST_FILES = ['preview.html', 'elapsed-time.js', 'admin-config.js',
+              'account-boundary.js', 'app.js', 'account.js', 'admin-demo.js']
 
 
 def stage():
     # Local integrity check only; never acquire dependencies during staging.
     runpy.run_path(str(SOURCE / 'vendor-sdk.py'))['verify']()
     STAGE.mkdir(exist_ok=False)
-    for name in ['index.html', 'preview.html', 'main-account-page.js', 'public-config.js', 'account-page.css', 'fonts.css', 'elapsed-time.js', 'admin-config.js', 'account-boundary.js', 'real-account-auth.js', 'app.js', 'account.js', 'repo-ui.css', 'offline.css', 'admin-demo.js', 'admin-demo.css']:
+    # Explicit legacy/testing opt-in; normal releases contain no local accounts.
+    files = MAIN_FILES + (TEST_FILES if os.environ.get('SMARTHATCH_INCLUDE_TEST_PREVIEW') == '1' else [])
+    for name in files:
         text = (SOURCE / name).read_text(encoding='utf-8')
         (STAGE / name).write_text(text.replace('../../assets/', 'assets/'), encoding='utf-8')
     # fonts.css declares the local Poppins faces; only drop the remote @import.
@@ -47,10 +55,11 @@ def stage():
     (STAGE / 'media').mkdir()
     for name in ['smarthatch-overview.mp4', 'smarthatch-overview-poster.jpg', 'smarthatch-actual-web.mp4', 'smarthatch-actual-poster.jpg']:
         shutil.copy2(SOURCE / 'media' / name, STAGE / 'media' / name)
-    # Keep existing public download URLs; do not publish or replace any other APK.
-    (STAGE / 'downloads').mkdir()
-    for name in ['SmartHatch-Virtual-0.4.apk', 'SmartHatch-Virtual-0.5.apk']:
-        shutil.copy2(PREVIOUS / 'downloads' / name, STAGE / 'downloads' / name)
+    # Historical testing bundles only; normal account releases publish no old APK.
+    if os.environ.get('SMARTHATCH_INCLUDE_TEST_PREVIEW') == '1':
+        (STAGE / 'downloads').mkdir()
+        for name in ['SmartHatch-Virtual-0.4.apk', 'SmartHatch-Virtual-0.5.apk']:
+            shutil.copy2(PREVIOUS / 'downloads' / name, STAGE / 'downloads' / name)
     shutil.copy2(PREVIOUS / 'vercel.json', STAGE / 'vercel.json')
     (STAGE / '.vercel').mkdir()
     shutil.copy2(PREVIOUS / '.vercel/project.json', STAGE / '.vercel/project.json')

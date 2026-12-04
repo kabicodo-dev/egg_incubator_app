@@ -1,5 +1,5 @@
 'use strict';
-// Opt-in Auth-only preparation. Never imported or activated by the local website.
+// Memory-only account and narrow data port. Configuration remains opt-in.
 const RealAccountAuth=(()=>{
   const messages={
     invalidInput:'Enter a valid email address and your password.',
@@ -27,13 +27,15 @@ const RealAccountAuth=(()=>{
       return payload.role==='anon';
     }catch(_){return false;}
   }
-  function create({config,expectedProjectRef,createClient,now=Date.now}={}){
+  function create({config,expectedProjectRef,createClient,now=Date.now,
+    schedule=globalThis.setTimeout,cancel=globalThis.clearTimeout}={}){
     if(!validConfig(config,expectedProjectRef)||typeof createClient!=='function')throw failure('unavailable');
     // No redirect processing, persistence, automatic refresh or anonymous fallback.
-    const auth=createClient(config.url.trim(),config.publicKey.trim(),{auth:{
+    const client=createClient(config.url.trim(),config.publicKey.trim(),{auth:{
       persistSession:false,autoRefreshToken:false,detectSessionInUrl:false
-    }}).auth;
-    let session=null,pending=false,epoch=0,disposed=false,signedOutLatch=false;
+    }});
+    const auth=client.auth;
+    let session=null,pending=false,epoch=0,requestEpoch=0,disposed=false,signedOutLatch=false,expiryTimer;
     const listeners=new Set();
     function status(){
       const user=session?.user;
@@ -43,7 +45,16 @@ const RealAccountAuth=(()=>{
         ?'signedIn':'verificationRequired';
     }
     function update(value){
+      if(expiryTimer!==undefined)cancel?.(expiryTimer);
+      if(session?.user?.id!==value?.user?.id||session?.user?.email!==value?.user?.email)epoch++;
       session=value;
+      if(session&&Number.isFinite(session.expires_at)&&typeof schedule==='function'){
+        expiryTimer=schedule(()=>{
+          expiryTimer=undefined;
+          if(session?.expires_at*1000<=now())update(null);
+          else if(!disposed)update(session);
+        },Math.max(0,Math.min(2147483647,session.expires_at*1000-now())));
+      }
       for(const listener of listeners)listener(status());
     }
     const subscription=auth.onAuthStateChange((_event,value)=>{if(!disposed&&!signedOutLatch)update(value);}).data.subscription;
@@ -51,10 +62,10 @@ const RealAccountAuth=(()=>{
       if(typeof email!=='string'||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())||
          typeof password!=='string'||!password.length)throw failure('invalidInput');
       if(disposed||pending||session!==null)throw failure('rejected');
-      pending=true;signedOutLatch=false;const started=epoch;
+      pending=true;signedOutLatch=false;const started=requestEpoch;
       try{
         const result=await auth[kind]({email:email.trim(),password});
-        if(disposed||epoch!==started)throw failure('rejected');
+        if(disposed||requestEpoch!==started)throw failure('rejected');
         if(result.error)throw safeFailure(result.error);
         if(kind==='signUp'&&!result.data?.user)throw failure('unavailable');
         update(result.data?.session??null);
@@ -72,17 +83,40 @@ const RealAccountAuth=(()=>{
       const error=new Error('Real workspace, record sync and administrator access are unavailable.');
       error.code='REAL_WORKSPACE_NOT_READY';throw error;
     }
+    async function readAccount(name,args={}){
+      if(status()!=='signedIn')throw failure('rejected');
+      const started=epoch;
+      try{
+        const result=await client.rpc(name,args);
+        if(disposed||epoch!==started||status()!=='signedIn')throw failure('rejected');
+        if(result.error)throw safeFailure(result.error);
+        return result.data;
+      }catch(error){
+        if(Object.hasOwn(messages,error?.code))throw failure(error.code);
+        throw failure('unavailable');
+      }
+    }
     return Object.freeze({
       get status(){return status();},
+      checkSession(){if(session&&status()==='signedOut')update(null);return status();},
+      get accountRevision(){return epoch;},
+      data:Object.freeze({
+        getWorkspace:()=>readAccount('shared_get_workspace'),
+        getSession(id){
+          if(typeof id!=='string'||!/^[1-9][0-9]*$/.test(id)||BigInt(id)>9223372036854775807n)
+            return Promise.reject(failure('invalidInput'));
+          return readAccount('shared_get_session',{p_session_id:id});
+        }
+      }),
       workspaceReady:false,
       signUp:input=>request('signUp',input),
       signIn:input=>request('signInWithPassword',input),
       async restoreSession(){
         if(disposed||pending)throw failure('rejected');
-        pending=true;signedOutLatch=false;const started=epoch;
+        pending=true;signedOutLatch=false;const started=requestEpoch;
         try{
           const result=await auth.getSession();
-          if(disposed||epoch!==started)throw failure('rejected');
+          if(disposed||requestEpoch!==started)throw failure('rejected');
           if(result.error)throw safeFailure(result.error);
           update(result.data?.session??null);return status();
         }catch(error){
@@ -93,7 +127,7 @@ const RealAccountAuth=(()=>{
       },
       async signOut(){
         if(disposed)throw failure('rejected');
-        epoch++;signedOutLatch=true;update(null);
+        epoch++;requestEpoch++;signedOutLatch=true;update(null);
         try{
           const result=await auth.signOut({scope:'local'});
           if(result.error)throw safeFailure(result.error);
@@ -103,7 +137,7 @@ const RealAccountAuth=(()=>{
         }
       },
       subscribe(listener){listeners.add(listener);return ()=>listeners.delete(listener);},
-      dispose(){disposed=true;epoch++;session=null;listeners.clear();subscription.unsubscribe();},
+      dispose(){disposed=true;epoch++;requestEpoch++;session=null;if(expiryTimer!==undefined)cancel?.(expiryTimer);listeners.clear();subscription.unsubscribe();},
       enterWorkspace:denyWorkspace,sync:denyWorkspace,authorizeAdmin:denyWorkspace
     });
   }
