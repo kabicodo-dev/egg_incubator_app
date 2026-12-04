@@ -11,7 +11,8 @@
   Implements the 2026-12-02 approved batch-specific settings and five reserved
   pending/active slots, plus six hardened mutation RPCs. New batch tables avoid
   assigning legacy global settings/readings. Owner approval completes the legacy
-  cloud record, not physical Stop. Telemetry ingestion and unrepaired RPCs remain
+  cloud record, not physical Stop. Coordinator follow-up also repairs three
+  verified/scoped access-list/inbox/state RPCs. Telemetry ingestion remains
   disabled. No new batch creation, ownership assignment or completed-result
   correction API is enabled.
 
@@ -61,6 +62,32 @@ Pre-commit static tests are not SQL execution. Further feature-level transaction
 concurrency, invitation and result approval tests are supplied but execution
 is BLOCKED without local tooling. Completed-result correction and hosted
 verification remain separate implementation/authorization work.
+
+### Portable and WASM alternatives
+
+With separately reviewed PostgreSQL 17 binaries, the native runner creates a new
+unique temporary cluster, binds only `127.0.0.1` on an ephemeral port, clears
+inherited `PG*` routing configuration and stops its own server in `finally`.
+It accepts no existing database/connection URL and installs no system service.
+It runs the same sequential assertions and independent-connection races.
+
+```powershell
+node test/backend/shared_access_native_sql.mjs --run-disposable-local --bin <reviewed-local-bin-directory>
+```
+
+The EDB binary download is currently **BLOCKED** by network failures. A smaller
+separately integrity-verified `@electric-sql/pglite@0.3.14` temporary runtime
+provides **supplemental sequential PostgreSQL 17.5 WASM checks**:
+
+```powershell
+node test/backend/shared_access_wasm_sql.mjs --run-disposable-local --runtime <reviewed-local-package-directory>
+```
+
+This creates a fresh in-memory database. It does not install an app dependency,
+accept a remote URL, open a server or execute independent concurrent connections.
+The coordinator's sequential fixture/grants/RLS/behavior run passed on
+2026-12-03; concurrency and hosted verification remain **NOT RUN**. Integrity and
+scope are recorded in the linked backend alignment review.
 
 ## Rollback boundary
 

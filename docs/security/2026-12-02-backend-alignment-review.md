@@ -83,11 +83,13 @@ over containment in the disposable harness, never automatic migrations:
   verified owners. Synthetic privileged inserts exist only in the test fixture.
   Source/session trust, source-evidence schema and acquisition provenance remain
   unimplemented; `received_at` is never represented as acquisition time.
-- Six redefined RPCs initialize via the verified-identity helper: settings save,
-  invite, accept, revoke, submit, review. Other existing shared RPCs remain
-  disabled; this is NOT complete application compatibility. Inbox/read lists
-  can be inspected through scoped tables in the harness; frontend wiring is absent.
-- Pending expiry is lazy on owner invite, with persistent owner notification and
+- Nine redefined RPCs initialize via the verified-identity helper: settings save,
+  invite, accept, revoke, submit, review, access list, inbox and notification-state
+  change. The latter three were repaired during the coordinator follow-up.
+  Monitors receive their own membership, not other invitees' details; inbox/state
+  operations are recipient-scoped. This does not establish complete frontend
+  compatibility, batch-settings wiring or hosted behavior.
+- Pending expiry is lazy on owner invite/access list, with persistent owner notification and
   audit. Five-slot enforcement excludes expired pending rows. Session locks
   serialize invitation/accept/revoke, settings, submission and review operations.
 - Ownership is immutable, direct table/column writes and sequence access remain
@@ -112,8 +114,8 @@ over containment in the disposable harness, never automatic migrations:
   SHARE-01 §2.1, but revision/readback/idempotency implementation is deferred.
   Its absence is an explicit initial-release limitation, not a reason to reopen
   approval or block the initial immutable recording/approval model.
-- Outbound email/provider, frontend compatibility for new tables/RPCs, missing
-  list/inbox/mark RPC repair, selected profile provenance, local SQL/concurrency
+- Outbound email/provider, frontend compatibility for new tables/RPCs,
+  selected profile provenance, independent-connection SQL/concurrency
   execution, backup/conflict/transfer plan, restricted restore rehearsal and
   separately authorized hosted cutover remain implementation/execution gates.
   No automatic ledger repairs or anonymous account deletion are in scope.
@@ -145,3 +147,46 @@ choice is being invented by this draft.
 
 The repeatable harness and its exact boundaries are documented in
 [`supabase/drafts/shared-access-review/README.md`](../../supabase/drafts/shared-access-review/README.md).
+
+## Coordinator execution addendum — 2026-12-03
+
+Kath separately approved isolated local SQL tooling (D40). The EDB PostgreSQL
+17.12 portable archive download repeatedly failed on timeout/reset/DNS; its
+partial archive was **not extracted or executed**, and no service was installed.
+The Docker/native independent-connection concurrency runners remain **BLOCKED**.
+
+As a supplemental execution check, the coordinator downloaded
+`@electric-sql/pglite@0.3.14` to approved temporary tooling storage, verified its
+official npm SHA-512 integrity before extraction, and used a fresh in-memory
+**PostgreSQL 17.5 WASM** database. No project/package dependency was installed.
+
+Registry artifact: `https://registry.npmjs.org/@electric-sql/pglite/-/pglite-0.3.14.tgz`
+
+```text
+sha512-3DB258dhqdsArOI1fIt7cb9RpUOgcDg5hXWVgVHAeqVQ/qxtFy605QKs4gx6mFq3jWsSPqDN8TgSEsqC3OfV9Q==
+```
+
+Signature/provenance attestation was not independently verified. Runtime license
+is Apache-2.0; tooling is external to the repository and production application.
+
+Executed:
+
+```powershell
+node test/backend/shared_access_wasm_sql.mjs --run-disposable-local --runtime <reviewed-local-package-directory>
+```
+
+**PASS:** fixture, historical base migration, synthetic seed, containment,
+containment grant/RLS assertions, batch-access draft and expanded sequential
+behavior assertions. The first execution caught a nested dollar-quote syntax
+error in the identity-test DO block; distinct quote tags repaired the harness,
+and a fresh complete rerun passed. Identity checks now include all nine RPCs;
+new assertions cover monitor-list privacy and recipient notification state.
+
+This verifies actual PostgreSQL parsing and sequential synthetic grant/RLS/
+behavior boundaries, **not** real Auth/JWT verification, networked Supabase,
+multi-connection race isolation, source ingestion, hosted email, native or hardware.
+The drafts remain **NOT DEPLOYABLE** pending the remaining gates above.
+
+Coordinator follow-up static suite: **17/17 passed**, including the new RPC
+envelope/privacy and portable-runner boundary assertions. Website or Flutter
+passes are not included in this SQL result.

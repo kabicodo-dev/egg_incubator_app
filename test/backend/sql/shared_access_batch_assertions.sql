@@ -1,5 +1,5 @@
--- BEHAVIORAL SQL TESTS, not yet executed in this environment.
--- Helpers live only in the disposable test container; SECURITY INVOKER.
+-- BEHAVIORAL SQL TESTS; actual execution levels are recorded in the review.
+-- Helpers live only in a disposable local test database; SECURITY INVOKER.
 create function public.test_assert(ok boolean, label text)
 returns void language plpgsql as $$
 begin if ok is distinct from true then raise exception 'assertion_failed: %',label; end if; end;
@@ -51,7 +51,9 @@ begin
         for f in select oid from pg_proc where pronamespace='public'::regnamespace
             and proname in ('shared_list_access','shared_list_notifications','shared_mark_notification')
         loop
-            perform public.test_assert(not has_function_privilege(role_name,f.oid,'EXECUTE'),'unrepaired RPC disabled');
+            perform public.test_assert(
+                has_function_privilege(role_name,f.oid,'EXECUTE') = (role_name='authenticated'),
+                'reviewed RPC authenticated-only');
         end loop;
     end loop;
 end;
@@ -119,7 +121,7 @@ select public.test_assert((select count(*) from public.incubation_notifications 
 
 -- All enabled RPC entry points must reject an unverified or anonymous caller
 -- BEFORE any resource lookup; no subjectless/malformed-JWT fallback to owner.
-do $$
+do $identity_checks$
 declare claims text; statement text;
 begin
     foreach claims in array array[
@@ -135,7 +137,10 @@ begin
             $$select public.shared_accept_invitation('10000000-0000-0000-0000-000000000001')$$,
             $$select public.shared_revoke_monitor('10000000-0000-0000-0000-000000000001')$$,
             'select public.shared_submit_result(1,5)',
-            $$select public.shared_review_result('10000000-0000-0000-0000-000000000099',true,null)$$
+            $$select public.shared_review_result('10000000-0000-0000-0000-000000000099',true,null)$$,
+            'select public.shared_list_access(1)',
+            'select public.shared_list_notifications(20)',
+            $$select public.shared_mark_notification('10000000-0000-0000-0000-000000000099','read')$$
         ] loop
             perform public.test_expect_error(statement,'verification_required');
         end loop;
@@ -143,13 +148,17 @@ begin
         perform public.test_assert((select count(*) from public.incubation_batch_readings)=0,'unverified no readings');
     end loop;
 end;
-$$;
+$identity_checks$;
 
 select set_config('request.jwt.claims','{"sub":"00000000-0000-0000-0000-000000000003"}',false);
 select public.test_assert((select count(*) from public.incubation_batch_readings)=0,'stranger no readings');
 select public.shared_accept_invitation((select id from public.incubation_memberships where invitee_email='stranger@example.invalid'));
 select public.test_assert((select count(*) from public.incubation_batch_settings)=1,'accepted monitor settings read');
 select public.test_assert((select count(*) from public.incubation_batch_readings)=1,'accepted monitor scoped readings');
+select public.test_assert(jsonb_array_length(public.shared_list_access(1)->'members')=1,
+    'monitor access list exposes own membership only');
+select public.test_assert((public.shared_list_access(1)->>'is_owner')::boolean is false,
+    'monitor is not owner in access envelope');
 reset role;
 update auth.users set email='changed@example.invalid' where id='00000000-0000-0000-0000-000000000003';
 set role authenticated;
@@ -188,6 +197,15 @@ select set_config('request.jwt.claims','{"sub":"00000000-0000-0000-0000-00000000
 select public.shared_submit_result(1,6);
 select set_config('request.jwt.claims','{"sub":"00000000-0000-0000-0000-000000000001"}',false);
 select public.shared_review_result((select id from public.incubation_results where status='pending_owner_confirmation'),true,null);
+select public.test_assert(jsonb_array_length(public.shared_list_notifications(20)->'notifications')>0,
+    'owner inbox uses Flutter envelope');
+select public.test_assert((public.shared_mark_notification(
+    (select id from public.incubation_notifications where recipient_user_id=auth.uid() limit 1),'read')
+    ->>'action_state')='read','recipient notification state change');
+select public.test_expect_error(
+    $$select public.shared_mark_notification(
+        (select id from public.incubation_results where status='approved'),'read')$$,
+    'not_found');
 select public.test_assert((select status='Completed' and eggs_hatched=6 and end_date is not null
     from public.incubator_sessions where id=1),'owner approval completes CLOUD record');
 select public.test_assert((select count(*) from public.incubation_results)=2,'returned trail retained');

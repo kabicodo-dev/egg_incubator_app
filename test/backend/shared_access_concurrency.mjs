@@ -1,9 +1,9 @@
-// Invoked only inside the already-created network-disabled disposable container.
+// Invoked only against a disposable local server created by one of our runners.
 import { spawn } from 'node:child_process';
 import assert from 'node:assert/strict';
 
-export async function checkConcurrentBatchAccess(container) {
-  const sql = statement => new Promise((resolve, reject) => {
+export async function checkConcurrentBatchAccess(container, executeSql) {
+  const sql = executeSql ?? (statement => new Promise((resolve, reject) => {
     const child = spawn('docker', ['exec', '-i', container, 'psql', '-X', '-U',
       'postgres', '-d', 'postgres', '-v', 'ON_ERROR_STOP=1'], {
       timeout: 30000, stdio: ['pipe', 'pipe', 'pipe'],
@@ -15,7 +15,7 @@ export async function checkConcurrentBatchAccess(container) {
     child.on('close', code => resolve({ code, stdout, stderr }));
     child.stdin.on('error', reject);
     child.stdin.end(statement);
-  });
+  }));
   const mustPass = async statement => {
     const result = await sql(statement);
     assert.equal(result.code, 0, result.stderr);

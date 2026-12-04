@@ -69,11 +69,28 @@ test('new tables have scoped reads only and no telemetry ingestion grants/RPC', 
 });
 test('every re-enabled RPC uses verified identity at initialization', () => {
   const functions = [...batch.matchAll(/create or replace function public\.(shared_\w+)\([\s\S]*?as \$\$([\s\S]*?)\$\$;/g)];
-  assert.equal(functions.length, 6);
+  assert.equal(functions.length, 9);
   for (const [, name, body] of functions) {
     assert.match(body, /v_uid uuid := public.incubation_require_verified_uid\(\)/, name);
   }
-  assert.match(batch, /other shared RPCs[\s\S]*remain disabled/);
+  assert.match(batch, /nine reviewed entrypoints; internal helpers stay private/);
+});
+test('read/inbox RPCs scope recipients and use the existing Flutter envelopes', () => {
+  assert.match(batch, /v_owner or m.user_id=v_uid/);
+  assert.match(batch, /'monitor_limit',5,'monitor_count',v_count/);
+  assert.match(batch, /recipient_user_id=v_uid/g);
+  assert.match(batch, /'notifications',v_items,'unread_count',v_unread/);
+  assert.match(batch, /Notification state never approves a result/);
+});
+test('portable runner creates a new local cluster and ignores inherited PG routing', () => {
+  const native = read('test/backend/shared_access_native_sql.mjs');
+  assert.match(native, /mkdtempSync/);
+  assert.match(native, /key.startsWith\('PG'\)/);
+  assert.match(native, /'-h', '127.0.0.1'/);
+  assert.match(native, /run\('initdb'/);
+  assert.match(native, /'ON_ERROR_STOP=1'/);
+  assert.match(native, /'fast', '-w', 'stop'/);
+  assert.doesNotMatch(native, /remote_schema|original_20261203090000/);
 });
 test('approved slot rule ignores expired pending memberships', () => {
   assert.match(batch, /m.status = 'active' or \(m.status = 'pending' and m.expires_at > now\(\)\)/);
@@ -95,9 +112,9 @@ test('approval completes cloud only; bounded immutable results and ownership', (
   assert.match(batch, /ownership_immutable/);
   assert.match(batch, /Cloud lifecycle only/);
 });
-test('behavioral/concurrency harness is present without claiming execution', () => {
+test('behavioral/concurrency harness retains explicit test coverage', () => {
   const sql = read('test/backend/sql/shared_access_batch_assertions.sql');
-  assert.match(sql, /BEHAVIORAL SQL TESTS, not yet executed/);
+  assert.match(sql, /BEHAVIORAL SQL TESTS; actual execution levels/);
   assert.match(sql, /expiry frees slot/);
   assert.match(sql, /legacy history unassigned and unchanged/);
   assert.match(sql, /monitor settings/);

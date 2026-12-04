@@ -398,9 +398,74 @@ begin
 end;
 $$;
 
--- Revoke default PUBLIC grants on NEW functions and legacy default explicit
--- grants from Supabase. Restore only the reviewed subset; other shared RPCs
--- remain disabled by containment.sql (list-access/inbox/mark not repaired here).
+-- Match the existing Flutter envelopes without enabling legacy write paths.
+-- Owners see the full membership list; monitors see only their own membership.
+create or replace function public.shared_list_access(p_session_id bigint)
+returns jsonb language plpgsql security definer
+set search_path = pg_catalog, pg_temp
+as $$
+declare v_uid uuid := public.incubation_require_verified_uid();
+        v_owner boolean; v_owner_id uuid; v_count integer; v_members jsonb;
+begin
+    if not public.incubation_can_read(p_session_id) then raise exception 'not_authorized'; end if;
+    perform 1 from public.incubator_sessions where id=p_session_id for update;
+    if not public.incubation_can_read(p_session_id) then raise exception 'not_authorized'; end if;
+    v_owner := public.incubation_is_owner(p_session_id);
+    if v_owner then perform public.incubation_expire_pending(p_session_id); end if;
+    select owner_user_id into v_owner_id from public.incubation_ownership where session_id=p_session_id;
+    select count(*) into v_count from public.incubation_memberships m
+    where m.session_id=p_session_id
+      and (m.status='active' or (m.status='pending' and m.expires_at>now()));
+    select coalesce(jsonb_agg(public.incubation_membership_summary(m) order by m.invited_at,m.id),'[]'::jsonb)
+    into v_members from public.incubation_memberships m
+    where m.session_id=p_session_id and (v_owner or m.user_id=v_uid);
+    return jsonb_build_object('session_id',p_session_id,'is_owner',v_owner,
+        'monitor_limit',5,'monitor_count',v_count,'owner_user_id',v_owner_id,'members',v_members);
+end;
+$$;
+
+create or replace function public.shared_list_notifications(p_limit integer default 50)
+returns jsonb language plpgsql security definer
+set search_path = pg_catalog, pg_temp
+as $$
+declare v_uid uuid := public.incubation_require_verified_uid();
+        v_items jsonb; v_unread integer;
+begin
+    select coalesce(jsonb_agg(jsonb_build_object(
+        'id',n.id,'session_id',n.session_id,'type',n.type,'payload',n.payload,
+        'action_state',n.action_state,'created_at',n.created_at)
+        order by n.created_at desc,n.id),'[]'::jsonb)
+    into v_items from (
+        select * from public.incubation_notifications where recipient_user_id=v_uid
+        order by created_at desc,id limit least(greatest(coalesce(p_limit,50),1),200)
+    ) n;
+    select count(*) into v_unread from public.incubation_notifications
+    where recipient_user_id=v_uid and action_state='unread';
+    return jsonb_build_object('notifications',v_items,'unread_count',v_unread);
+end;
+$$;
+
+create or replace function public.shared_mark_notification(p_notification_id uuid,p_state text)
+returns jsonb language plpgsql security definer
+set search_path = pg_catalog, pg_temp
+as $$
+declare v_uid uuid := public.incubation_require_verified_uid();
+        n public.incubation_notifications%rowtype;
+begin
+    if p_state is null or p_state not in ('unread','read','actioned','dismissed') then
+        raise exception 'invalid_state';
+    end if;
+    update public.incubation_notifications set action_state=p_state
+    where id=p_notification_id and recipient_user_id=v_uid returning * into n;
+    if not found then raise exception 'not_found'; end if;
+    -- Notification state never approves a result or changes membership/session.
+    return jsonb_build_object('id',n.id,'session_id',n.session_id,'type',n.type,
+        'payload',n.payload,'action_state',n.action_state,'created_at',n.created_at);
+end;
+$$;
+
+-- Revoke default PUBLIC grants on NEW functions and legacy explicit grants.
+-- Restore only the nine reviewed entrypoints; internal helpers stay private.
 do $$
 declare f record; t text; c record; sequence_name text;
 begin
@@ -431,5 +496,7 @@ grant execute on function public.incubation_is_verified_user(),
     public.shared_save_batch_settings(bigint,numeric,numeric,integer),
     public.shared_invite_monitor(bigint,text),public.shared_accept_invitation(uuid),
     public.shared_revoke_monitor(uuid),public.shared_submit_result(bigint,integer),
-    public.shared_review_result(uuid,boolean,text) to authenticated;
+    public.shared_review_result(uuid,boolean,text),
+    public.shared_list_access(bigint),public.shared_list_notifications(integer),
+    public.shared_mark_notification(uuid,text) to authenticated;
 commit;
