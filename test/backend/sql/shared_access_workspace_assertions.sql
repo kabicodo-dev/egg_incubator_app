@@ -24,6 +24,9 @@ alter table auth.users add column raw_user_meta_data jsonb default '{}';
 update auth.users set raw_user_meta_data=
     '{"display_name":"  Farmer Name  ","role":"admin","application_admin":true}'
 where id='00000000-0000-0000-0000-000000000001';
+update auth.users set raw_user_meta_data=
+    '{"role":"admin","can_manage_owned_incubations":true}'
+where id='00000000-0000-0000-0000-000000000003';
 update public.incubation_memberships set status='active'
 where id='10000000-0000-0000-0000-000000000001';
 insert into public.incubation_memberships
@@ -53,8 +56,13 @@ select public.test_assert(
     'metadata display only');
 select public.test_assert(
     public.shared_get_workspace()->'capabilities'->>'application_admin'='false'
-    and public.shared_get_workspace()->'capabilities'->>'administration_available'='false',
+    and public.shared_get_workspace()->'capabilities'->>'can_manage_all_farmers'='false',
     'owner and forged metadata never grant application admin');
+select public.test_assert(
+    public.shared_get_workspace()->'capabilities'->>'can_manage_owned_incubations'='true'
+    and public.shared_get_workspace()->'capabilities'->>'administration_available'='true'
+    and public.shared_get_workspace()->'capabilities'->'administration_unavailable_reason'='null'::jsonb,
+    'verified existing owner gets own-incubation admin alias only');
 select public.test_assert(
     jsonb_array_length(public.shared_get_workspace()->'sessions')=2,
     'owner sees established owned sessions only');
@@ -98,6 +106,9 @@ select public.test_assert(
 select set_config('request.jwt.claims','{"sub":"00000000-0000-0000-0000-000000000002"}',false);
 select public.test_assert(jsonb_array_length(public.shared_get_workspace()->'sessions')=1,
     'monitor sees only accepted batch');
+select public.test_assert(
+    public.shared_get_workspace()->'capabilities'->>'can_manage_owned_incubations'='false',
+    'accepted monitor is not an owner administrator');
 select public.test_assert(
     exists(select 1 from jsonb_array_elements(public.shared_get_workspace()->'invitations') i
         where i->'session_id'='"9007199254740993"'::jsonb),
@@ -159,6 +170,12 @@ select public.test_expect_error('select public.incubation_workspace_session(1)',
 select set_config('request.jwt.claims','{"sub":"00000000-0000-0000-0000-000000000003"}',false);
 select public.test_assert(jsonb_array_length(public.shared_get_workspace()->'sessions')=0,
     'wrong/revoked user no sessions');
+select public.test_assert(
+    public.shared_get_workspace()->'capabilities'->>'can_manage_owned_incubations'='false'
+    and public.shared_get_workspace()->'capabilities'->>'administration_available'='false'
+    and public.shared_get_workspace()->'capabilities'->>'administration_unavailable_reason'=
+        'owned_incubation_assignment_required',
+    'verified unassigned account gets normal workspace but no own-admin grant');
 select public.test_expect_error('select public.shared_get_session(1)','not_authorized');
 reset role;
 update public.incubation_memberships set expires_at=now()-interval '1 second'

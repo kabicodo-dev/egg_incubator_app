@@ -128,7 +128,9 @@ test('workspace draft is a scoped read projection, not admin or lifecycle policy
   const sql = workspace.replace(/--[^\n]*/g, '');
   assert.match(sql, /disposable_local_review_required/);
   assert.doesNotMatch(sql, /\b(insert into|update|delete from|create table)\b/i);
-  assert.match(sql, /'application_admin',false,'administration_available',false/);
+  assert.match(sql, /'application_admin',false,'can_manage_all_farmers',false/);
+  assert.match(sql, /'can_manage_owned_incubations',v_manage_owned/);
+  assert.match(sql, /where public.incubation_is_owner\(s.id\)\) into v_manage_owned/);
   assert.match(sql, /'trusted_source_contract_unavailable'/);
   assert.match(sql, /'confirmed_instant',null/);
   assert.match(sql, /'id',v_session.id::text/);

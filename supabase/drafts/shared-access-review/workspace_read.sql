@@ -78,7 +78,7 @@ returns jsonb language plpgsql stable security definer
 set search_path = pg_catalog, pg_temp
 as $$
 declare v_uid uuid := public.incubation_require_verified_uid();
-        v_account jsonb; v_sessions jsonb; v_invitations jsonb;
+        v_account jsonb; v_sessions jsonb; v_invitations jsonb; v_manage_owned boolean;
 begin
     -- Metadata is presentation only. No metadata role/admin field is consulted.
     select jsonb_build_object('user_id',u.id,'email',u.email,'email_verified',true,
@@ -87,6 +87,10 @@ begin
     into v_account from auth.users u where u.id=v_uid;
     select coalesce(jsonb_agg(public.incubation_workspace_session(s.id) order by s.id),'[]'::jsonb)
     into v_sessions from public.incubator_sessions s where public.incubation_can_read(s.id);
+    -- D42: "Admin" is own-incubation owner management, not a global account role.
+    -- Entry through a separate sign-in form cannot create an ownership binding.
+    select exists(select 1 from public.incubator_sessions s
+        where public.incubation_is_owner(s.id)) into v_manage_owned;
     -- Only the caller's invitations, never an owner's list of other emails.
     -- Effective expiry is projected without mutating stored status/audit.
     select coalesce(jsonb_agg(jsonb_build_object(
@@ -100,8 +104,11 @@ begin
       and (m.user_id is null or m.user_id=v_uid);
     return jsonb_build_object('api_version',1,'account',v_account,
         'capabilities',jsonb_build_object(
-            'application_admin',false,'administration_available',false,
-            'administration_unavailable_reason','server_admin_model_unavailable',
+            'application_admin',false,'can_manage_all_farmers',false,
+            'can_manage_owned_incubations',v_manage_owned,
+            'administration_available',v_manage_owned,
+            'administration_unavailable_reason',
+                case when v_manage_owned then null else 'owned_incubation_assignment_required' end,
             'can_create_session',false,'can_claim_legacy_records',false,
             'can_control_hardware',false),
         'sessions',v_sessions,'invitations',v_invitations);

@@ -30,15 +30,34 @@ Identity/email/verification are read from `auth.users`, not JWT email or client
 metadata. `display_name` is trimmed metadata for display only; render as text,
 never HTML. No role field in user metadata grants privileges.
 
-Workspace `capabilities`:
-`{application_admin:false,administration_available:false,
-administration_unavailable_reason:"server_admin_model_unavailable",
+Workspace `capabilities` (Dec-3 explicit own-incubation clarification / D42):
+`{application_admin:false,can_manage_all_farmers:false,
+can_manage_owned_incubations:boolean,administration_available:boolean,
+administration_unavailable_reason:null|"owned_incubation_assignment_required",
 can_create_session:false,can_claim_legacy_records:false,can_control_hardware:false}`.
-No usable private server-admin map exists in the selected baseline. **Unresolved
-question:** Who may provision/revoke application administrators, and exactly
-which cross-account read/assignment actions may those administrators perform?
-Batch ownership does not answer this or grant application administration. No
-admin privilege, assignment API, role persistence or audit policy is invented.
+
+`can_manage_owned_incubations` is true **only** when the verified caller has at
+least one existing session for which server `incubation_is_owner(id)` is true.
+`administration_available` is the same own-scope boolean, not global authority;
+the unavailable reason is null for owners and `owned_incubation_assignment_required`
+otherwise. This explicitly replaces the earlier local draft's globally scoped
+`administration_available:false/server_admin_model_unavailable` interpretation.
+`application_admin` and `can_manage_all_farmers` remain false.
+
+The visible **Admin sign in** entry/form uses exactly the same Supabase account
+system as ordinary sign-in. It records navigation intent only; it cannot confer
+ownership. After login, retain all farmer screens and expose own-incubation
+invite/remove-monitor, result approval and access history features according to
+the existing per-session owner authority. "Admin" is an owner-management UI alias
+**for their own incubations only**, not a global application role. Monitor-only
+and new unassigned verified accounts still receive their ordinary workspace but
+cannot manage incubations until an existing attributable ownership binding exists.
+No automatic legacy claim, assignment write, metadata/local role grant or hosted
+provisioning follows from selecting this entry.
+
+The user chose **Their own incubations**, not all farmers system-wide. A global
+administrator registry/provisioning policy is therefore not required or an open
+blocker for this scope. No global privilege or persistence/audit policy is invented.
 
 ## Session
 
@@ -82,7 +101,8 @@ matching email. Pending invitation alone never grants session visibility.
 Settings/results are persisted scoped data, never global legacy fallback.
 Settings are targets, not readings. Telemetry deliberately remains unavailable
 even if draft fixture reading rows exist: no trusted source/freshness contract
-is adopted. D41 selects Uno→ESP32→Supabase, not an Android Bluetooth requirement.
+is adopted. D41 concerns shared accounts only and does not select or alter the
+physical transport architecture.
 
 Start preserves the existing timezone-less stored value without attaching `Z`,
 inventing a timezone, deriving a trusted day, or pretending this was confirmed
@@ -150,3 +170,8 @@ not hosted PostgREST/Auth or native multi-connection verification.
 `node --test test/backend/shared_access_review_static_test.mjs`: **19/19 PASS**.
 `git diff --check`: **PASS**, with Windows LF→CRLF checkout warnings only.
 No package installation, download, hosted connection or migration occurred.
+
+After the D42 capability update, the same PostgreSQL/WASM command passed again,
+including owner=true, accepted-monitor=false, and unassigned verified account=false
+despite forged admin/own-management metadata. Static tests again passed 19/19,
+and `git diff --check` passed with checkout line-ending warnings only.
