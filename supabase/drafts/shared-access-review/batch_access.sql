@@ -399,7 +399,9 @@ end;
 $$;
 
 -- Match the existing Flutter envelopes without enabling legacy write paths.
--- Owners see the full membership list; monitors see only their own membership.
+-- SHARE-01: monitors may see who else has access, read-only. Other accepted
+-- monitors expose only minimal membership data and a fixed masked email.
+-- Private pending invitation emails remain owner-only.
 create or replace function public.shared_list_access(p_session_id bigint)
 returns jsonb language plpgsql security definer
 set search_path = pg_catalog, pg_temp
@@ -416,10 +418,19 @@ begin
     select count(*) into v_count from public.incubation_memberships m
     where m.session_id=p_session_id
       and (m.status='active' or (m.status='pending' and m.expires_at>now()));
-    select coalesce(jsonb_agg(public.incubation_membership_summary(m) order by m.invited_at,m.id),'[]'::jsonb)
+    select coalesce(jsonb_agg(
+        case when v_owner or m.user_id=v_uid then
+            public.incubation_membership_summary(m) || jsonb_build_object('session_id',m.session_id::text)
+        else jsonb_build_object('id',m.id,'session_id',m.session_id::text,
+            'invitee_email','***@***','role',m.role,'status',m.status,'accepted_at',m.accepted_at)
+        end order by m.invited_at,m.id),'[]'::jsonb)
     into v_members from public.incubation_memberships m
-    where m.session_id=p_session_id and (v_owner or m.user_id=v_uid);
-    return jsonb_build_object('session_id',p_session_id,'is_owner',v_owner,
+    where m.session_id=p_session_id and (v_owner or m.user_id=v_uid or (
+        m.status='active' and m.accepted_at is not null and m.role='monitor'
+        and exists (select 1 from auth.users u where u.id=m.user_id
+            and u.email_confirmed_at is not null and u.is_anonymous is false
+            and lower(btrim(u.email))=m.invitee_email)));
+    return jsonb_build_object('session_id',p_session_id::text,'is_owner',v_owner,
         'monitor_limit',5,'monitor_count',v_count,'owner_user_id',v_owner_id,'members',v_members);
 end;
 $$;

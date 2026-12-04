@@ -155,8 +155,21 @@ select public.test_assert((select count(*) from public.incubation_batch_readings
 select public.shared_accept_invitation((select id from public.incubation_memberships where invitee_email='stranger@example.invalid'));
 select public.test_assert((select count(*) from public.incubation_batch_settings)=1,'accepted monitor settings read');
 select public.test_assert((select count(*) from public.incubation_batch_readings)=1,'accepted monitor scoped readings');
-select public.test_assert(jsonb_array_length(public.shared_list_access(1)->'members')=1,
-    'monitor access list exposes own membership only');
+select public.test_assert(jsonb_array_length(public.shared_list_access(1)->'members')=2,
+    'monitor sees own membership plus another accepted monitor');
+select public.test_assert(exists (
+    select 1 from jsonb_array_elements(public.shared_list_access(1)->'members') m
+    where m->>'invitee_email'='***@***' and m->>'status'='active'
+    and not (m ? 'invited_by') and not (m ? 'expires_at')),
+    'other accepted member minimal and email masked');
+select public.test_assert(not exists (
+    select 1 from jsonb_array_elements(public.shared_list_access(1)->'members') m
+    where m->>'invitee_email' in ('monitor@example.invalid','slot-b@example.invalid')
+       or m->>'status'='pending'),
+    'no other accepted email or private pending invitation exposed');
+select public.test_assert(not has_table_privilege('authenticated',
+    'public.incubation_memberships','INSERT,UPDATE,DELETE'),
+    'read-only shared membership listing grants no mutations');
 select public.test_assert((public.shared_list_access(1)->>'is_owner')::boolean is false,
     'monitor is not owner in access envelope');
 reset role;

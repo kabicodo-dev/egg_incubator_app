@@ -8,6 +8,7 @@ const read = path => readFileSync(new URL(path, root), 'utf8');
 const draft = read('supabase/drafts/shared-access-review/containment.sql');
 const runner = read('test/backend/shared_access_local_sql.mjs');
 const batch = read('supabase/drafts/shared-access-review/batch_access.sql');
+const workspace = read('supabase/drafts/shared-access-review/workspace_read.sql');
 
 test('unapplied unsafe candidate is quarantined with original Git blob bytes', () => {
   assert.equal(existsSync(new URL('supabase/migrations/20261203090000_shared_access_hardening.sql', root)), false);
@@ -122,4 +123,25 @@ test('behavioral/concurrency harness retains explicit test coverage', () => {
   assert.match(concurrency, /Promise.all/);
   assert.match(concurrency, /monitor_limit_reached/);
   assert.match(concurrency, /open_result_exists/);
+});
+test('workspace draft is a scoped read projection, not admin or lifecycle policy', () => {
+  const sql = workspace.replace(/--[^\n]*/g, '');
+  assert.match(sql, /disposable_local_review_required/);
+  assert.doesNotMatch(sql, /\b(insert into|update|delete from|create table)\b/i);
+  assert.match(sql, /'application_admin',false,'administration_available',false/);
+  assert.match(sql, /'trusted_source_contract_unavailable'/);
+  assert.match(sql, /'confirmed_instant',null/);
+  assert.match(sql, /'id',v_session.id::text/);
+  assert.match(sql, /'session_id',m.session_id::text/);
+  assert.match(sql, /'session_id',b.session_id::text/);
+  assert.match(sql, /'session_id',r.session_id::text/);
+  assert.equal((sql.match(/v_uid uuid := public.incubation_require_verified_uid\(\)/g) ?? []).length, 2);
+  assert.match(sql, /if not public.incubation_can_read\(p_session_id\)/);
+  assert.match(sql, /revoke all on function public.incubation_workspace_session\(bigint\)/);
+  assert.doesNotMatch(sql, /grant execute on function public.incubation_workspace_session/);
+});
+test('approved monitor membership visibility masks only authorized peer projections', () => {
+  assert.match(batch, /'invitee_email','\*\*\*@\*\*\*'/);
+  assert.match(batch, /m.status='active' and m.accepted_at is not null and m.role='monitor'/);
+  assert.match(batch, /u.email_confirmed_at is not null and u.is_anonymous is false/);
 });

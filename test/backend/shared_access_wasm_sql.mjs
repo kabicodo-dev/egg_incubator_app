@@ -31,6 +31,8 @@ try {
     'test/backend/sql/shared_access_assertions.sql',
     'supabase/drafts/shared-access-review/batch_access.sql',
     'test/backend/sql/shared_access_batch_assertions.sql',
+    'supabase/drafts/shared-access-review/workspace_read.sql',
+    'test/backend/sql/shared_access_workspace_assertions.sql',
   ]) {
     try {
       await db.exec(readFileSync(new URL(path, root), 'utf8'));
