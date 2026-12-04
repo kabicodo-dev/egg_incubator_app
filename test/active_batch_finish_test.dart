@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:egg_incubator_app/main.dart';
+import 'support/scoped_owner_fixture.dart';
 
 /// The batch that is incubating RIGHT NOW: 8 chicken eggs started [daysAgo]
 /// days ago. Built at call time so the "Day N" maths stays stable.
@@ -26,7 +27,11 @@ Map<String, dynamic> _activeRow({int daysAgo = 0, int quantity = 8}) {
 
 /// Stands in for the Supabase REST API with a STATEFUL session list: session
 /// queries honour `status=`, `id=` and `limit=` filters, and the completion
-/// PATCH is applied to the stored row exactly like the real database would.
+/// owner result RPC is applied atomically to the stored row.
+bool _resultWrite(http.Request request) =>
+    request.method == 'POST' &&
+    request.url.path.endsWith('/rpc/shared_submit_result');
+
 class _FakeSupabaseApi extends http.BaseClient {
   List<Map<String, dynamic>> sessions = [];
   bool failComplete = false;
@@ -39,8 +44,8 @@ class _FakeSupabaseApi extends http.BaseClient {
     final row = request as http.Request;
     requests.add(row);
 
-    // completeSession: the single completion UPDATE.
-    if (row.method == 'PATCH' && row.url.path.contains('incubator_sessions')) {
+    // Existing owner-result RPC: the server owns approval and timestamps.
+    if (_resultWrite(row)) {
       if (completionGate != null) await completionGate!.future;
       if (failComplete) {
         return http.StreamedResponse(
@@ -50,15 +55,29 @@ class _FakeSupabaseApi extends http.BaseClient {
           headers: {'content-type': 'application/json'},
         );
       }
-      final id = row.url.queryParameters['id'];
-      final value = id != null && id.startsWith('eq.') ? id.substring(3) : id;
       final body = jsonDecode(row.body) as Map<String, dynamic>;
       for (final s in sessions) {
-        if (!ignoreComplete && '${s['id']}' == value) s.addAll(body);
+        if (!ignoreComplete && s['id'] == body['p_session_id']) {
+          s.addAll({
+            'status': 'Completed',
+            'eggs_hatched': body['p_eggs_hatched'],
+            'end_date': DateTime.now().toIso8601String(),
+          });
+        }
       }
       return http.StreamedResponse(
-        const Stream.empty(),
-        204,
+        Stream.value(
+          utf8.encode(
+            jsonEncode({
+              'result_id': 'owner-result',
+              'session_id': body['p_session_id'],
+              'submitted_by': fixtureOwnerId,
+              'eggs_hatched': body['p_eggs_hatched'],
+              'status': 'approved',
+            }),
+          ),
+        ),
+        200,
         request: row,
         headers: {'content-type': 'application/json'},
       );
@@ -77,7 +96,7 @@ class _FakeSupabaseApi extends http.BaseClient {
         rows = rows.where((s) => '${s['status']}' == v).toList();
       }
       final id = row.url.queryParameters['id'];
-      if (id != null) {
+      if (id != null && id.startsWith('eq.')) {
         final v = id.startsWith('eq.') ? id.substring(3) : id;
         rows = rows.where((s) => '${s['id']}' == v).toList();
       }
@@ -129,7 +148,10 @@ void main() {
     await Supabase.initialize(
       url: 'http://localhost:54321',
       publishableKey: 'test-anon-key',
-      httpClient: api,
+      httpClient: ScopedOwnerFixture(
+        api,
+        ownedIds: () => api.sessions.map((s) => s['id'] as int),
+      ),
       authOptions: FlutterAuthClientOptions(
         persistSession: false,
         autoRefreshToken: false,
@@ -138,6 +160,7 @@ void main() {
       ),
       debug: false,
     );
+    await useVerifiedFixtureOwner(Supabase.instance.client);
   });
 
   setUp(() {
@@ -147,6 +170,13 @@ void main() {
     // Each test asserts on the requests made by THAT test only.
     api.requests.clear();
   });
+  tearDown(
+    () => expect(
+      api.requests.where((r) => r.method == 'PATCH'),
+      isEmpty,
+      reason: 'Completion must never use the legacy session UPDATE',
+    ),
+  );
 
   /// Pumps [home] on a phone-sized surface and waits out the loads.
   Future<void> pumpAt(WidgetTester tester, Widget home) async {
@@ -200,7 +230,7 @@ void main() {
         isNull,
       );
       expect(find.text('Confirmation summary'), findsNothing);
-      expect(api.requests.where((r) => r.method == 'PATCH'), isEmpty);
+      expect(api.requests.where(_resultWrite), isEmpty);
     });
   }
 
@@ -215,12 +245,12 @@ void main() {
     await tester.pump();
     expect(find.text('Hatchability: 100.0%'), findsOneWidget);
     expect(find.text('Hatchability: (8 / 8) × 100 = 100.0%'), findsOneWidget);
-    expect(api.requests.where((r) => r.method == 'PATCH'), isEmpty);
+    expect(api.requests.where(_resultWrite), isEmpty);
     await tester.tap(find.widgetWithText(ElevatedButton, 'Finish Batch'));
     await tester.pumpAndSettle();
     expect(api.sessions.single['eggs_hatched'], 8);
     expect(find.text('Finish batch record?'), findsNothing);
-    expect(api.requests.where((r) => r.method == 'PATCH'), hasLength(1));
+    expect(api.requests.where(_resultWrite), hasLength(1));
   });
 
   testWidgets('pending save cannot show success or submit twice', (
@@ -237,7 +267,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.text('Finish batch record?'), findsOneWidget);
     expect(api.sessions.single['status'], 'Active');
-    expect(api.requests.where((r) => r.method == 'PATCH'), hasLength(1));
+    expect(api.requests.where(_resultWrite), hasLength(1));
     expect(
       tester.widget<ElevatedButton>(find.byType(ElevatedButton).last).onPressed,
       isNull,
@@ -278,7 +308,7 @@ void main() {
     await tester.pump();
     await tester.tap(find.widgetWithText(ElevatedButton, 'Finish Batch'));
     await tester.pumpAndSettle();
-    expect(api.requests.where((r) => r.method == 'PATCH'), isEmpty);
+    expect(api.requests.where(_resultWrite), isEmpty);
     expect(find.text('Save not confirmed'), findsOneWidget);
   });
 
@@ -289,7 +319,7 @@ void main() {
     await tester.pump();
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
-    expect(api.requests.where((r) => r.method == 'PATCH'), isEmpty);
+    expect(api.requests.where(_resultWrite), isEmpty);
     expect(api.sessions.single['status'], 'Active');
   });
 
@@ -341,13 +371,12 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
       await tester.pump(const Duration(milliseconds: 300));
 
-      // Exactly one UPDATE: the entered count, Completed, a real timestamp.
-      final patch = api.requests.lastWhere((r) => r.method == 'PATCH');
+      // Exactly one owner result RPC, followed by matching persisted readback.
+      final patch = api.requests.singleWhere(_resultWrite);
       final body = jsonDecode(patch.body) as Map<String, dynamic>;
-      expect(patch.url.queryParameters['id'], 'eq.7');
-      expect(body['status'], 'Completed');
-      expect(body['eggs_hatched'], 6);
-      expect(body['end_date'], isNotNull);
+      expect(body, {'p_session_id': 7, 'p_eggs_hatched': 6});
+      expect(api.sessions.single['status'], 'Completed');
+      expect(api.sessions.single['end_date'], isNotNull);
 
       // The farmer lands on a fresh dashboard: the batch is finished, so a
       // new incubation may start.
@@ -400,7 +429,7 @@ void main() {
       await check(''); // nothing entered
 
       // Nothing ever reached the database.
-      expect(api.requests.where((r) => r.method == 'PATCH'), isEmpty);
+      expect(api.requests.where(_resultWrite), isEmpty);
     },
   );
 
@@ -421,10 +450,10 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
 
-    final patch = api.requests.lastWhere((r) => r.method == 'PATCH');
+    final patch = api.requests.singleWhere(_resultWrite);
     final body = jsonDecode(patch.body) as Map<String, dynamic>;
-    expect(body['eggs_hatched'], 0);
-    expect(body['status'], 'Completed');
+    expect(body, {'p_session_id': 7, 'p_eggs_hatched': 0});
+    expect(api.sessions.single['status'], 'Completed');
 
     // Drain the confirmation snackbar's auto-hide timer.
     await tester.pump(const Duration(seconds: 6));
@@ -467,7 +496,7 @@ void main() {
 
     await tester.ensureVisible(find.text('Finish Batch'));
     expect(find.text('Finish Batch'), findsOneWidget);
-    expect(api.requests.where((r) => r.method == 'PATCH'), isEmpty);
+    expect(api.requests.where(_resultWrite), isEmpty);
     expect(api.sessions.single['status'], 'Active');
   });
 

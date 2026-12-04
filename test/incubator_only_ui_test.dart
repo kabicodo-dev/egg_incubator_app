@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'support/scoped_owner_fixture.dart';
 import 'dart:io';
 
 import 'package:egg_incubator_app/main.dart';
@@ -46,7 +47,11 @@ class _ReadOnlyApi extends http.BaseClient {
       rows = sessions.where((row) {
         for (final key in ['id', 'status']) {
           final filter = request.url.queryParameters[key];
-          if (filter != null && filter != 'eq.${row[key]}') return false;
+          if (filter != null &&
+              filter.startsWith('eq.') &&
+              filter != 'eq.${row[key]}') {
+            return false;
+          }
         }
         return true;
       }).toList();
@@ -86,7 +91,10 @@ void main() {
     await Supabase.initialize(
       url: 'http://localhost:54321',
       publishableKey: 'test-anon-key',
-      httpClient: api,
+      httpClient: ScopedOwnerFixture(
+        api,
+        ownedIds: () => api.sessions.map((s) => s['id'] as int),
+      ),
       authOptions: FlutterAuthClientOptions(
         persistSession: false,
         autoRefreshToken: false,
@@ -95,6 +103,7 @@ void main() {
       ),
       debug: false,
     );
+    await useVerifiedFixtureOwner(Supabase.instance.client);
   });
 
   setUp(() {

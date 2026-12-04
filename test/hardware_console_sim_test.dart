@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:egg_incubator_app/main.dart';
+import 'support/scoped_owner_fixture.dart';
 
 /// The batch that is incubating RIGHT NOW: 12 chicken eggs started two
 /// days ago. Built at call time so the "Day N" maths stays stable.
@@ -35,16 +36,31 @@ class _FakeSupabaseApi extends http.BaseClient {
     final row = request as http.Request;
     requests.add(row);
 
-    if (row.method == 'PATCH' && row.url.path.contains('incubator_sessions')) {
-      final id = row.url.queryParameters['id'];
-      final value = id != null && id.startsWith('eq.') ? id.substring(3) : id;
+    if (row.method == 'POST' &&
+        row.url.path.endsWith('/rpc/shared_submit_result')) {
       final body = jsonDecode(row.body) as Map<String, dynamic>;
       for (final s in sessions) {
-        if ('${s['id']}' == value) s.addAll(body);
+        if (s['id'] == body['p_session_id']) {
+          s.addAll({
+            'status': 'Completed',
+            'eggs_hatched': body['p_eggs_hatched'],
+            'end_date': DateTime.now().toIso8601String(),
+          });
+        }
       }
       return http.StreamedResponse(
-        const Stream.empty(),
-        204,
+        Stream.value(
+          utf8.encode(
+            jsonEncode({
+              'result_id': 'owner-result',
+              'session_id': body['p_session_id'],
+              'submitted_by': fixtureOwnerId,
+              'eggs_hatched': body['p_eggs_hatched'],
+              'status': 'approved',
+            }),
+          ),
+        ),
+        200,
         request: row,
         headers: {'content-type': 'application/json'},
       );
@@ -63,7 +79,7 @@ class _FakeSupabaseApi extends http.BaseClient {
         rows = rows.where((s) => '${s['status']}' == v).toList();
       }
       final id = row.url.queryParameters['id'];
-      if (id != null) {
+      if (id != null && id.startsWith('eq.')) {
         final v = id.startsWith('eq.') ? id.substring(3) : id;
         rows = rows.where((s) => '${s['id']}' == v).toList();
       }
@@ -115,7 +131,10 @@ void main() {
     await Supabase.initialize(
       url: 'http://localhost:54321',
       publishableKey: 'test-anon-key',
-      httpClient: api,
+      httpClient: ScopedOwnerFixture(
+        api,
+        ownedIds: () => api.sessions.map((s) => s['id'] as int),
+      ),
       authOptions: FlutterAuthClientOptions(
         persistSession: false,
         autoRefreshToken: false,
@@ -124,6 +143,7 @@ void main() {
       ),
       debug: false,
     );
+    await useVerifiedFixtureOwner(Supabase.instance.client);
   });
 
   setUp(() {
@@ -221,6 +241,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
 
     expect(find.byType(ActiveIncubationScreen), findsOneWidget);
+    await tester.pumpAndSettle();
     expect(find.text('Batch #9'), findsOneWidget);
   });
 
@@ -278,12 +299,13 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pump(const Duration(milliseconds: 300));
 
-    // Exactly one completion UPDATE reached the database.
-    final patch = api.requests.lastWhere((r) => r.method == 'PATCH');
+    // Exactly one owner result RPC; never the legacy completion PATCH.
+    expect(api.requests.where((r) => r.method == 'PATCH'), isEmpty);
+    final patch = api.requests.singleWhere(
+      (r) => r.url.path.endsWith('/rpc/shared_submit_result'),
+    );
     final body = jsonDecode(patch.body) as Map<String, dynamic>;
-    expect(patch.url.queryParameters['id'], 'eq.9');
-    expect(body['status'], 'Completed');
-    expect(body['eggs_hatched'], 12);
+    expect(body, {'p_session_id': 9, 'p_eggs_hatched': 12});
 
     // Back on History, the reload shows the saved result immediately.
     expect(find.byType(BatchDetailsScreen), findsNothing);

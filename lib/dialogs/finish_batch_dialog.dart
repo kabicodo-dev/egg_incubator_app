@@ -14,6 +14,7 @@ Future<bool> showFinishBatchDialog(
 }) async {
   final done = await showDialog<bool>(
     context: context,
+    useRootNavigator: false,
     barrierDismissible: false,
     builder: (_) => _FinishBatchDialog(session: session),
   );
@@ -23,7 +24,7 @@ Future<bool> showFinishBatchDialog(
 /// The farmer's Finish Batch dialog: shows the batch details, requires a
 /// manually entered hatched-egg count (0..egg_quantity, whole numbers only),
 /// previews hatchability live and shows a confirmation summary. Completion is
-/// a saved-record action, not physical Stop. One UPDATE is followed by readback;
+/// a saved-record action, not physical Stop. The result RPC is followed by readback;
 /// success is reported only when the stored result matches the manual entry.
 class _FinishBatchDialog extends StatefulWidget {
   const _FinishBatchDialog({required this.session});
@@ -39,7 +40,38 @@ class _FinishBatchDialogState extends State<_FinishBatchDialog> {
   final _controller = TextEditingController();
   final _scrollController = ScrollController();
   bool _saving = false;
+  bool _accessLoading = true;
+  bool _canFinish = false;
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadOwnerAccess();
+  }
+
+  Future<void> _loadOwnerAccess() async {
+    var allowed = false;
+    try {
+      final id = widget.session['id'];
+      if (id is int) {
+        final row = await SupabaseService().getSessionById(id);
+        allowed = row?['_access_role'] == 'owner' && row?['status'] == 'Active';
+      }
+    } catch (_) {
+      // No cached form parameters may substitute for current owner evidence.
+    }
+    if (!mounted) return;
+    setState(() {
+      _accessLoading = false;
+      _canFinish = allowed;
+      if (!allowed) {
+        _error =
+            'Only the owner can finish an open batch record. '
+            'Return to the shared incubation to submit a provisional result.';
+      }
+    });
+  }
 
   // Existing schema's egg_quantity is the original eggs-set denominator.
   int get _quantity {
@@ -77,7 +109,7 @@ class _FinishBatchDialogState extends State<_FinishBatchDialog> {
 
   Future<void> _finish() async {
     final count = _entered;
-    if (!_valid || _saving) return;
+    if (!_canFinish || !_valid || _saving) return;
     setState(() {
       _saving = true;
       _error = null;
@@ -86,6 +118,7 @@ class _FinishBatchDialogState extends State<_FinishBatchDialog> {
       final id = widget.session['id'] as int;
       final original = await SupabaseService().getSessionById(id);
       if (original == null ||
+          original['_access_role'] != 'owner' ||
           original['egg_quantity'] != _quantity ||
           original['status'] != 'Active') {
         throw StateError('Original batch no longer matches the form');
@@ -175,20 +208,22 @@ class _FinishBatchDialogState extends State<_FinishBatchDialog> {
               ),
             ),
             const SizedBox(height: 8),
-            TextField(
-              controller: _controller,
-              autofocus: true,
-              enabled: !_saving && _quantity > 0,
-              keyboardType: TextInputType.number,
-              onChanged: (_) => setState(() {}),
-              decoration: InputDecoration(
-                hintText: 'Enter the number of eggs that hatched',
-                errorText: _valid || _controller.text.trim().isEmpty
-                    ? null
-                    : 'Enter a whole number from 0 to $_quantity.',
-                border: const OutlineInputBorder(),
+            if (_accessLoading) const LinearProgressIndicator(),
+            if (_canFinish)
+              TextField(
+                controller: _controller,
+                autofocus: true,
+                enabled: !_saving && _quantity > 0,
+                keyboardType: TextInputType.number,
+                onChanged: (_) => setState(() {}),
+                decoration: InputDecoration(
+                  hintText: 'Enter the number of eggs that hatched',
+                  errorText: _valid || _controller.text.trim().isEmpty
+                      ? null
+                      : 'Enter a whole number from 0 to $_quantity.',
+                  border: const OutlineInputBorder(),
+                ),
               ),
-            ),
             const SizedBox(height: 12),
             Container(
               width: double.infinity,
@@ -263,23 +298,24 @@ class _FinishBatchDialogState extends State<_FinishBatchDialog> {
           onPressed: _saving ? null : () => Navigator.of(context).pop(false),
           child: const Text('Cancel'),
         ),
-        ElevatedButton(
-          onPressed: _valid && !_saving ? _finish : null,
-          style: ElevatedButton.styleFrom(
-            backgroundColor: AppColors.primaryDark,
-            foregroundColor: Colors.white,
+        if (_canFinish)
+          ElevatedButton(
+            onPressed: _valid && !_saving ? _finish : null,
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primaryDark,
+              foregroundColor: Colors.white,
+            ),
+            child: _saving
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
+                  )
+                : const Text('Finish Batch'),
           ),
-          child: _saving
-              ? const SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: Colors.white,
-                  ),
-                )
-              : const Text('Finish Batch'),
-        ),
       ],
     );
   }

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'support/scoped_owner_fixture.dart';
 
 import 'package:egg_incubator_app/controllers/arduino_controller.dart';
 import 'package:egg_incubator_app/models/species_data.dart';
@@ -94,7 +95,10 @@ void main() {
     await Supabase.initialize(
       url: 'http://localhost:54321',
       publishableKey: 'test-placeholder-not-a-credential',
-      httpClient: api,
+      httpClient: ScopedOwnerFixture(
+        api,
+        ownedIds: () => api.sessions.map((s) => s['id'] as int),
+      ),
       authOptions: FlutterAuthClientOptions(
         persistSession: false,
         autoRefreshToken: false,
@@ -102,6 +106,7 @@ void main() {
         pkceAsyncStorage: _MemoryStorage(),
       ),
     );
+    await useVerifiedFixtureOwner(Supabase.instance.client);
   });
   setUp(() {
     api.sessions = [];

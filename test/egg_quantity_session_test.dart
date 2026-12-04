@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'support/scoped_owner_fixture.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -69,7 +70,8 @@ void main() {
     await Supabase.initialize(
       url: 'http://localhost:54321',
       publishableKey: 'test-anon-key',
-      httpClient: api,
+      // Assigned historical batch 7 establishes owner scope; no Active batch.
+      httpClient: ScopedOwnerFixture(api, ownedIds: () => [7]),
       authOptions: FlutterAuthClientOptions(
         persistSession: false,
         autoRefreshToken: false,
@@ -80,6 +82,7 @@ void main() {
       ),
       debug: false,
     );
+    await useVerifiedFixtureOwner(Supabase.instance.client);
   });
 
   void useScreen(WidgetTester tester) {

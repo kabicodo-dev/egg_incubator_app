@@ -10,6 +10,7 @@
 //
 // The egg-quantity rule stays untouched and still runs first.
 import 'dart:convert';
+import 'support/scoped_owner_fixture.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -47,6 +48,7 @@ class _FakeSupabaseApi extends http.BaseClient {
   /// Each active-batch GET shifts the next entry; an exhausted queue (or an
   /// empty one) answers "no active batch".
   final List<List<Map<String, dynamic>>> activeResponses = [];
+  final Map<int, Map<String, dynamic>> knownRows = {};
 
   /// When set, the session INSERT fails with this PostgREST error.
   ({int status, Map<String, dynamic> body})? insertError;
@@ -66,9 +68,17 @@ class _FakeSupabaseApi extends http.BaseClient {
       final rows = activeResponses.isEmpty
           ? const []
           : activeResponses.removeAt(0);
+      for (final session in rows) {
+        knownRows[session['id'] as int] = session;
+      }
       return _reply(row, jsonEncode(rows));
     }
     if (isSessions && row.method == 'GET') {
+      final filter = row.url.queryParameters['id'];
+      if (filter != null && filter.startsWith('eq.')) {
+        final found = knownRows[int.tryParse(filter.substring(3))];
+        return _reply(row, jsonEncode(found == null ? [] : [found]));
+      }
       return _reply(row, '[]');
     }
     if (isSessions && row.method == 'POST') {
@@ -131,7 +141,17 @@ void main() {
     await Supabase.initialize(
       url: 'http://localhost:54321',
       publishableKey: 'test-anon-key',
-      httpClient: api,
+      // Historical assignment 42, plus explicitly staged active batches.
+      httpClient: ScopedOwnerFixture(
+        api,
+        ownedIds: () => [
+          42,
+          ...api.knownRows.keys,
+          ...api.activeResponses
+              .expand((rows) => rows)
+              .map((s) => s['id'] as int),
+        ],
+      ),
       authOptions: FlutterAuthClientOptions(
         persistSession: false,
         autoRefreshToken: false,
@@ -142,11 +162,13 @@ void main() {
       ),
       debug: false,
     );
+    await useVerifiedFixtureOwner(Supabase.instance.client);
   });
 
   setUp(() {
     api.requests.clear();
     api.activeResponses.clear();
+    api.knownRows.clear();
     api.insertError = null;
   });
 

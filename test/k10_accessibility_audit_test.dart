@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'support/scoped_owner_fixture.dart';
 
 // Screenshot/audit fixtures only. No real hatch, device, Start or approval.
 const _completed = <String, dynamic>{
@@ -97,7 +98,10 @@ void main() {
     await Supabase.initialize(
       url: 'http://localhost:54321',
       publishableKey: 'test-anon-key',
-      httpClient: api,
+      httpClient: ScopedOwnerFixture(
+        api,
+        ownedIds: () => [41, 42],
+      ),
       authOptions: FlutterAuthClientOptions(
         persistSession: false,
         autoRefreshToken: false,
@@ -106,6 +110,7 @@ void main() {
       ),
       debug: false,
     );
+    await useVerifiedFixtureOwner(Supabase.instance.client);
     if (output != null) await Directory(output).create(recursive: true);
   });
 
@@ -226,13 +231,19 @@ void main() {
             expect(find.text('How many eggs?'), findsOneWidget);
           }
           if (page.key == 'history-filters') {
-            await tester.tap(find.byWidgetPredicate((widget) =>
-                widget is Semantics && widget.properties.label == 'Filters'));
+            final filters = find.byWidgetPredicate((widget) =>
+                widget is Semantics && widget.properties.label == 'Filters');
+            await tester.ensureVisible(filters);
+            await tester.tap(filters);
             await tester.pump(const Duration(milliseconds: 400));
           }
           if (page.key == 'completion-form') {
             await tester.tap(find.text('Open completion audit'));
-            await tester.pump(const Duration(milliseconds: 400));
+            // Ownership now resolves through several scoped reads before the
+            // form is rendered; one animation frame does not await that chain.
+            await tester.pumpAndSettle();
+            expect(find.byType(TextField), findsOneWidget,
+                reason: 'Verified fixture owner must reach the completion form');
             await tester.enterText(find.byType(TextField), '5');
             await tester.pump();
           }

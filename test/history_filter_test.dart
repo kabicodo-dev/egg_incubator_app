@@ -6,6 +6,7 @@
 // resetting restores the full list. Filtering is a purely local view over
 // the loaded batches - stored records are never changed.
 import 'dart:convert';
+import 'support/scoped_owner_fixture.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -29,12 +30,14 @@ class _FakeSupabaseApi extends http.BaseClient {
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
     final row = request as http.Request;
-    final wantsSingle =
-        (row.headers['Accept'] ?? '').contains('vnd.pgrst.object+json');
+    final wantsSingle = (row.headers['Accept'] ?? '').contains(
+      'vnd.pgrst.object+json',
+    );
     final String body;
     if (row.url.path.contains('incubator_sessions')) {
-      body =
-          wantsSingle ? jsonEncode(_savedSession) : jsonEncode([_savedSession]);
+      body = wantsSingle
+          ? jsonEncode(_savedSession)
+          : jsonEncode([_savedSession]);
     } else {
       body = wantsSingle ? '{"id": 42}' : '[]';
     }
@@ -65,7 +68,8 @@ class _MemoryAsyncStorage implements GotrueAsyncStorage {
 }
 
 Finder _filtersButton() => find.byWidgetPredicate(
-    (w) => w is Semantics && w.properties.label == 'Filters');
+  (w) => w is Semantics && w.properties.label == 'Filters',
+);
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -74,7 +78,7 @@ void main() {
     await Supabase.initialize(
       url: 'http://localhost:54321',
       publishableKey: 'test-anon-key',
-      httpClient: _FakeSupabaseApi(),
+      httpClient: ScopedOwnerFixture(_FakeSupabaseApi(), ownedIds: () => [7]),
       authOptions: FlutterAuthClientOptions(
         persistSession: false,
         autoRefreshToken: false,
@@ -83,6 +87,7 @@ void main() {
       ),
       debug: false,
     );
+    await useVerifiedFixtureOwner(Supabase.instance.client);
   });
 
   Future<void> pumpHistory(WidgetTester tester) async {
@@ -94,8 +99,9 @@ void main() {
     await tester.pump(const Duration(milliseconds: 350));
   }
 
-  testWidgets('status and species filters combine with the search text',
-      (tester) async {
+  testWidgets('status and species filters combine with the search text', (
+    tester,
+  ) async {
     await pumpHistory(tester);
     expect(find.text('Batch #7'), findsOneWidget);
 
@@ -117,8 +123,10 @@ void main() {
     expect(find.text('Show 0 batches'), findsOneWidget);
     await tester.tap(find.text('Show 0 batches'));
     await tester.pumpAndSettle();
-    expect(find.text('No batches match your search or filters'),
-        findsOneWidget);
+    expect(
+      find.text('No batches match your search or filters'),
+      findsOneWidget,
+    );
 
     // Species: reset, then keep only a species that has no batches.
     await tester.tap(find.text('Reset filters'));
@@ -131,8 +139,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Show 0 batches'));
     await tester.pumpAndSettle();
-    expect(find.text('No batches match your search or filters'),
-        findsOneWidget);
+    expect(
+      find.text('No batches match your search or filters'),
+      findsOneWidget,
+    );
 
     // Reset restores the list; the matching species keeps it visible.
     await tester.tap(find.text('Reset filters'));
@@ -151,12 +161,15 @@ void main() {
     // A search that matches nothing shows the same smart empty state.
     await tester.enterText(find.byType(TextField), 'zzz');
     await tester.pump();
-    expect(find.text('No batches match your search or filters'),
-        findsOneWidget);
+    expect(
+      find.text('No batches match your search or filters'),
+      findsOneWidget,
+    );
   });
 
-  testWidgets('closing the sheet without applying keeps the old filters',
-      (tester) async {
+  testWidgets('closing the sheet without applying keeps the old filters', (
+    tester,
+  ) async {
     await pumpHistory(tester);
 
     await tester.tap(_filtersButton());
@@ -167,8 +180,11 @@ void main() {
     await tester.tap(find.byTooltip('Close filters'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Batch #7'), findsOneWidget,
-        reason: 'staged selections are discarded on close');
+    expect(
+      find.text('Batch #7'),
+      findsOneWidget,
+      reason: 'staged selections are discarded on close',
+    );
   });
 
   testWidgets('filter chips keep the 48px touch minimum', (tester) async {
@@ -186,27 +202,46 @@ void main() {
       'Last 7 days',
       'Last 30 days',
     ]) {
-      final chip = find.byWidgetPredicate((w) =>
-          w is Semantics &&
-          w.properties.button == true &&
-          w.properties.label == label);
+      final chip = find.byWidgetPredicate(
+        (w) =>
+            w is Semantics &&
+            w.properties.button == true &&
+            w.properties.label == label,
+      );
       final box = tester.renderObject(chip) as RenderBox;
-      expect(box.size.height, greaterThanOrEqualTo(48),
-          reason: '$label chip height');
+      expect(
+        box.size.height,
+        greaterThanOrEqualTo(48),
+        reason: '$label chip height',
+      );
     }
 
     // The confirm and reset buttons are 48px tall as well.
-    final apply = tester.getSize(find
-        .ancestor(
-            of: find.text('Show 1 batch'), matching: find.byType(ElevatedButton))
-        .first);
-    expect(apply.height, greaterThanOrEqualTo(48),
-        reason: 'apply button height');
-    final reset = tester.getSize(find
-        .ancestor(
-            of: find.text('Reset'), matching: find.byType(OutlinedButton))
-        .first);
-    expect(reset.height, greaterThanOrEqualTo(48),
-        reason: 'reset button height');
+    final apply = tester.getSize(
+      find
+          .ancestor(
+            of: find.text('Show 1 batch'),
+            matching: find.byType(ElevatedButton),
+          )
+          .first,
+    );
+    expect(
+      apply.height,
+      greaterThanOrEqualTo(48),
+      reason: 'apply button height',
+    );
+    final reset = tester.getSize(
+      find
+          .ancestor(
+            of: find.text('Reset'),
+            matching: find.byType(OutlinedButton),
+          )
+          .first,
+    );
+    expect(
+      reset.height,
+      greaterThanOrEqualTo(48),
+      reason: 'reset button height',
+    );
   });
 }

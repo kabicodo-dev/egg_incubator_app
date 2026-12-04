@@ -12,7 +12,9 @@ class SupabaseService {
   String? get currentAccountId {
     try {
       final user = _client.auth.currentUser;
-      return user == null || user.isAnonymous ? null : user.id;
+      return user == null || user.isAnonymous || user.emailConfirmedAt == null
+          ? null
+          : user.id;
     } catch (_) {
       return null;
     }
@@ -278,11 +280,19 @@ class SupabaseService {
   /// database unique index enforces it); limit(1) keeps this safe even for
   /// stray duplicates created before the rule existed.
   Future<Map<String, dynamic>?> getActiveSession() async {
-    final response =
-        (await getSessions()).where((row) => row['status'] == 'Active').toList()
-          ..sort((a, b) => (b['id'] as int).compareTo(a['id'] as int));
-    if (response.isEmpty) return null;
-    return response.first;
+    final account = _requireAccount();
+    final roles = await _sessionRoles(account);
+    if (roles.isEmpty) return null;
+    final rows = await _client
+        .from('incubator_sessions')
+        .select()
+        .inFilter('id', roles.keys.toList())
+        .eq('status', 'Active')
+        .order('id', ascending: false)
+        .limit(1);
+    if (currentAccountId != account) throw StateError('Account changed.');
+    if (rows.isEmpty || !roles.containsKey(rows.first['id'])) return null;
+    return {...rows.first, '_access_role': roles[rows.first['id']]};
   }
 
   /// One stored batch by id, or null when it no longer exists.
@@ -316,7 +326,15 @@ class SupabaseService {
     if (row?['_access_role'] != 'owner') {
       throw StateError('Only the owner can finish this batch.');
     }
-    if (eggsHatched == null) throw StateError('Enter the hatched egg count.');
+    final quantity = row?['egg_quantity'];
+    if (row?['status'] != 'Active' ||
+        quantity is! int ||
+        quantity <= 0 ||
+        eggsHatched == null ||
+        eggsHatched < 0 ||
+        eggsHatched > quantity) {
+      throw StateError('Verify the open batch and its original egg count.');
+    }
     final result = await SharedIncubationAccessService(
       _client,
     ).submitResult(sessionId: sessionId, eggsHatched: eggsHatched);

@@ -368,7 +368,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: Center(
                   child: Text(
                     _batches.isEmpty
-                        ? 'No batches yet. Start your first incubation!'
+                        ? 'No batches are assigned to this account yet.'
                         : 'No completed batches yet. Your hatch results '
                               'will appear here.',
                     textAlign: TextAlign.center,

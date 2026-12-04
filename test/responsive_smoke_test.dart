@@ -14,6 +14,7 @@
 // every other screen - and every screen for any other kind of error - is
 // held to a strict zero-exception standard.
 import 'dart:convert';
+import 'support/scoped_owner_fixture.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -95,7 +96,7 @@ void main() {
     await Supabase.initialize(
       url: 'http://localhost:54321',
       publishableKey: 'test-anon-key',
-      httpClient: _FakeSupabaseApi(),
+      httpClient: ScopedOwnerFixture(_FakeSupabaseApi(), ownedIds: () => [7]),
       authOptions: FlutterAuthClientOptions(
         persistSession: false,
         autoRefreshToken: false,
@@ -104,6 +105,7 @@ void main() {
       ),
       debug: false,
     );
+    await useVerifiedFixtureOwner(Supabase.instance.client);
   });
 
   // Rendering errors captured during the pump, individually (the framework
