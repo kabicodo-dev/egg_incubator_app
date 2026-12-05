@@ -68,9 +68,10 @@ full-chain replay then matched the current TEST policies, table grants, column
 grants and 25 of 26 function ACLs; the single difference is the intentional
 revoke of client `EXECUTE` on the `incubator_sessions_lock_owner()` trigger
 function. The applied TEST chain is recorded in `docs/security/RLS-POLICY-MATRIX.md`. The
-pending/superseded candidates `20261130100700_incubator_sessions_update_guard.sql`
-and `20261130120000_sec01_user_id_column.sql` are not part of that chain; a bare
-`supabase db push` would include them. MAIN remains on the legacy permissive
+superseded candidates `20261130100700_incubator_sessions_update_guard.sql`
+and `20261130120000_sec01_user_id_column.sql` are not part of that chain; they
+were relocated to `supabase/drafts/superseded-migrations/` on 2026-12-05 so a
+bare `supabase db push` cannot replay them. MAIN remains on the legacy permissive
 profile until a separately scoped production change with backup/rollback.
 
 **Still open for #48:** end-to-end app verification against TEST (registration,
@@ -165,7 +166,7 @@ desktop-only.
 
 | Field | Value |
 |-------|-------|
-| Status | PLANNING / IN PROGRESS — trusted ingestion design remains outstanding |
+| Status | PLANNING / IN PROGRESS — SEC-06 candidate written and locally verified; not applied or deployed |
 | Corresponding task | SEC-05 |
 | Scope | Sensor-ingestion security |
 
@@ -180,6 +181,26 @@ desktop-only.
 - Trusted hardware identity, device attribution, and secure ingestion bridge status: not recovered from existing tracker evidence — requires confirmation.
 - Do not claim that hardware authentication, device attribution, or a secure ingestion bridge is implemented.
 - Do not claim a particular original status, gate identifier, or acceptance criterion for #52 unless it can be recovered from existing evidence.
+
+**2026-12-05 — SEC-06 candidate (written, not applied):**
+
+- Added `supabase/migrations/20261204000000_sec06_batch_scoped_sensor_readings.sql`
+  (`trusted_devices`, `device_batch_links`, `incubation_sensor_readings`,
+  `ingest_nonces`) and `supabase/functions/sensor-ingest/index.ts`, plus the
+  batch-scoped Flutter read in `getLatestReading(sessionId:)`.
+- Remediated before review: invalid partial UNIQUE-in-`CREATE TABLE`,
+  unsupported `CREATE POLICY IF NOT EXISTS`, client grants that exposed
+  `hardware_key_hash`, duplicate-sample 200/409 handling, missing
+  `Content-Type` check, non-numeric `batch_id`, and auth-vs-infrastructure
+  error mapping.
+- Verification: `flutter analyze --no-pub lib test` clean; `flutter test --no-pub`
+  591/591 passed; `node --check` on the Edge Function passed.
+- **NOT applied to TEST or MAIN, NOT deployed, no Deno type-check or live RLS
+  test.** Design decisions still open: payload contract (C-02 vs SEC-06),
+  per-device credential vs global `HARDWARE_INGEST_KEY`, atomic
+  authorization+insert, MAIN applicability (SHARE-01 is TEST-only), and
+  `ingest_nonces` retention.
+- Evidence: `supabase/drafts/ROUND-49_SEC06_IMPLEMENTATION_REVIEW.md`.
 
 ### #56 — SEC-01 architecture and authorization design
 

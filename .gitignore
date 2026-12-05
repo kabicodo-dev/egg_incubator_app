@@ -61,3 +61,6 @@ app.*.map.json
 # Supabase
 .branches
 .temp
+
+# Supabase draft review archives (extracted source is tracked)
+supabase/drafts/*.zip

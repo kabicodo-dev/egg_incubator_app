@@ -1,0 +1,28 @@
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Credentials and secret folders
+**/secrets/**
+**/*service_role*
+**/*service-role*
+**/*secret*
+**/*credentials*
+
+# Database backups and dumps
+**/backups/**
+**/backup/**
+**/*.dump
+**/*.bak
+**/*.sql.gz
+
+# Supabase temporary files
+supabase/.temp/
+
+# Private keys and certificates
+**/*.pem
+**/*.key
+**/*.p12
+**/*.pfx
