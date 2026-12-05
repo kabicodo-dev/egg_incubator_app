@@ -11,6 +11,7 @@ database. Do not rename them into timestamped migrations or apply them as cleanu
 | [DB-IMP-01_disabled_registry.sql](DB-IMP-01_disabled_registry.sql) | Candidate private controller/installation registry with disabled capability locks. |
 | [DB-IMP-01_authorization_schema_draft.sql](DB-IMP-01_authorization_schema_draft.sql) | Candidate authorization schema, ownership/RLS and audit design; declares a dependency on the registry draft. |
 | [DB-IMP-01_bridge_sync_rpcs_draft.sql](DB-IMP-01_bridge_sync_rpcs_draft.sql) | Candidate public RPC wrappers; declares dependencies on both other drafts. Ingestion remains disabled. |
+| [db-v1-machine-centric/](db-v1-machine-centric/README.md) | Machine-centric shared-access migration package: migration, rollback, pre/post verification SQL + provisioning, RLS test plan, SECURITY DEFINER audit, Flutter cutover and backup docs. Review stage only; contains placeholders and has never been executed. |
 
 The table is a reference index, **not an execution plan**. Read each file's
 warnings and assumptions. Real SQL parsing, Auth/RLS, transaction and isolated
