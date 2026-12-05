@@ -18,6 +18,10 @@ void main() {
           ),
         },
       ),
+      // Test-only entrypoint: it owns its own explicit session flow, so it must
+      // not be replaced by the account gate (which would dead-end on the
+      // signed-out fallback).
+      bypassAuthGate: true,
     ),
   );
 }

@@ -11,5 +11,6 @@ class AdminPreviewApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) => const SmartHatchApp(
     home: AdminPreviewScreen(),
+    bypassAuthGate: true,
   );
 }

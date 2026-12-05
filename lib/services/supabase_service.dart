@@ -342,16 +342,24 @@ class SupabaseService {
 
   // ── Sensor Readings ──
 
-  Future<Map<String, dynamic>?> getLatestReading() async {
-    // Least privilege: only the two approved current-status fields are
-    // returned. Ordering by recorded_at happens server-side (recorded_at is
-    // used for the sort but not sent back), so the client never pulls the
-    // whole row (ids, timestamps or any future/private columns).
-    // limit(1) keeps maybeSingle() valid once the table holds many rows.
+  /// Latest batch-scoped sensor reading for [sessionId].
+  ///
+  /// Reads only from the batch-scoped incubation_sensor_readings table,
+  /// never the legacy sensor_readings archive. Returns null when no reading
+  /// exists for this batch.
+  Future<Map<String, dynamic>?> getLatestReading({
+    required int sessionId,
+  }) async {
+    // Least privilege: only the approved status and freshness fields are
+    // returned (no row id, device id or sample id). Ordering by received_at
+    // happens server-side; limit(1) keeps maybeSingle() valid.
     final response = await _client
-        .from('sensor_readings')
-        .select('current_temperature, current_humidity')
-        .order('recorded_at', ascending: false)
+        .from('incubation_sensor_readings')
+        .select(
+          'temperature_c, humidity_percent, temperature_status, humidity_status, measured_at, received_at',
+        )
+        .eq('session_id', sessionId)
+        .order('received_at', ascending: false)
         .limit(1)
         .maybeSingle();
     return response;

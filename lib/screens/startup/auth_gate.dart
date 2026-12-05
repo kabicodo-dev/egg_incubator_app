@@ -6,9 +6,10 @@ import 'package:egg_incubator_app/services/account_auth_service.dart';
 
 /// Requires a verified account before the app's records are reachable.
 ///
-/// The public landing page stays outside this gate. Signing in is a local
-/// session change only: it never starts incubation, assigns records or connects
-/// to hardware, and a role or assignment is still enforced by the server.
+/// The gate wraps the app content (including the landing page): signing in is a
+/// local session change only. It never starts incubation, assigns records or
+/// connects to hardware, and a role or assignment is still enforced by the
+/// server.
 class AuthGate extends StatefulWidget {
   const AuthGate({super.key, required this.authenticator, required this.child});
 

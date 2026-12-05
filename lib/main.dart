@@ -3,6 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:egg_incubator_app/app.dart';
 import 'package:egg_incubator_app/config/supabase_config.dart';
 import 'package:egg_incubator_app/screens/startup/missing_config_screen.dart';
+import 'package:egg_incubator_app/services/account_auth_service.dart';
 
 export 'app_exports.dart';
 
@@ -22,8 +23,14 @@ Future<void> main() async {
 
   if (missing.isNotEmpty) {
     // Explain the missing settings instead of crashing or starting a
-    // half-configured cloud session.
-    runApp(SmartHatchApp(home: MissingConfigScreen(missingKeys: missing)));
+    // half-configured cloud session. Bypass the account gate so this
+    // explanation is shown directly.
+    runApp(
+      SmartHatchApp(
+        home: MissingConfigScreen(missingKeys: missing),
+        bypassAuthGate: true,
+      ),
+    );
     return;
   }
 
@@ -32,10 +39,11 @@ Future<void> main() async {
     publishableKey: config.normalizedAnonKey,
   );
 
-  final session = Supabase.instance.client.auth.currentSession;
-  if (session == null) {
-    await Supabase.instance.client.auth.signInAnonymously();
-  }
+  // Wired authenticator for verified-account gating. No automatic anonymous
+  // sign-in: an unauthenticated or anonymous visitor is held on
+  // AccountAccessScreen until they sign in; the landing page is reachable only
+  // by a verified, non-anonymous account.
+  final authenticator = AccountAuthService(Supabase.instance.client.auth);
 
-  runApp(const SmartHatchApp());
+  runApp(SmartHatchApp(authenticator: authenticator));
 }

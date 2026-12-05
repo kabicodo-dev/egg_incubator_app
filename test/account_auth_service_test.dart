@@ -50,6 +50,14 @@ Map<String, dynamic> _session({
   'user': _user(confirmed: confirmed, anonymous: anonymous),
 };
 
+Map<String, dynamic> _sessionNoExpiry() => {
+  'access_token':
+      '${_jwtPart({'alg': 'HS256', 'typ': 'JWT'})}.${_jwtPart({'sub': '00000000-0000-4000-8000-000000000001', 'role': 'authenticated'})}.fictional-signature',
+  'refresh_token': 'fictional-test-refresh-token',
+  'token_type': 'bearer',
+  'user': _user(),
+};
+
 String _jwtPart(Map<String, Object> value) =>
     base64Url.encode(utf8.encode(jsonEncode(value))).replaceAll('=', '');
 
@@ -73,7 +81,8 @@ void main() {
       // Any unexpected route fails locally. No real network client is created.
       expect(request.url.host, 'account-test.example.invalid');
       expect(request.method, 'POST');
-      expect(request.url.path, anyOf('/auth/v1/signup', '/auth/v1/token'));
+      expect(request.url.path,
+          anyOf('/auth/v1/signup', '/auth/v1/token', '/auth/v1/logout'));
       return http.Response(
         jsonEncode(responseBody),
         responseStatus,
@@ -330,5 +339,169 @@ void main() {
       throwsA(isA<AccountAuthException>()),
     );
     expect(service.status, AccountAuthStatus.signedOut);
+  });
+
+  test('statusChanges emits signed-in after a successful sign-in', () async {
+    final seen = <AccountAuthStatus>[];
+    final subscription = service.statusChanges.listen(seen.add);
+
+    expect(
+      await service.signIn(
+        email: 'farmer@example.invalid',
+        password: 'fictional password',
+      ),
+      AccountAuthStatus.signedIn,
+    );
+    await Future<void>.delayed(Duration.zero);
+    await subscription.cancel();
+
+    expect(seen, contains(AccountAuthStatus.signedIn));
+  });
+
+  test('an expired stored session does not block signing in again', () async {
+    // Seed an already-expired session in the client (refresh returns it).
+    responseBody = _session(expiresIn: -3600);
+    await auth.setSession('fictional-test-refresh-token');
+    expect(service.status, AccountAuthStatus.signedOut);
+
+    // A fresh, confirmed session is then returned for the sign-in attempt.
+    responseBody = _session();
+    expect(
+      await service.signIn(
+        email: 'farmer@example.invalid',
+        password: 'fictional password',
+      ),
+      AccountAuthStatus.signedIn,
+    );
+    // One refresh request to seed, one password sign-in request.
+    expect(requests, hasLength(2));
+  });
+
+  test('an anonymous session is signed out locally before an explicit sign-in', () async {
+    // Seed a valid anonymous session in the client.
+    responseBody = _session(anonymous: true);
+    await auth.setSession('fictional-test-refresh-token');
+    expect(service.status, AccountAuthStatus.signedOut);
+
+    // The explicit sign-in replaces it with a confirmed registered session.
+    responseBody = _session();
+    expect(
+      await service.signIn(
+        email: 'farmer@example.invalid',
+        password: 'fictional password',
+      ),
+      AccountAuthStatus.signedIn,
+    );
+    expect(service.status, AccountAuthStatus.signedIn);
+    // Seed refresh + local sign-out + password sign-in.
+    expect(requests, hasLength(3));
+  });
+
+  test('statusChanges reports verificationRequired after an unverified sign-in', () async {
+    final seen = <AccountAuthStatus>[];
+    final subscription = service.statusChanges.listen(seen.add);
+
+    responseBody = _session(confirmed: false);
+    await expectLater(
+      service.signIn(email: 'farmer@example.invalid', password: 'secret'),
+      throwsA(isA<AccountAuthException>()),
+    );
+    await Future<void>.delayed(Duration.zero);
+    await subscription.cancel();
+
+    expect(service.status, AccountAuthStatus.verificationRequired);
+    expect(seen, contains(AccountAuthStatus.verificationRequired));
+  });
+
+  test('concurrent sign-up and sign-in cannot both proceed', () async {
+    requestGate = Completer<void>();
+    final signup = service.signUp(
+      email: 'farmer@example.invalid',
+      password: 'fictional password',
+    );
+    // The second call must be rejected synchronously while the first is pending.
+    await expectLater(
+      service.signIn(email: 'another@example.invalid', password: 'secret'),
+      throwsA(isA<AccountAuthException>()),
+    );
+    requestGate!.complete();
+    expect(await signup, AccountAuthStatus.signedIn);
+    expect(requests, hasLength(1));
+  });
+
+  test('an anonymous session is signed out locally before an explicit sign-up', () async {
+    responseBody = _session(anonymous: true);
+    await auth.setSession('fictional-test-refresh-token');
+    expect(service.status, AccountAuthStatus.signedOut);
+
+    responseBody = _session();
+    expect(
+      await service.signUp(
+        email: 'farmer@example.invalid',
+        password: 'fictional password',
+      ),
+      AccountAuthStatus.signedIn,
+    );
+    expect(service.status, AccountAuthStatus.signedIn);
+    // Seed refresh + local sign-out (/logout) + sign-up.
+    expect(requests, hasLength(3));
+  });
+
+  test('an expired stored session does not block signing up again', () async {
+    responseBody = _session(expiresIn: -3600);
+    await auth.setSession('fictional-test-refresh-token');
+    expect(service.status, AccountAuthStatus.signedOut);
+
+    responseBody = _session();
+    expect(
+      await service.signUp(
+        email: 'farmer@example.invalid',
+        password: 'fictional password',
+      ),
+      AccountAuthStatus.signedIn,
+    );
+    // Seed refresh + sign-up (no sign-out: the expired session is registered).
+    expect(requests, hasLength(2));
+  });
+
+  test('a null-expiry session does not block authentication', () async {
+    responseBody = _sessionNoExpiry();
+    await auth.setSession('fictional-test-refresh-token');
+    expect(auth.currentSession, isNotNull);
+    expect(auth.currentSession!.expiresAt, isNull);
+    expect(service.status, AccountAuthStatus.signedOut);
+
+    responseBody = _session();
+    expect(
+      await service.signIn(
+        email: 'farmer@example.invalid',
+        password: 'fictional password',
+      ),
+      AccountAuthStatus.signedIn,
+    );
+  });
+
+  test('a failed sign-in after the anonymous handoff is recoverable', () async {
+    responseBody = _session(anonymous: true);
+    await auth.setSession('fictional-test-refresh-token');
+
+    responseStatus = 400;
+    responseBody = {'code': 'invalid_credentials', 'msg': 'nope'};
+    await expectLater(
+      service.signIn(email: 'farmer@example.invalid', password: 'wrong'),
+      throwsA(isA<AccountAuthException>()),
+    );
+    expect(service.status, AccountAuthStatus.signedOut);
+
+    // A deliberate retry succeeds once the provider accepts the credentials.
+    responseStatus = 200;
+    responseBody = _session();
+    expect(
+      await service.signIn(
+        email: 'farmer@example.invalid',
+        password: 'fictional password',
+      ),
+      AccountAuthStatus.signedIn,
+    );
   });
 }

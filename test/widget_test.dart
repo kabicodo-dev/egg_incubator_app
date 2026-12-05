@@ -2,14 +2,116 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:egg_incubator_app/main.dart';
 import 'package:egg_incubator_app/controllers/incubator_controller.dart';
+import 'package:egg_incubator_app/screens/auth/account_access_screen.dart';
+import 'package:egg_incubator_app/screens/startup/missing_config_screen.dart';
+import 'package:egg_incubator_app/services/account_auth_service.dart';
+
+/// Local fake of the account port that reports a verified session.
+class _SignedInAuthenticator implements AccountAuthenticator {
+  const _SignedInAuthenticator();
+
+  @override
+  AccountAuthStatus get status => AccountAuthStatus.signedIn;
+
+  @override
+  Stream<AccountAuthStatus> get statusChanges => const Stream.empty();
+
+  @override
+  Future<AccountAuthStatus> signUp({
+    required String email,
+    required String password,
+  }) async =>
+      AccountAuthStatus.signedIn;
+
+  @override
+  Future<AccountAuthStatus> signIn({
+    required String email,
+    required String password,
+  }) async =>
+      AccountAuthStatus.signedIn;
+
+  @override
+  Future<void> signOut() async {}
+}
+
+/// Local fake for an anonymous Supabase Auth user. The service maps this to
+/// [AccountAuthStatus.signedOut], so the gate must stay closed.
+class _AnonymousAuthenticator implements AccountAuthenticator {
+  const _AnonymousAuthenticator();
+
+  @override
+  AccountAuthStatus get status => AccountAuthStatus.signedOut;
+
+  @override
+  Stream<AccountAuthStatus> get statusChanges => const Stream.empty();
+
+  @override
+  Future<AccountAuthStatus> signUp({
+    required String email,
+    required String password,
+  }) async =>
+      AccountAuthStatus.signedOut;
+
+  @override
+  Future<AccountAuthStatus> signIn({
+    required String email,
+    required String password,
+  }) async =>
+      AccountAuthStatus.signedOut;
+
+  @override
+  Future<void> signOut() async {}
+}
 
 void main() {
-  testWidgets('App starts and shows landing page', (WidgetTester tester) async {
-    await tester.pumpWidget(const SmartHatchApp());
+  testWidgets('App starts and shows landing page for a verified account', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      const SmartHatchApp(authenticator: _SignedInAuthenticator()),
+    );
 
     expect(find.text('Smarter Hatching, Better Results.'), findsOneWidget);
     expect(find.text('Next'), findsOneWidget);
     expect(find.text('Skip'), findsOneWidget);
+  });
+
+  testWidgets('a signed-out session is gated to the account screen', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(const SmartHatchApp());
+    await tester.pumpAndSettle();
+
+    expect(find.byType(AccountAccessScreen), findsOneWidget);
+    expect(find.text('Smarter Hatching, Better Results.'), findsNothing);
+  });
+
+  testWidgets('an anonymous session stays gated to the account screen', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      const SmartHatchApp(authenticator: _AnonymousAuthenticator()),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(AccountAccessScreen), findsOneWidget);
+    expect(find.text('Smarter Hatching, Better Results.'), findsNothing);
+  });
+
+  testWidgets('the missing-config screen bypasses the account gate', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      const SmartHatchApp(
+        home: MissingConfigScreen(missingKeys: ['SUPABASE_URL']),
+        bypassAuthGate: true,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(MissingConfigScreen), findsOneWidget);
+    expect(find.byType(AccountAccessScreen), findsNothing);
+    expect(find.textContaining('SUPABASE_URL'), findsOneWidget);
   });
 
   testWidgets('SmartHatch console identifies simulation without fabricated physical day', (WidgetTester tester) async {

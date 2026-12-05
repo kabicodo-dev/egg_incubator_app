@@ -75,6 +75,50 @@ class AccountAuthService implements AccountAuthenticator {
   Stream<AccountAuthStatus> get statusChanges =>
       _auth.onAuthStateChange.map((_) => status).distinct();
 
+  /// A registered (non-anonymous), present, non-expired session. Only this
+  /// blocks sign-in/up, so an existing valid registered-user session is never
+  /// silently replaced.
+  bool get _hasValidRegisteredSession {
+    final session = _auth.currentSession;
+    return session != null &&
+        session.expiresAt != null &&
+        !session.isExpired &&
+        !session.user.isAnonymous;
+  }
+
+  /// A present, non-expired anonymous session. On an explicit auth attempt it
+  /// is cleared locally (never deleted or converted server-side) first.
+  bool get _hasAnonymousSession {
+    final session = _auth.currentSession;
+    return session != null &&
+        !session.isExpired &&
+        session.user.isAnonymous;
+  }
+
+  /// Synchronously validates input and claims the pending slot before any await.
+  /// Throws without setting the flag on invalid input or when another request
+  /// is already pending. This is the single, atomic concurrency guard shared by
+  /// sign-in and sign-up.
+  String _beginAuth(String email, String password) {
+    final normalizedEmail = _validate(email, password);
+    if (_requestPending) {
+      throw const AccountAuthException(AccountAuthFailure.rejected);
+    }
+    _requestPending = true;
+    return normalizedEmail;
+  }
+
+  /// Registered/anonymous checks and the local anonymous handoff. Assumes the
+  /// caller already holds the pending slot (set by [_beginAuth]).
+  Future<void> _prepareForExplicitAuth() async {
+    if (_hasValidRegisteredSession) {
+      throw const AccountAuthException(AccountAuthFailure.rejected);
+    }
+    if (_hasAnonymousSession) {
+      await _auth.signOut(scope: SignOutScope.local);
+    }
+  }
+
   @override
   Future<void> signOut() => _auth.signOut();
 
@@ -105,12 +149,9 @@ class AccountAuthService implements AccountAuthenticator {
     required String email,
     required String password,
   }) async {
-    final normalizedEmail = _validate(email, password);
-    if (_requestPending || _auth.currentSession != null) {
-      throw const AccountAuthException(AccountAuthFailure.rejected);
-    }
-    _requestPending = true;
+    final normalizedEmail = _beginAuth(email, password);
     try {
+      await _prepareForExplicitAuth();
       final response = await _auth.signUp(
         email: normalizedEmail,
         password: password,
@@ -139,14 +180,9 @@ class AccountAuthService implements AccountAuthenticator {
     required String email,
     required String password,
   }) async {
-    final normalizedEmail = _validate(email, password);
-    // Account switches need an explicit protected-logout flow first. Do not
-    // silently replace an anonymous or another user's existing session.
-    if (_requestPending || _auth.currentSession != null) {
-      throw const AccountAuthException(AccountAuthFailure.rejected);
-    }
-    _requestPending = true;
+    final normalizedEmail = _beginAuth(email, password);
     try {
+      await _prepareForExplicitAuth();
       await _auth.signInWithPassword(
         email: normalizedEmail,
         password: password,
@@ -197,4 +233,39 @@ class AccountAuthService implements AccountAuthenticator {
     }
     return const AccountAuthException(AccountAuthFailure.rejected);
   }
+}
+
+/// A permanently signed-out authenticator for isolated previews, tests, and
+/// startup paths where no account service is available.
+///
+/// It never grants access: [status] is always [AccountAuthStatus.signedOut] and
+/// the sign-in/sign-up operations report the service as unavailable. This is the
+/// single shared fallback used by both the app root and the missing-config path.
+class SignedOutAuthenticator implements AccountAuthenticator {
+  const SignedOutAuthenticator();
+
+  @override
+  AccountAuthStatus get status => AccountAuthStatus.signedOut;
+
+  @override
+  Stream<AccountAuthStatus> get statusChanges => const Stream.empty();
+
+  @override
+  Future<AccountAuthStatus> signUp({
+    required String email,
+    required String password,
+  }) async {
+    throw const AccountAuthException(AccountAuthFailure.unavailable);
+  }
+
+  @override
+  Future<AccountAuthStatus> signIn({
+    required String email,
+    required String password,
+  }) async {
+    throw const AccountAuthException(AccountAuthFailure.unavailable);
+  }
+
+  @override
+  Future<void> signOut() async {}
 }

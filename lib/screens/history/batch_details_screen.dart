@@ -45,7 +45,9 @@ class _BatchDetailsScreenState extends State<BatchDetailsScreen> {
     SpeciesData? preset;
 
     try {
-      reading = await SupabaseService().getLatestReading();
+      reading = await SupabaseService().getLatestReading(
+        sessionId: widget.batch.id,
+      );
     } catch (_) {
       reading = null;
     }
@@ -100,9 +102,16 @@ class _BatchDetailsScreenState extends State<BatchDetailsScreen> {
     if (done && mounted) Navigator.pop(context, true);
   }
 
-  double? _liveValue(List<String> keys) {
+  /// Reads a numeric value, but never presents a measurement whose channel
+  /// status is explicitly not `valid`. Legacy rows have no status field, so
+  /// their existing handling is preserved.
+  double? _liveValue(List<String> keys, {String? statusKey}) {
     final reading = _reading;
     if (reading == null) return null;
+    if (statusKey != null) {
+      final status = reading[statusKey];
+      if (status is String && status != 'valid') return null;
+    }
     for (final key in keys) {
       final value = reading[key];
       if (value is num) return value.toDouble();
@@ -114,12 +123,19 @@ class _BatchDetailsScreenState extends State<BatchDetailsScreen> {
     return null;
   }
 
-  double? get _liveTemperature => _liveValue(['temperature', 'temp']);
+  double? get _liveTemperature => _liveValue(
+    ['temperature_c', 'temperature', 'temp'],
+    statusKey: 'temperature_status',
+  );
 
-  double? get _liveHumidity => _liveValue(['humidity', 'relative_humidity']);
+  double? get _liveHumidity => _liveValue(
+    ['humidity_percent', 'humidity', 'relative_humidity'],
+    statusKey: 'humidity_status',
+  );
 
-  // The current API returns a global latest row, not authenticated, batch-bound
-  // measurement-time evidence. Do not promote it (or a target) to Actual.
+  // The reading is batch-scoped now, but the screen still does not promote it
+  // to Actual: source clock/freshness and sensor validity are separate facts.
+  // Do not promote it (or a target) to Actual.
   ActualReadingSnapshot get _batchReading => ActualReadingSnapshot(
     state: _reading == null
         ? ActualReadingState.unavailable
