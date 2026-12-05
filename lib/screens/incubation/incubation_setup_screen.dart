@@ -165,7 +165,7 @@ class _IncubationSetupScreenState extends State<IncubationSetupScreen> {
 
   /// Blocks setup while a batch is incubating (P6.1).
   ///
-  /// [SupabaseService.createSession] stays the authoritative guard; this
+  /// [SupabaseService.startIncubation] stays the authoritative guard; this
   /// only avoids offering a form the farmer cannot use. A failed lookup
   /// (e.g. offline) falls through to the form - the start button still
   /// refuses through the service.

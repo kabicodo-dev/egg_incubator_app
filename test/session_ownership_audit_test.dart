@@ -1,18 +1,14 @@
-// BE-01 — Audit: session ownership and database rules.
+// BE-01 / SEC-04 — Batch ownership, per-batch settings and completion guard.
 //
-// Characterization tests: they pin DOWN what ownership means today so that
-// changing it becomes a conscious, test-visible decision.
+// The old characterization suite pinned the legacy global model (one shared
+// settings row, unscoped reads). That model was replaced by per-batch settings
+// plus the atomic start_incubation RPC, so these tests assert the new
+// contract:
 //
-//   * "one active batch" is scoped to the whole table - never to a user,
-//     device or tab;
-//   * a session row carries NO owner or device identity;
-//   * reads are unscoped, so every client sees every batch;
-//   * active_settings is a single global row shared by all clients;
+//   * a start is ONE RPC call that carries the batch and its setpoints;
+//   * a second active batch is refused by the server, not by a client probe;
+//   * settings are read and written per session;
 //   * a completion requires both the session ID and status = 'Active'.
-//
-// These assert current behavior, not desired behavior: they are expected to
-// fail once per-device ownership (migration M2 in
-// docs/security/BE-01-session-ownership-audit.md) is approved and implemented.
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -21,10 +17,6 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:egg_incubator_app/services/supabase_service.dart';
 
-/// Identity column names that must never appear in today's queries or
-/// payloads: their absence is what makes sessions globally owned.
-const _identityKeys = ['user_id', 'device_id', 'owner_id', 'auth.uid'];
-
 class _FakeSupabaseApi extends http.BaseClient {
   final List<http.Request> requests = [];
 
@@ -32,29 +24,40 @@ class _FakeSupabaseApi extends http.BaseClient {
   /// "no active batch".
   final List<List<Map<String, dynamic>>> activeResponses = [];
 
-  /// Rows returned by an unscoped sessions read (History / getSessions).
+  /// Rows returned by an unscoped sessions read.
   List<Map<String, dynamic>> sessionRows = const [];
 
-  /// Whether the global settings row exists yet. When false the probe reads
-  /// "no row", which is what lets a second first-write INSERT a second row.
-  bool settingsRowExists = true;
-
-  /// Queue of responses for active_settings GET requests. When non-empty,
-  /// each GET consumes the next entry; when empty, falls back to
-  /// settingsRowExists logic.
-  final List<List<Map<String, dynamic>>> settingsGetResponses = [];
-
-  /// Stored settings rows, used by PATCH to apply updates after a singleton
-  /// race reread.
+  /// Stored settings rows returned by a scoped active_settings GET.
   List<Map<String, dynamic>> settingsRows = const [];
 
-  /// When set, the active_settings INSERT fails with this PostgREST error.
-  ({int status, Map<String, dynamic> body})? insertError;
+  /// When set, start_incubation fails with this PostgREST error.
+  ({int status, Map<String, dynamic> body})? rpcError;
 
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
     final row = request as http.Request;
     requests.add(row);
+
+    if (row.url.path.contains('/rest/v1/rpc/start_incubation')) {
+      if (rpcError != null) {
+        return _reply(
+          row,
+          jsonEncode(rpcError!.body),
+          status: rpcError!.status,
+        );
+      }
+      return _reply(
+        row,
+        jsonEncode({'session_id': 42, 'settings_id': 1, 'status': 'Active'}),
+      );
+    }
+
+    if (row.url.path.contains('/rest/v1/rpc/update_incubation_settings')) {
+      return _reply(
+        row,
+        jsonEncode({'session_id': 42, 'settings_id': 1}),
+      );
+    }
 
     if (row.url.path.contains('incubator_sessions')) {
       if (row.method == 'GET') {
@@ -97,47 +100,8 @@ class _FakeSupabaseApi extends http.BaseClient {
       return _reply(row, jsonEncode(_verifiedSession()));
     }
 
-    if (row.url.path.contains('active_settings')) {
-      if (row.method == 'GET') {
-        if (settingsGetResponses.isNotEmpty) {
-          final rows = settingsGetResponses.removeAt(0);
-          return _reply(row, jsonEncode(rows));
-        }
-        // An empty list makes maybeSingle() resolve to null, so the service
-        // takes its INSERT branch (postgrest_builder.dart:509-511).
-        return _reply(row, settingsRowExists ? '{"id": 42}' : '[]');
-      }
-      if (row.method == 'POST') {
-        if (insertError != null) {
-          return _reply(
-            row,
-            jsonEncode(insertError!.body),
-            status: insertError!.status,
-          );
-        }
-        final newRow = Map<String, dynamic>.from(jsonDecode(row.body));
-        newRow['id'] = 42;
-        settingsRows = [...settingsRows, newRow];
-        // The database now has a unique index on active_settings ((1)), so
-        // after the first successful INSERT a later probe finds the row.
-        settingsRowExists = true;
-        return _reply(row, jsonEncode(newRow));
-      }
-      if (row.method == 'PATCH') {
-        final id = row.url.queryParameters['id'];
-        final idValue =
-            id != null && id.startsWith('eq.') ? id.substring(3) : id;
-        final body = jsonDecode(row.body) as Map<String, dynamic>;
-        settingsRows = settingsRows.map((s) {
-          if ('${s['id']}' == idValue) {
-            return {...s, ...body};
-          }
-          return s;
-        }).toList();
-        final affected =
-            settingsRows.where((s) => '${s['id']}' == idValue).toList();
-        return _reply(row, jsonEncode(affected));
-      }
+    if (row.url.path.contains('active_settings') && row.method == 'GET') {
+      return _reply(row, jsonEncode(settingsRows));
     }
 
     // Everything else (presets, auth): benign defaults.
@@ -196,36 +160,20 @@ Map<String, dynamic> _sessionRow({
 
 /// A verified, registered, non-anonymous session for sign-in gate tests.
 Map<String, dynamic> _verifiedSession() => {
-  'access_token': 'fictional-access-token',
-  'refresh_token': 'fictional-test-refresh-token',
-  'token_type': 'bearer',
-  'expires_in': 3600,
-  'user': {
-    'id': '00000000-0000-4000-8000-000000000001',
-    'aud': 'authenticated',
-    'email': 'farmer@example.invalid',
-    'created_at': '2026-11-06T00:00:00Z',
-    'email_confirmed_at': '2026-11-06T00:00:00Z',
-    'is_anonymous': false,
-    'app_metadata': <String, dynamic>{},
-    'user_metadata': <String, dynamic>{},
-  },
-};
-
-/// A stored active_settings row as Supabase returns it.
-Map<String, dynamic> _settingsRow({
-  required int id,
-  required String eggType,
-  required double temperature,
-  required int humidity,
-  required int incubationDays,
-}) =>
-    {
-      'id': id,
-      'egg_type': eggType,
-      'target_temperature': temperature,
-      'target_humidity': humidity,
-      'incubation_days': incubationDays,
+      'access_token': 'fictional-access-token',
+      'refresh_token': 'fictional-test-refresh-token',
+      'token_type': 'bearer',
+      'expires_in': 3600,
+      'user': {
+        'id': '00000000-0000-4000-8000-000000000001',
+        'aud': 'authenticated',
+        'email': 'farmer@example.invalid',
+        'created_at': '2026-11-06T00:00:00Z',
+        'email_confirmed_at': '2026-11-06T00:00:00Z',
+        'is_anonymous': false,
+        'app_metadata': <String, dynamic>{},
+        'user_metadata': <String, dynamic>{},
+      },
     };
 
 void main() {
@@ -252,305 +200,125 @@ void main() {
     api.requests.clear();
     api.activeResponses.clear();
     api.sessionRows = const [];
-    api.settingsRowExists = true;
-    api.insertError = null;
-    api.settingsGetResponses.clear();
     api.settingsRows = const [];
+    api.rpcError = null;
   });
 
-  group('BE-01 ownership characterization', () {
-    test('the one-active check is scoped only by status, never by an owner',
+  group('per-batch start and settings', () {
+    test('start_incubation is one RPC carrying the batch and its setpoints',
         () async {
-      api.activeResponses.add([
-        _sessionRow(id: 7, species: 'Chicken', status: 'Active'),
-      ]);
-
-      final active = await SupabaseService().getActiveSession();
-      expect(active?['id'], 7);
-
-      final query = api.requests.last.url.query;
-      expect(query, contains('status=eq.Active'),
-          reason: 'only Active batches are considered');
-      expect(query, contains('limit=1'),
-          reason: 'the rule assumes at most one row');
-      for (final key in _identityKeys) {
-        expect(query, isNot(contains(key)),
-            reason: 'today there is no owner to filter by: the rule is global');
-      }
-    });
-
-    test('a session insert carries no owner or device identity', () async {
-      api.activeResponses.add(const []);
-
-      await SupabaseService().createSession(
+      final id = await SupabaseService().startIncubation(
         eggType: 'Duck',
         startDate: DateTime(2026, 10, 11),
         eggQuantity: 8,
-        temperature: 37.5,
+        targetTemperature: 37.5,
+        targetHumidity: 55,
+        incubationDays: 28,
       );
 
-      final insert = api.requests.firstWhere((r) =>
-          r.method == 'POST' && r.url.path.contains('incubator_sessions'));
-      final body = jsonDecode(insert.body) as Map<String, dynamic>;
+      expect(id, 42);
+      expect(api.requests, hasLength(1),
+          reason: 'no client-side pre-check or second write');
+      final rpc = api.requests.single;
+      expect(rpc.method, 'POST');
+      expect(rpc.url.path, contains('/rest/v1/rpc/start_incubation'));
 
-      expect(
-        body.keys,
-        unorderedEquals(
-            ['egg_type', 'start_date', 'egg_quantity', 'temperature', 'status']),
-        reason: 'a row identifies its batch, not who or what started it',
-      );
-      for (final key in _identityKeys) {
-        expect(body.containsKey(key), isFalse);
-      }
+      final body = jsonDecode(rpc.body) as Map<String, dynamic>;
+      expect(body['p_egg_type'], 'Duck');
+      expect(body['p_egg_quantity'], 8);
+      expect(body['p_target_temperature'], 37.5);
+      expect(body['p_target_humidity'], 55);
+      expect(body['p_incubation_days'], 28);
     });
 
-    test('History reads every batch regardless of who created it', () async {
-      api.sessionRows = [
-        _sessionRow(id: 1, species: 'Chicken', status: 'Completed'),
-        _sessionRow(id: 2, species: 'Quail', status: 'Active'),
+    test('a second active batch is refused by the server', () async {
+      api.activeResponses.add([
+        _sessionRow(id: 9, species: 'Quail', status: 'Active'),
+      ]);
+      api.rpcError = (
+        status: 400,
+        body: {
+          'code': 'P0001',
+          'message': 'active_batch_exists',
+          'details': null,
+          'hint': null,
+        },
+      );
+
+      await expectLater(
+        SupabaseService().startIncubation(
+          eggType: 'Duck',
+          startDate: DateTime(2026, 10, 11),
+          eggQuantity: 8,
+          targetTemperature: 37.5,
+          targetHumidity: 55,
+          incubationDays: 28,
+        ),
+        throwsA(
+          isA<ActiveBatchException>().having(
+            (e) => e.message,
+            'message',
+            contains('Batch #9 (Quail)'),
+          ),
+        ),
+      );
+    });
+
+    test('an invalid quantity never reaches the RPC', () async {
+      await expectLater(
+        SupabaseService().startIncubation(
+          eggType: 'Chicken',
+          startDate: DateTime(2026, 10, 11),
+          eggQuantity: 3,
+          targetTemperature: 37.5,
+          targetHumidity: 55,
+          incubationDays: 21,
+        ),
+        throwsA(isA<EggQuantityException>()),
+      );
+      expect(api.requests, isEmpty);
+    });
+
+    test('settings are read for the requested batch only', () async {
+      api.settingsRows = [
+        {
+          'id': 1,
+          'session_id': 5,
+          'egg_type': 'Chicken',
+          'target_temperature': 37.5,
+          'target_humidity': 55,
+          'incubation_days': 21,
+        },
       ];
 
-      final rows = await SupabaseService().getSessions();
+      final settings = await SupabaseService().getActiveSettings(sessionId: 5);
+      expect(settings?['session_id'], 5);
 
-      expect(rows, hasLength(2),
-          reason: 'one shared history: nothing is filtered by owner');
-      final query = api.requests.last.url.query;
-      expect(query, contains('order=start_date.desc'));
-      for (final key in _identityKeys) {
-        expect(query, isNot(contains(key)));
-      }
+      final read = api.requests.single;
+      expect(read.method, 'GET');
+      expect(read.url.path, contains('active_settings'));
+      expect(read.url.query, contains('session_id=eq.5'));
     });
 
-    test('active_settings is a single global row shared by every client',
-        () async {
+    test('settings updates go through the session-scoped RPC', () async {
       await SupabaseService().updateActiveSettings(
+        sessionId: 5,
         eggType: 'Chicken',
         temperature: 37.5,
         humidity: 55,
         incubationDays: 21,
       );
 
-      final probe = api.requests.first;
-      expect(probe.method, 'GET');
-      expect(probe.url.path, contains('active_settings'));
-      expect(probe.url.query, contains('limit=1'),
-          reason: 'there is exactly one row, and anyone may claim it');
-      for (final key in _identityKeys) {
-        expect(probe.url.query, isNot(contains(key)));
-      }
-
-      final writes =
-          api.requests.where((r) => r.method != 'GET').toList(growable: false);
-      expect(writes, hasLength(1),
-          reason: 'one probe, then one write to that same global row');
-      expect(writes.single.url.path, contains('active_settings'));
+      final rpc = api.requests.single;
+      expect(rpc.url.path, contains('/rest/v1/rpc/update_incubation_settings'));
+      final body = jsonDecode(rpc.body) as Map<String, dynamic>;
+      expect(body['p_session_id'], 5);
+      expect(body['p_egg_type'], 'Chicken');
+      expect(body['p_target_temperature'], 37.5);
     });
+  });
 
-    test('a second installation overwrites that same row (last writer wins)',
-        () async {
-      await SupabaseService().updateActiveSettings(
-        eggType: 'Chicken',
-        temperature: 37.5,
-        humidity: 55,
-        incubationDays: 21,
-      );
-      await SupabaseService().updateActiveSettings(
-        eggType: 'Quail',
-        temperature: 37.8,
-        humidity: 50,
-        incubationDays: 28,
-      );
-
-      final writes =
-          api.requests.where((r) => r.method != 'GET').toList(growable: false);
-      expect(writes, hasLength(2),
-          reason: 'both installations update; neither creates a row');
-      for (final write in writes) {
-        expect(write.url.query, contains('id=eq.42'),
-            reason: 'every installation writes ONE shared row - D3');
-      }
-      expect(
-        utf8.decode(writes.last.bodyBytes),
-        contains('Quail'),
-        reason: 'the later write is the one that survives',
-      );
-    });
-
-    test('the singleton index prevents a second first-write row', () async {
-      // G2 was closed by a real unique index on active_settings ((1)). A
-      // second first-write cannot create a second row: after the first INSERT
-      // the probe finds the winner and the second write updates that row.
-      api.settingsRowExists = false;
-
-      await SupabaseService().updateActiveSettings(
-        eggType: 'Chicken',
-        temperature: 37.5,
-        humidity: 55,
-        incubationDays: 21,
-      );
-      await SupabaseService().updateActiveSettings(
-        eggType: 'Duck',
-        temperature: 37.6,
-        humidity: 50,
-        incubationDays: 28,
-      );
-
-      final inserts = api.requests
-          .where((r) =>
-              r.method == 'POST' && r.url.path.contains('active_settings'))
-          .toList(growable: false);
-      final patches = api.requests
-          .where((r) =>
-              r.method == 'PATCH' && r.url.path.contains('active_settings'))
-          .toList(growable: false);
-      expect(inserts, hasLength(1),
-          reason: 'the singleton row is created exactly once');
-      expect(patches, hasLength(1),
-          reason: 'the second write updates the singleton winner');
-      expect(api.settingsRows, hasLength(1),
-          reason: 'two rows can no longer exist');
-      expect(api.settingsRows.single['egg_type'], 'Duck');
-    });
-
-    test('lost singleton race: insert fails with 23505, reread finds row, '
-        'update applied to winner', () async {
-      // Stage: first GET (probe) returns no row; second GET (reread after
-      // 23505) returns the winner's row.
-      api.settingsGetResponses
-        ..add([])
-        ..add([_settingsRow(
-          id: 42,
-          eggType: 'Chicken',
-          temperature: 37.5,
-          humidity: 55,
-          incubationDays: 21,
-        )]);
-      // INSERT fails with 23505: another client inserted the singleton first.
-      api.insertError = (
-        status: 409,
-        body: {
-          'code': '23505',
-          'message':
-              'duplicate key value violates unique constraint "active_settings_singleton"',
-          'details': 'Key ((1)) already exists.',
-          'hint': null,
-        },
-      );
-      // Pre-populate settingsRows so the PATCH can find and update the row.
-      api.settingsRows = [_settingsRow(
-        id: 42,
-        eggType: 'Chicken',
-        temperature: 37.5,
-        humidity: 55,
-        incubationDays: 21,
-      )];
-
-      await SupabaseService().updateActiveSettings(
-        eggType: 'Duck',
-        temperature: 37.8,
-        humidity: 50,
-        incubationDays: 28,
-      );
-
-      // The reread found the winner row and the update was applied to it.
-      final patch = api.requests.where(
-        (r) => r.method == 'PATCH' && r.url.path.contains('active_settings'),
-      ).single;
-      expect(patch.url.query, contains('id=eq.42'));
-      final body = jsonDecode(patch.body) as Map<String, dynamic>;
-      expect(body['egg_type'], 'Duck');
-      expect(body['target_temperature'], 37.8);
-      expect(body['target_humidity'], 50);
-      expect(body['incubation_days'], 28);
-      // The stored row reflects the update.
-      expect(api.settingsRows.single['egg_type'], 'Duck');
-    });
-
-    test('lost singleton race: insert fails with 23505, reread finds no row, '
-        'error rethrown', () async {
-      // Stage: both GETs return no row.
-      api.settingsGetResponses
-        ..add([])
-        ..add([]);
-      // INSERT fails with 23505.
-      api.insertError = (
-        status: 409,
-        body: {
-          'code': '23505',
-          'message':
-              'duplicate key value violates unique constraint "active_settings_singleton"',
-          'details': 'Key ((1)) already exists.',
-          'hint': null,
-        },
-      );
-
-      await expectLater(
-        SupabaseService().updateActiveSettings(
-          eggType: 'Duck',
-          temperature: 37.8,
-          humidity: 50,
-          incubationDays: 28,
-        ),
-        throwsA(isA<PostgrestException>()),
-      );
-    });
-
-    test('unrelated PostgREST error on settings insert is rethrown', () async {
-      // Stage: GET returns no row, INSERT fails with a non-23505 error.
-      api.settingsGetResponses.add([]);
-      api.insertError = (
-        status: 500,
-        body: {
-          'code': '42P01',
-          'message': 'relation "active_settings" does not exist',
-          'details': '',
-          'hint': null,
-        },
-      );
-
-      await expectLater(
-        SupabaseService().updateActiveSettings(
-          eggType: 'Duck',
-          temperature: 37.8,
-          humidity: 50,
-          incubationDays: 28,
-        ),
-        throwsA(isA<PostgrestException>()),
-      );
-    });
-
-    test('unrelated 23505 on settings insert is rethrown, not recovered', () async {
-      // Stage: probe returns no row. The insert fails with a 23505 that is
-      // NOT the singleton index (e.g., a unique constraint on egg_type).
-      api.settingsGetResponses.add([]);
-      api.insertError = (
-        status: 409,
-        body: {
-          'code': '23505',
-          'message':
-              'duplicate key value violates unique constraint "unique_egg_type"',
-          'details': 'Key (egg_type)=(Duck) already exists.',
-          'hint': null,
-        },
-      );
-
-      await expectLater(
-        SupabaseService().updateActiveSettings(
-          eggType: 'Duck',
-          temperature: 37.8,
-          humidity: 50,
-          incubationDays: 28,
-        ),
-        throwsA(isA<PostgrestException>()),
-      );
-
-      // No recovery UPDATE was attempted for an unrelated constraint.
-      final patch = api.requests.where(
-        (r) => r.method == 'PATCH' && r.url.path.contains('active_settings'),
-      );
-      expect(patch, isEmpty);
-    });
-
+  group('SEC-04 completion guard', () {
     test('a completion requires both session ID and Active status', () async {
       api.sessionRows = [
         _sessionRow(id: 5, species: 'Chicken', status: 'Active'),
@@ -569,7 +337,6 @@ void main() {
       expect(body['status'], 'Completed');
       expect(body['eggs_hatched'], 10);
 
-      // The stored row reflects the completed values.
       expect(api.sessionRows.single['status'], 'Completed');
       expect(api.sessionRows.single['eggs_hatched'], 10);
     });
@@ -590,7 +357,6 @@ void main() {
       expect(patch.method, 'PATCH');
       expect(patch.url.query, contains('id=eq.5'));
       expect(patch.url.query, contains('status=eq.Active'));
-      // The stored row is untouched by the rejected conditional update.
       expect(api.sessionRows.single['status'], 'Completed');
       expect(api.sessionRows.single['eggs_hatched'], 0);
     });

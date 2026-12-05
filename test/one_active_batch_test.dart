@@ -48,13 +48,35 @@ class _FakeSupabaseApi extends http.BaseClient {
   /// empty one) answers "no active batch".
   final List<List<Map<String, dynamic>>> activeResponses = [];
 
-  /// When set, the session INSERT fails with this PostgREST error.
+  /// When set, the start RPC fails with this PostgREST error.
   ({int status, Map<String, dynamic> body})? insertError;
+
+  /// Successful start RPCs; an error response is a refusal, not a write.
+  int _successfulStarts = 0;
+
+  void reset() {
+    requests.clear();
+    activeResponses.clear();
+    insertError = null;
+    _successfulStarts = 0;
+  }
 
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
     final row = request as http.Request;
     requests.add(row);
+
+    if (row.url.path.contains('/rest/v1/rpc/start_incubation')) {
+      final error = insertError;
+      if (error != null) {
+        return _reply(row, jsonEncode(error.body), status: error.status);
+      }
+      _successfulStarts++;
+      return _reply(
+        row,
+        jsonEncode({'session_id': 42, 'settings_id': 1, 'status': 'Active'}),
+      );
+    }
 
     final isSessions = row.url.path.contains('incubator_sessions');
     final isActiveCheck =
@@ -96,11 +118,7 @@ class _FakeSupabaseApi extends http.BaseClient {
     headers: {'content-type': 'application/json'},
   );
 
-  int get sessionInserts => requests
-      .where(
-        (r) => r.method == 'POST' && r.url.path.contains('incubator_sessions'),
-      )
-      .length;
+  int get sessionInserts => _successfulStarts;
 }
 
 /// Keeps Supabase's auth storage in memory: the real one needs
@@ -144,11 +162,7 @@ void main() {
     );
   });
 
-  setUp(() {
-    api.requests.clear();
-    api.activeResponses.clear();
-    api.insertError = null;
-  });
+  setUp(api.reset);
 
   void usePhoneScreen(WidgetTester tester) {
     tester.view.physicalSize = const Size(450, 836);
@@ -171,13 +185,24 @@ void main() {
     () async {
       // A Chicken batch is running; the farmer tries to start a Duck batch.
       api.activeResponses.add([_activeRow(id: 3, species: 'Chicken')]);
+      api.insertError = (
+        status: 400,
+        body: {
+          'code': 'P0001',
+          'message': 'active_batch_exists',
+          'details': null,
+          'hint': null,
+        },
+      );
 
       await expectLater(
-        SupabaseService().createSession(
+        SupabaseService().startIncubation(
           eggType: 'Duck',
           startDate: DateTime(2026, 10, 11),
           eggQuantity: 8,
-          temperature: 37.5,
+          targetTemperature: 37.5,
+          targetHumidity: 55,
+          incubationDays: 28,
         ),
         throwsA(
           isA<ActiveBatchException>().having(
@@ -194,11 +219,13 @@ void main() {
 
   test('the egg quantity rule still runs before anything else', () async {
     await expectLater(
-      SupabaseService().createSession(
+      SupabaseService().startIncubation(
         eggType: 'Chicken',
         startDate: DateTime(2026, 10, 11),
         eggQuantity: 3,
-        temperature: 37.5,
+        targetTemperature: 37.5,
+        targetHumidity: 55,
+        incubationDays: 21,
       ),
       throwsA(isA<EggQuantityException>()),
     );
@@ -210,28 +237,27 @@ void main() {
     // The pre-check passes, another device inserts first, the database
     // unique index rejects the second insert with 23505, and the follow-up
     // read names the winning batch.
-    api.activeResponses
-      ..add([]) // pre-check: nothing running yet
-      ..add([
-        _activeRow(id: 9, species: 'Quail'),
-      ]); // the race winner, read back for the message
+    api.activeResponses.add([
+      _activeRow(id: 9, species: 'Quail'),
+    ]); // the race winner, read back for the message
     api.insertError = (
-      status: 409,
+      status: 400,
       body: {
-        'code': '23505',
-        'message':
-            'duplicate key value violates unique constraint "incubator_sessions_single_active"',
-        'details': 'Key (status)=(Active) already exists.',
+        'code': 'P0001',
+        'message': 'active_batch_exists',
+        'details': null,
         'hint': null,
       },
     );
 
     await expectLater(
-      SupabaseService().createSession(
+      SupabaseService().startIncubation(
         eggType: 'Duck',
         startDate: DateTime(2026, 10, 11),
         eggQuantity: 8,
-        temperature: 37.5,
+        targetTemperature: 37.5,
+        targetHumidity: 55,
+        incubationDays: 28,
       ),
       throwsA(
         isA<ActiveBatchException>().having(
@@ -244,24 +270,26 @@ void main() {
   });
 
   test('a lost race without a readable winner still refuses cleanly', () async {
-    api.activeResponses.add([]); // pre-check passes
-    // No second entry: the follow-up read answers "no active batch".
+    // The follow-up read answers "no active batch".
+    api.activeResponses.add([]);
     api.insertError = (
-      status: 409,
+      status: 400,
       body: {
-        'code': '23505',
-        'message': 'duplicate key',
-        'details': '',
+        'code': 'P0001',
+        'message': 'active_batch_exists',
+        'details': null,
         'hint': null,
       },
     );
 
     await expectLater(
-      SupabaseService().createSession(
+      SupabaseService().startIncubation(
         eggType: 'Chicken',
         startDate: DateTime(2026, 10, 11),
         eggQuantity: 8,
-        temperature: 37.5,
+        targetTemperature: 37.5,
+        targetHumidity: 55,
+        incubationDays: 21,
       ),
       throwsA(
         isA<ActiveBatchException>().having(

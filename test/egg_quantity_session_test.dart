@@ -19,6 +19,23 @@ class _FakeSupabaseApi extends http.BaseClient {
     final row = request as http.Request;
     requests.add(row);
 
+    if (row.url.path.contains('/rest/v1/rpc/start_incubation')) {
+      return http.StreamedResponse(
+        Stream.value(
+          utf8.encode(
+            jsonEncode({
+              'session_id': 42,
+              'settings_id': 1,
+              'status': 'Active',
+            }),
+          ),
+        ),
+        200,
+        request: row,
+        headers: {'content-type': 'application/json'},
+      );
+    }
+
     final wantsSingle = (row.headers['Accept'] ?? '').contains(
       'vnd.pgrst.object+json',
     );
@@ -30,10 +47,12 @@ class _FakeSupabaseApi extends http.BaseClient {
     );
   }
 
-  /// The rows the app actually wrote to incubator_sessions.
+  /// The start_incubation payloads the app actually sent.
   List<Map<String, dynamic>> get sessionInserts => requests
       .where(
-        (r) => r.method == 'POST' && r.url.path.contains('incubator_sessions'),
+        (r) =>
+            r.method == 'POST' &&
+            r.url.path.contains('/rest/v1/rpc/start_incubation'),
       )
       .map((r) => jsonDecode(r.body) as Map<String, dynamic>)
       .toList();
@@ -92,19 +111,21 @@ void main() {
   }
 
   test('a valid quantity is saved to incubator_sessions', () async {
-    final sessionId = await SupabaseService().createSession(
+    final sessionId = await SupabaseService().startIncubation(
       eggType: 'Chicken',
       startDate: DateTime(2026, 10, 2),
       eggQuantity: 12,
-      temperature: 37.5,
+      targetTemperature: 37.5,
+      targetHumidity: 55,
+      incubationDays: 21,
     );
 
     expect(sessionId, 42);
 
-    final insert = api.sessionInserts.last;
-    expect(insert['egg_quantity'], 12);
-    expect(insert['egg_type'], 'Chicken');
-    expect(insert['status'], 'Active');
+    final call = api.sessionInserts.last;
+    expect(call['p_egg_quantity'], 12);
+    expect(call['p_egg_type'], 'Chicken');
+    expect(call['p_target_temperature'], 37.5);
   });
 
   test('an invalid quantity is never inserted', () async {
@@ -112,11 +133,13 @@ void main() {
       final before = api.sessionInsertCount;
 
       await expectLater(
-        SupabaseService().createSession(
+        SupabaseService().startIncubation(
           eggType: 'Chicken',
           startDate: DateTime(2026, 10, 2),
           eggQuantity: value,
-          temperature: 37.5,
+          targetTemperature: 37.5,
+          targetHumidity: 55,
+          incubationDays: 21,
         ),
         throwsA(isA<EggQuantityException>()),
       );

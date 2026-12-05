@@ -63,66 +63,40 @@ class SupabaseService {
 
   // ── Active Settings ──
 
+  /// Setpoints for [sessionId], or null when the batch has no settings row.
+  ///
+  /// Settings are per batch: RLS lets the owner and active monitors read the
+  /// row, and there is exactly one row per session.
+  Future<Map<String, dynamic>?> getActiveSettings({
+    required int sessionId,
+  }) async {
+    final response = await _client
+        .from('active_settings')
+        .select()
+        .eq('session_id', sessionId)
+        .limit(1)
+        .maybeSingle();
+    return response;
+  }
+
+  /// Owner-only: update the setpoints for an existing batch.
+  ///
+  /// All writes go through the server RPC so a client can never create or
+  /// rewrite another owner's settings.
   Future<void> updateActiveSettings({
+    required int sessionId,
     required String eggType,
     required double temperature,
     required int humidity,
     required int incubationDays,
   }) async {
-    final existing = await _client
-        .from('active_settings')
-        .select('id')
-        .limit(1)
-        .maybeSingle();
-
-    if (existing != null) {
-      await _client
-          .from('active_settings')
-          .update({
-            'egg_type': eggType,
-            'target_temperature': temperature,
-            'target_humidity': humidity,
-            'incubation_days': incubationDays,
-          })
-          .eq('id', existing['id']);
-    } else {
-      try {
-        await _client.from('active_settings').insert({
-          'egg_type': eggType,
-          'target_temperature': temperature,
-          'target_humidity': humidity,
-          'incubation_days': incubationDays,
-        });
-      } on PostgrestException catch (e) {
-        // Only the singleton-index race is recoverable here. Any other
-        // unique-constraint violation (a different 23505) must surface
-        // unchanged instead of being mistaken for the singleton race.
-        if (e.code == '23505' &&
-            e.message.contains('active_settings_singleton')) {
-          // Another client won the singleton race: another installation
-          // inserted the row between our probe and our insert. Reread the
-          // singleton and apply the update to it instead of crashing.
-          final winner = await _client
-              .from('active_settings')
-              .select('id')
-              .limit(1)
-              .maybeSingle();
-          if (winner != null) {
-            await _client
-                .from('active_settings')
-                .update({
-                  'egg_type': eggType,
-                  'target_temperature': temperature,
-                  'target_humidity': humidity,
-                  'incubation_days': incubationDays,
-                })
-                .eq('id', winner['id']);
-            return;
-          }
-        }
-        rethrow;
-      }
-    }
+    await _client.rpc('update_incubation_settings', params: {
+      'p_session_id': sessionId,
+      'p_egg_type': eggType,
+      'p_target_temperature': temperature,
+      'p_target_humidity': humidity,
+      'p_incubation_days': incubationDays,
+    });
   }
 
   // ── Incubation Sessions ──
@@ -133,7 +107,7 @@ class SupabaseService {
   /// Maximum number of eggs the SmartHatch incubator can hold.
   static const int maxCapacity = 12;
 
-  /// Egg quantity rule shared by the setup screen and [createSession].
+  /// Egg quantity rule shared by the setup screen and [startIncubation].
   ///
   /// Returns a farmer-friendly message when [quantity] cannot be used to
   /// start an incubation, or `null` when it is valid.
@@ -152,49 +126,47 @@ class SupabaseService {
     return null;
   }
 
-  Future<int> createSession({
+  /// Atomically starts a batch and saves its setpoints.
+  ///
+  /// The server creates the session, ownership row and per-batch settings in
+  /// one transaction, so a refused start can never leave a half-written
+  /// batch. The RPC enforces verified identity, the 6-12 egg rule and the
+  /// one-active-batch-per-owner rule.
+  Future<int> startIncubation({
     required String eggType,
     required DateTime startDate,
     required int eggQuantity,
-    double? temperature,
+    required double targetTemperature,
+    required int targetHumidity,
+    required int incubationDays,
   }) async {
-    // Never store an unusable quantity (outside 6-12 eggs) in
-    // incubator_sessions.egg_quantity.
+    // Keep the farmer-friendly message local; the server re-checks it.
     final quantityError = eggQuantityError(eggQuantity);
     if (quantityError != null) throw EggQuantityException(quantityError);
 
-    // ── ONE active incubation at a time (P6.1) ──
-    // Friendly pre-check before anything is written: while another batch -
-    // of ANY species - is still incubating, no new session may be created.
-    final existing = await getActiveSession();
-    if (existing != null) {
-      throw ActiveBatchException(activeBatchMessage(existing));
-    }
-
-    int sessionId;
     try {
-      final response = await _client
-          .from('incubator_sessions')
-          .insert({
-            'egg_type': eggType,
-            'start_date': startDate.toIso8601String(),
-            'egg_quantity': eggQuantity,
-            'temperature': temperature,
-            'status': 'Active',
-          })
-          .select('id')
-          .single();
-      sessionId = response['id'] as int;
+      final response = await _client.rpc('start_incubation', params: {
+        'p_egg_type': eggType,
+        'p_egg_quantity': eggQuantity,
+        'p_start_date': startDate.toIso8601String(),
+        'p_target_temperature': targetTemperature,
+        'p_target_humidity': targetHumidity,
+        'p_incubation_days': incubationDays,
+      });
+      final map = (response as Map).cast<String, dynamic>();
+      return map['session_id'] as int;
     } on PostgrestException catch (e) {
-      // 23505: the database one-active unique index rejected a second
-      // 'Active' row - another device or tab won the race after our
-      // pre-check passed. Surface it as the same farmer-friendly refusal.
-      if (e.code == '23505') {
+      if (e.message.contains('active_batch_exists')) {
         throw ActiveBatchException(await _lostRaceMessage());
+      }
+      if (e.message.contains('invalid_quantity')) {
+        throw EggQuantityException(
+          eggQuantityError(eggQuantity) ??
+              'Please choose between $minBatchSize and $maxCapacity eggs.',
+        );
       }
       rethrow;
     }
-    return sessionId;
   }
 
   /// Farmer-friendly sentence naming the batch that is still incubating.
