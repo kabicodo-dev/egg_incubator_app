@@ -1,6 +1,6 @@
 # SmartHatch consolidated backlog
 
-Updated **2026-12-03**. Maintainer: documentation/release-audit lane; integration
+Updated **2026-12-05**. Maintainer: documentation/release-audit lane; integration
 coordinator updates this file when exact lane results arrive. This is the single
 current execution index, not a replacement for attributed decisions, contracts,
 historical task definitions or acceptance evidence. **Release is NOT ready.**
@@ -94,6 +94,31 @@ as a prerequisite for this chosen scope.
   successful-RPC case. See the
   [checkpoint](ONE_ACCOUNT_CHECKPOINT_2026-12-03.md) for exact commands/boundaries
   and [implementation plan](ONE_ACCOUNT_IMPLEMENTATION_PLAN_2026-12-03.md).
+
+## 2026-12-05 parallel implementation checkpoint
+
+- User renewed parallel local coding; coordinator retains integration/review
+  responsibility. Original dirty checkout and unrelated generated registrants
+  remain preserved. No hosted activity, push, merge, deployment or hardware action.
+- **B03:** backend access-history draft integrated as `8306602`: owner-only,
+  persisted sanitized audit events, raw audit table/column reads denied, and
+  lossless notification session references. Coordinator reran **22/22** static
+  tests and all **11** sequential PostgreSQL/WASM files successfully. Independent
+  security review found no actionable defect; concurrency/hosted evidence absent.
+- **B08:** notification-to-matching-result navigation, owner review readback,
+  owner-only access-history UI and isolated history failures integrated as
+  `0c78f51`. Coordinator follow-up `0c6821e` adds a real SQL-backed browser
+  port/controller probe and a narrow-layout fix. Final website suite:
+  **117 passed / 0 failed**; Python static **5 passed**. Six constrained iframe
+  layouts passed at 320/768/1440 px after correcting the 320 px overflow;
+  no browser console errors. Configuration remains null and CSP denies connections.
+- **B07:** Android child remains in progress in an isolated worktree. Saved
+  uncommitted work is **not** accepted integration or a passing test result.
+  Provider DNS interruption (`auth.openai.com`) did not remove saved work.
+- **B20:** local branch checkpoint `0c6821e`, not release-ready. Exact evidence
+  and boundaries: [acceptance matrix](ONE_ACCOUNT_ACCEPTANCE_MATRIX_2026-12-05.md).
+  Prior Flutter counts remain dated baselines until the Android lane is reviewed
+  and the combined tree rerun.
 
 ## Pending user choices — request answers, do not select defaults
 

@@ -67,6 +67,9 @@ Separate coordinator checks:
   Console error query returned no messages.
 - Independent read-only backend and website reviews found no actionable defect.
   Source review does not verify hosted SDK event ordering or concurrent review.
+- Coordinator reran the five existing mock/loopback boundary suites:
+  `node --test test/backend/monitoring_boundary_test.mjs test/backend/bridge_sync_http_test.mjs test/backend/bridge_monitoring_test.mjs test/backend/architecture_alignment_test.mjs test/integration/int_imp_01.test.cjs`:
+  **110 passed / 0 failed**. This remains local mock/loopback evidence.
 
 ## Hosted execution gate — not executed
 
