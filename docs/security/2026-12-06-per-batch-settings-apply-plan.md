@@ -41,6 +41,12 @@ Exact applied files and SHA-256:
 The SEC-06 hash is the working-tree file as applied; it includes the
 uncommitted SEC-06/sensor-messaging edits that were present at apply time.
 
+The in-file `STATUS` headers of both migrations still read as pending. They
+were **not** edited after application, because that would change the recorded
+hashes and divorce the repository file from the applied bytes. This document
+and `docs/SECURITY-IMPLEMENTATION-TRACKER.md` are the authoritative applied
+status.
+
 `supabase db query --linked --project-ref <ref> -f <file>` requires the `--linked`
 flag with `--project-ref` in CLI 2.118. Intermittent
 `DbConfigConnectTempRoleError` / `ECONNRESET` responses were transient
