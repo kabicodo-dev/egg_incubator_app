@@ -85,6 +85,48 @@ test('duplicate requests are rejected and logout prevents a late login response'
   await assert.rejects(request,e=>e.code==='rejected');
   assert.equal(t.adapter.status,'signedOut');
 });
+test('stale restoration does not replace or clear a later provider account',async()=>{
+  let finish;const t=setup({getSession:()=>new Promise(resolve=>finish=resolve)});
+  const restoring=t.adapter.restoreSession();
+  t.event({...good(),user:{...good().user,id:'new-account'}});
+  finish({data:{session:{...good(),user:{...good().user,id:'old-account'}}}});
+  await assert.rejects(restoring,e=>e.code==='rejected');
+  assert.equal(t.adapter.accountId,'new-account');
+});
+test('stale login response never overwrites a different provider account',async()=>{
+  let finish;const t=setup({signInWithPassword:()=>new Promise(resolve=>finish=resolve)});
+  const login=t.adapter.signIn(credentials);
+  t.event({...good(),user:{...good().user,id:'new-account'}});
+  finish({data:{session:{...good(),user:{...good().user,id:'old-account'}}}});
+  await assert.rejects(login,e=>e.code==='rejected');
+  assert.equal(t.adapter.accountId,'new-account');
+});
+test('verification evidence drift invalidates an in-flight private response',async()=>{
+  let finish;const t=setup({}, {rpc:()=>new Promise(resolve=>finish=resolve)});
+  t.event({...good(),user:{...good().user,id:'owner'}});
+  const request=t.adapter.data.getWorkspace();
+  t.event({...good(),user:{...good().user,id:'owner',email_confirmed_at:'changed'}});
+  finish({data:{private:'old'}});
+  await assert.rejects(request,e=>e.code==='rejected');
+});
+test('notification state port uses same client and never treats read as approval',async()=>{
+  const t=setup();t.event(good());
+  const id='00000000-0000-0000-0000-000000000001';
+  await t.adapter.data.markNotification(id,'read');
+  assert.deepEqual(JSON.parse(JSON.stringify(t.rpcCalls)),[['shared_mark_notification',{
+    p_notification_id:id,p_state:'read'}]]);
+  for(const state of ['approved','actioned','dismissed'])
+    assert.throws(()=>t.adapter.data.markNotification(id,state),e=>e.code==='invalidInput');
+});
+test('history uses only the same verified memory client with a lossless session argument',async()=>{
+  const t=setup();
+  await assert.rejects(t.adapter.data.listAccessHistory('9007199254740993'),e=>e.code==='rejected');
+  t.event(good());await t.adapter.data.listAccessHistory('9007199254740993');
+  assert.deepEqual(JSON.parse(JSON.stringify(t.rpcCalls)),[['shared_list_access_history',{
+    p_session_id:'9007199254740993'}]]);
+  for(const value of [9007199254740993,'01','0','-1'])
+    assert.throws(()=>t.adapter.data.listAccessHistory(value),e=>e.code==='invalidInput');
+});
 test('provider failures are sanitized and email confirmation is distinct',async()=>{
   for(const [error,code] of [[{code:'email_not_confirmed',message:'secret'},'verificationRequired'],
     [{status:400,message:'secret'},'rejected'],[{status:503,message:'secret'},'unavailable']]){

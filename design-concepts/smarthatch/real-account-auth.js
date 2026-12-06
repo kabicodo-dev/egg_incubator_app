@@ -37,6 +37,8 @@ const RealAccountAuth=(()=>{
     const auth=client.auth;
     let session=null,pending=false,epoch=0,requestEpoch=0,disposed=false,signedOutLatch=false,expiryTimer;
     const listeners=new Set();
+    const sameIdentity=(a,b)=>['id','email','email_confirmed_at','is_anonymous'].every(key=>
+      a?.user?.[key]===b?.user?.[key]);
     function status(){
       const user=session?.user;
       if(disposed||!Number.isFinite(session?.expires_at)||session.expires_at*1000<=now()||
@@ -46,7 +48,7 @@ const RealAccountAuth=(()=>{
     }
     function update(value){
       if(expiryTimer!==undefined)cancel?.(expiryTimer);
-      if(session?.user?.id!==value?.user?.id||session?.user?.email!==value?.user?.email)epoch++;
+      if(!sameIdentity(session,value))epoch++;
       session=value;
       if(session&&Number.isFinite(session.expires_at)&&typeof schedule==='function'){
         expiryTimer=schedule(()=>{
@@ -62,10 +64,12 @@ const RealAccountAuth=(()=>{
       if(typeof email!=='string'||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())||
          typeof password!=='string'||!password.length)throw failure('invalidInput');
       if(disposed||pending||session!==null)throw failure('rejected');
-      pending=true;signedOutLatch=false;const started=requestEpoch;
+      pending=true;signedOutLatch=false;const started=requestEpoch,identityEpoch=epoch;
       try{
         const result=await auth[kind]({email:email.trim(),password});
         if(disposed||requestEpoch!==started)throw failure('rejected');
+        if(epoch!==identityEpoch&&(!session||!sameIdentity(session,result.data?.session)))
+          throw failure('rejected');
         if(result.error)throw safeFailure(result.error);
         if(kind==='signUp'&&!result.data?.user)throw failure('unavailable');
         update(result.data?.session??null);
@@ -119,7 +123,12 @@ const RealAccountAuth=(()=>{
           return readAccount('shared_get_session',{p_session_id:id});
         },
         listNotifications:()=>readAccount('shared_list_notifications',{p_limit:50}),
+        markNotification:(notificationId,state)=>{
+          if(!['read','unread'].includes(state))throw failure('invalidInput');
+          return readAccount('shared_mark_notification',{p_notification_id:uuid(notificationId),p_state:state});
+        },
         listAccess:sessionId=>readAccount('shared_list_access',{p_session_id:id(sessionId)}),
+        listAccessHistory:sessionId=>readAccount('shared_list_access_history',{p_session_id:id(sessionId)}),
         inviteMonitor:(sessionId,email)=>readAccount('shared_invite_monitor',{p_session_id:id(sessionId),p_email:String(email).trim().toLowerCase()}),
         revokeMonitor:membershipId=>readAccount('shared_revoke_monitor',{p_membership_id:uuid(membershipId)}),
         acceptInvitation:membershipId=>readAccount('shared_accept_invitation',{p_membership_id:uuid(membershipId)}),
@@ -137,14 +146,16 @@ const RealAccountAuth=(()=>{
       signIn:input=>request('signInWithPassword',input),
       async restoreSession(){
         if(disposed||pending)throw failure('rejected');
-        pending=true;signedOutLatch=false;const started=requestEpoch;
+        pending=true;signedOutLatch=false;const started=requestEpoch,identityEpoch=epoch;
         try{
           const result=await auth.getSession();
           if(disposed||requestEpoch!==started)throw failure('rejected');
+          if(epoch!==identityEpoch&&(!session||!sameIdentity(session,result.data?.session)))
+            throw failure('rejected');
           if(result.error)throw safeFailure(result.error);
           update(result.data?.session??null);return status();
         }catch(error){
-          update(null);
+          if(!disposed&&requestEpoch===started&&epoch===identityEpoch)update(null);
           if(Object.hasOwn(messages,error?.code))throw failure(error.code);
           throw failure('unavailable');
         }finally{pending=false;}

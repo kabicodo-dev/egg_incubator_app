@@ -191,3 +191,69 @@ test('preview reads the original local account/batch namespace without mutation 
   assert.match(context.historyUnderTest,/Hatched: 3/);
   assert.equal(writes,0);
 });
+test('same-account Admin notification review requires fresh context and explicit count confirmation',async()=>{
+  const w=JSON.parse(fs.readFileSync(path.join(__dirname,'../../test/fixtures/shared_workspace_v1.json'),'utf8'));
+  const resultId='00000000-0000-0000-0000-000000000002',noticeId='00000000-0000-0000-0000-000000000003';
+  const session=w.sessions[0];
+  session.capabilities.can_review_result=true;session.capabilities.can_submit_result=false;
+  session.results=[{id:resultId,session_id:session.id,submitted_by:'monitor',eggs_hatched:5,
+    submitted_at:'2026-12-05T00:00:00Z',status:'pending_owner_confirmation'}];
+  let html='',approved=false,allowConfirm=false;const events={},dialogEvents={},calls=[],confirms=[];
+  const dialog={open:false,setAttribute(){},showModal(){this.open=true;},
+    close(){this.open=false;dialogEvents.close?.();},addEventListener(name,fn){dialogEvents[name]=fn;}};
+  const document={querySelector:s=>s==='#modal'?dialog:{set innerHTML(v){html=v;}},
+    querySelectorAll:()=>[],addEventListener(name,fn){events[name]=fn;}};
+  const context=vm.createContext({URL,atob,Date,document,window:{addEventListener(){}},
+    REAL_ACCOUNT_CONFIG:{url:'https://suopuhgtwyqkpupzvdng.supabase.co',publicKey:'sb_publishable_mock'},
+    confirm(message){confirms.push(message);return allowConfirm;},
+    FormData:class{get(name){return credentials[name];}},
+    fetch(){throw Error('No network');},
+    localStorage:{getItem(){throw Error('No simulator read');},setItem(){throw Error('No simulator write');}},
+    supabase:{createClient:()=>({auth:{
+      onAuthStateChange(){return {data:{subscription:{unsubscribe(){}}}};},
+      async signInWithPassword(){return {data:{session:{expires_at:Math.floor(Date.now()/1000)+3600,
+        user:{id:w.account.user_id,email:'owner@example.invalid',email_confirmed_at:'confirmed',is_anonymous:false}}}};},
+      async signOut(){return {};}
+    },async rpc(name,args){
+      calls.push([name,args]);
+      if(name==='shared_get_workspace')return {data:structuredClone(w)};
+      if(name==='shared_list_notifications')return {data:{notifications:[{id:noticeId,session_id:session.id,
+        type:'result_pending',payload:{result_id:resultId},action_state:approved?'actioned':'unread'}]}};
+      if(name==='shared_get_session'){assert.equal(args.p_session_id,'9007199254740993');return {data:{api_version:1,session:structuredClone(session)}};}
+      if(name==='shared_list_access')return {data:{session_id:session.id,is_owner:true,members:[]}};
+      if(name==='shared_list_access_history')return {data:{api_version:1,session_id:session.id,events:[{
+        id:'-9223372036854775808',session_id:session.id,actor_user_id:w.account.user_id,
+        target_user_id:null,action:'invite',created_at:'2026-12-05T00:00:00+00:00'
+      }]}};
+      if(name==='shared_review_result'){
+        approved=true;session.status='Completed';session.capabilities.can_review_result=false;
+        Object.assign(session.results[0],{status:'approved',reviewed_by:w.account.user_id,reviewed_at:'2026-12-05T01:00:00Z'});
+        return {data:{status:'approved'}};
+      }
+      throw Error('Unexpected RPC '+name);
+    }})}
+  });
+  vm.runInContext(['real-account-auth.js','real-workspace.js','workspace-contract.js','main-account-page.js'].map(read).join('\n'),context);
+  const click=attrs=>events.click({target:{closest:()=>({hasAttribute:n=>Object.hasOwn(attrs,n),
+    dataset:Object.fromEntries(Object.entries(attrs).map(([k,v])=>[k.slice(5).replace(/-([a-z])/g,(_,c)=>c.toUpperCase()),v]))})}});
+  const settle=()=>new Promise(resolve=>setImmediate(resolve));
+  click({'data-real-auth':'admin'});assert.match(html,/Admin sign in/);
+  events.submit({target:{id:'real-auth-form'},preventDefault(){}});await settle();
+  assert.match(html,/>Administration</);assert.match(html,/data-workspace-page="history"/);
+  click({'data-workspace-page':'notifications'});await settle();
+  assert.match(html,/Unread notification/);assert.match(html,/data-open-notification/);
+  click({'data-open-notification':noticeId,'data-approve':'true'});await settle();
+  assert.match(html,/Selected result for owner review/);assert.match(html,/Hatched: 5 of 8/);
+  assert.match(html,/Owner access history/);assert.match(html,/Your current account/);
+  click({'data-access-history-refresh':''});await settle();
+  assert.equal(calls.filter(c=>c[0]==='shared_list_access_history').length,2);
+  assert.equal(calls.filter(c=>c[0]==='shared_review_result').length,0);
+  click({'data-review-result':resultId,'data-approve':'true','data-count':'5'});await settle();
+  assert.equal(approved,false);assert.match(confirms.at(-1),/5 hatched eggs/);
+  allowConfirm=true;click({'data-review-result':resultId,'data-approve':'true','data-count':'5'});await settle();
+  assert.equal(calls.filter(c=>c[0]==='shared_review_result').length,1);
+  assert.match(html,/Saved change confirmed/);assert.match(html,/Completed/);
+  click({'data-real-close':''});assert.equal(html,'');assert.equal(dialog.open,false);
+  click({'data-enter':''});await settle();
+  assert.match(html,/>Home</);assert.doesNotMatch(html,/Selected result for owner review/);
+});

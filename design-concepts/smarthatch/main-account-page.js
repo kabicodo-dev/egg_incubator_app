@@ -54,7 +54,7 @@ const MainAccountPage=(()=>{
 if(typeof document!=='undefined'){
   const dialog=document.querySelector('#modal');
   const body=document.querySelector('#modal-content');
-  let workspace=null,workspacePage='home',workspaceId,accountAuth=null;
+  let workspace=null,workspacePage='home',workspaceId,accountAuth=null,workspaceRevision;
   // Main project selected by the user; never fall back to the test database.
   const PROJECT_REF='suopuhgtwyqkpupzvdng';
   const escape=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -68,8 +68,9 @@ if(typeof document!=='undefined'){
       accountAuth=auth;
       workspace=RealWorkspace.create({auth,
         port:SharedWorkspaceContract.createPort(auth),
-        show:view=>{
+         show:view=>{
           if(!dialog.open)return;
+          workspacePage=view.page;workspaceId=view.sessionId??undefined;
           body.innerHTML=RealWorkspace.render(view);
           dialog.setAttribute('aria-labelledby','real-workspace-title');
         }});
@@ -77,11 +78,15 @@ if(typeof document!=='undefined'){
     },
     show(view){
       const ready=view.status==='signedIn',unavailable=view.status==='unavailable',unverified=view.status==='verificationRequired';
-      if(ready){
-        if(!dialog.open)dialog.showModal();
-         if(view.mode==='admin'&&workspacePage==='home')workspacePage='administration';
-         void workspace.open(workspacePage,workspaceId);return;
-      }
+       if(ready){
+         if(!dialog.open)dialog.showModal();
+          if(workspaceRevision!==accountAuth.accountRevision){
+            workspaceRevision=accountAuth.accountRevision;
+            workspacePage=view.mode==='admin'?'administration':'home';workspaceId=undefined;
+          }
+          void workspace.open(workspacePage,workspaceId);return;
+       }
+       workspaceRevision=undefined;workspacePage='home';workspaceId=undefined;
       const title=unavailable?'Account access unavailable':unverified?'Verify your email':view.mode==='signup'?'Create your SmartHatch account':view.mode==='admin'?'Admin sign in':'Log in to SmartHatch';
       const fields=ready||unavailable||unverified?'':`<form id="real-auth-form">
         <div class="field"><label for="real-email">Email</label><input id="real-email" name="email" type="email" maxlength="254" autocomplete="email" required></div>
@@ -115,13 +120,22 @@ if(typeof document!=='undefined'){
       workspacePage='detail';workspaceId=el.dataset.workspaceSession;
       void workspace?.open(workspacePage,workspaceId);
     }else if(el.hasAttribute('data-workspace-refresh'))void workspace?.open(workspacePage,workspaceId);
-    else if(el.hasAttribute('data-accept-invitation'))void workspace?.perform('accept',{id:el.dataset.acceptInvitation});
+     else if(el.hasAttribute('data-access-history-refresh'))void workspace?.loadHistory();
+     else if(el.hasAttribute('data-read-notification'))void workspace?.perform('markRead',{id:el.dataset.readNotification});
+     else if(el.hasAttribute('data-open-notification')){
+       const approve=el.dataset.approve;
+       void workspace?.openNotification(el.dataset.openNotification,approve===undefined?undefined:approve==='true');
+     }
+     else if(el.hasAttribute('data-accept-invitation')){
+       if(globalThis.confirm?.('Accept this invitation to monitor the shared incubation?'))
+         void workspace?.perform('accept',{id:el.dataset.acceptInvitation});
+     }
     else if(el.hasAttribute('data-revoke-monitor')){
       if(globalThis.confirm?.('Remove this monitor’s access to your incubation?'))
         void workspace?.perform('revoke',{id:el.dataset.revokeMonitor});
     }else if(el.hasAttribute('data-review-result')){
       const approve=el.dataset.approve==='true';
-      if(globalThis.confirm?.(approve?'Approve this saved hatch result? This completes the cloud record, not a physical Stop.':'Disapprove this result and return it to the monitor?'))
+       if(globalThis.confirm?.(approve?`Approve the saved count of ${el.dataset.count} hatched eggs? This completes the cloud record, not a physical Stop.`:`Disapprove the saved count of ${el.dataset.count} hatched eggs and return it to the monitor?`))
         void workspace?.perform('review',{id:el.dataset.reviewResult,approve});
     }
     else if(el.hasAttribute('data-motion-toggle')){
@@ -150,8 +164,8 @@ if(typeof document!=='undefined'){
     const data=new FormData(event.target);
     void controller.submit({email:data.get('email'),password:data.get('password'),confirm:data.get('confirm')});
   });
-  dialog.addEventListener('close',()=>{
-    controller.close();workspace?.clear();body.innerHTML='';
+   dialog.addEventListener('close',()=>{
+     controller.close();workspace?.clear();workspacePage='home';workspaceId=undefined;body.innerHTML='';
   });
   document.addEventListener('visibilitychange',()=>accountAuth?.checkSession());
   window.addEventListener('pageshow',()=>accountAuth?.checkSession());
