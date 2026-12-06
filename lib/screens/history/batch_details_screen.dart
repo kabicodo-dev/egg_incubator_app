@@ -135,7 +135,9 @@ class _BatchDetailsScreenState extends State<BatchDetailsScreen> {
 
   // The reading is batch-scoped now, but the screen still does not promote it
   // to Actual: source clock/freshness and sensor validity are separate facts.
-  // Do not promote it (or a target) to Actual.
+  // A missing row is not evidence of sensor failure; the reason (power, Wi-Fi,
+  // link, backlog or sensor) is unknown. Do not promote it (or a target) to
+  // Actual.
   ActualReadingSnapshot get _batchReading => ActualReadingSnapshot(
     state: _reading == null
         ? ActualReadingState.unavailable

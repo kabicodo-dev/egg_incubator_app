@@ -35,10 +35,12 @@ $guard$;
 -- ---------------------------------------------------------------------------
 create table if not exists public.trusted_devices (
   id uuid primary key default gen_random_uuid(),
-  device_id text not null unique,
+  device_id text not null unique
+    check (char_length(device_id) between 1 and 128),
   hardware_key_hash text not null,
   enabled boolean not null default true,
-  firmware_version text,
+  firmware_version text
+    check (firmware_version is null or char_length(firmware_version) <= 64),
   created_at timestamptz not null default now(),
   disabled_at timestamptz,
   disabled_by uuid references auth.users(id)
@@ -80,7 +82,8 @@ create table if not exists public.incubation_sensor_readings (
   id bigserial primary key,
   session_id bigint not null references public.incubator_sessions(id),
   device_id uuid not null references public.trusted_devices(id),
-  sample_id text not null,
+  sample_id text not null
+    check (char_length(sample_id) between 1 and 128),
   temperature_c numeric,
   humidity_percent numeric,
   temperature_status text not null default 'unavailable'
@@ -90,9 +93,27 @@ create table if not exists public.incubation_sensor_readings (
   measured_at timestamptz,
   clock_status text not null default 'unknown'
     check (clock_status in ('synced', 'unsynced', 'unknown')),
-  firmware_version text,
+  firmware_version text
+    check (firmware_version is null or char_length(firmware_version) <= 64),
   received_at timestamptz not null default now(),
-  unique (device_id, sample_id)
+  unique (device_id, sample_id),
+  constraint incubation_sensor_readings_temperature_chk check (
+    (
+      temperature_status = 'valid'
+      and temperature_c is not null
+      and temperature_c::text not in ('NaN', 'Infinity', '-Infinity')
+    )
+    or (temperature_status <> 'valid' and temperature_c is null)
+  ),
+  constraint incubation_sensor_readings_humidity_chk check (
+    (
+      humidity_status = 'valid'
+      and humidity_percent is not null
+      and humidity_percent::text not in ('NaN', 'Infinity', '-Infinity')
+      and humidity_percent between 0 and 100
+    )
+    or (humidity_status <> 'valid' and humidity_percent is null)
+  )
 );
 
 create index if not exists incubation_sensor_readings_session_idx
@@ -108,7 +129,8 @@ create index if not exists incubation_sensor_readings_sample_idx
 -- ---------------------------------------------------------------------------
 create table if not exists public.ingest_nonces (
   device_id uuid not null references public.trusted_devices(id),
-  nonce text not null,
+  nonce text not null
+    check (char_length(nonce) between 8 and 64),
   consumed_at timestamptz not null default now(),
   primary key (device_id, nonce)
 );
@@ -172,15 +194,25 @@ create policy "ingest_nonces_select_none"
 -- ---------------------------------------------------------------------------
 -- 6. Grants — clients get SELECT only; all writes go through service_role
 -- ---------------------------------------------------------------------------
+-- Revoke PUBLIC as well as the named client roles. Table REVOKE is not a
+-- universal reset, so the sequence is handled explicitly too.
+revoke all on public.trusted_devices,
+             public.device_batch_links,
+             public.incubation_sensor_readings,
+             public.ingest_nonces
+  from public;
 revoke all on public.trusted_devices,
              public.device_batch_links,
              public.incubation_sensor_readings,
              public.ingest_nonces
   from anon, authenticated;
+revoke all on sequence public.incubation_sensor_readings_id_seq
+  from public, anon, authenticated;
 
 -- Column-level grants only. Table-level SELECT would also expose
--- trusted_devices.hardware_key_hash (a future credential verifier) and the
--- admin uuid columns on device_batch_links to every authenticated client.
+-- trusted_devices.hardware_key_hash (a backend-only credential verifier) and
+-- the admin uuid columns on device_batch_links to every authenticated client.
+-- Do not add hardware_key_hash to any client grant.
 grant select (id, device_id, enabled, firmware_version, created_at, disabled_at)
   on public.trusted_devices to authenticated;
 grant select (id, device_id, session_id, authorized_at, revoked_at)
@@ -195,6 +227,7 @@ grant usage, select on sequence public.incubation_sensor_readings_id_seq to serv
 
 -- ============================================================================
 -- ROLLBACK (emergency manual only)
--- DROP POLICY ... / DROP TABLE ... in reverse order.
--- Legacy public.sensor_readings is unaffected.
+-- Once readings exist, use a reviewed data-preserving recovery plan. Do not
+-- drop these tables as a routine rollback. Legacy public.sensor_readings is
+-- unaffected.
 -- ============================================================================

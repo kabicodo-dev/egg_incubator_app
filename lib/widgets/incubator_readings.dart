@@ -100,7 +100,7 @@ class ActualReadingSnapshot {
     ActualReadingState.unknown =>
       'The app cannot check when this reading was taken.',
     ActualReadingState.unavailable =>
-      'No current reading. Check the incubator and the connection.',
+      'No current reading. Reason unknown; check the incubator and the connection.',
     ActualReadingState.disconnected =>
       'Check the Bluetooth connection. The incubator may still be running.',
   };

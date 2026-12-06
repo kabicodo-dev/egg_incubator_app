@@ -128,4 +128,16 @@ void main() {
       'Reading time unavailable',
     );
   });
+
+  testWidgets('missing reading says reason unknown, not sensor failure', (
+    tester,
+  ) async {
+    await show(
+      tester,
+      const ActualReadingSnapshot(state: ActualReadingState.unavailable),
+    );
+    expect(text(tester, 'reading-status-label'), 'Reading unavailable');
+    expect(find.textContaining('Reason unknown'), findsOneWidget);
+    expect(find.textContaining('sensor failed'), findsNothing);
+  });
 }

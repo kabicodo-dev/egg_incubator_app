@@ -12,8 +12,18 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:egg_incubator_app/services/supabase_service.dart';
 
+const _validReading = <String, dynamic>{
+  'temperature_c': 37.5,
+  'humidity_percent': 55,
+  'temperature_status': 'valid',
+  'humidity_status': 'valid',
+  'measured_at': '2026-12-03T10:00:00.000Z',
+  'received_at': '2026-12-03T10:00:30.000Z',
+};
+
 class _RecordingApi extends http.BaseClient {
   final List<http.Request> requests = [];
+  Map<String, dynamic>? readingRow = _validReading;
 
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
@@ -21,17 +31,11 @@ class _RecordingApi extends http.BaseClient {
     requests.add(row);
 
     if (row.url.path.contains('incubation_sensor_readings')) {
-      // A single object satisfies maybeSingle() (object+json Accept).
+      // A single object satisfies maybeSingle() (object+json Accept). A null
+      // fixture returns an empty array so the no-reading path is exercised.
       return _reply(
         row,
-        jsonEncode({
-          'temperature_c': 37.5,
-          'humidity_percent': 55,
-          'temperature_status': 'valid',
-          'humidity_status': 'valid',
-          'measured_at': '2026-12-03T10:00:00.000Z',
-          'received_at': '2026-12-03T10:00:30.000Z',
-        }),
+        readingRow == null ? '[]' : jsonEncode(readingRow),
       );
     }
     return _reply(row, '[]');
@@ -83,9 +87,12 @@ void main() {
     );
   });
 
-  setUp(() => api.requests.clear());
+  setUp(() {
+    api.requests.clear();
+    api.readingRow = _validReading;
+  });
 
-  test('selects only approved status fields for a batch-scoped session', () async {
+  test('selects only the reviewed status and time fields', () async {
     final reading = await SupabaseService().getLatestReading(
       sessionId: 1,
     );
@@ -97,7 +104,7 @@ void main() {
     expect(
       request.url.queryParameters['select'],
       'temperature_c,humidity_percent,temperature_status,humidity_status,measured_at,received_at',
-      reason: 'only the approved status fields are requested',
+      reason: 'only the reviewed status and time fields are requested',
     );
     expect(
       request.url.queryParameters['session_id'],
@@ -106,11 +113,41 @@ void main() {
     );
     expect(
       request.url.queryParameters.keys,
+      isNot(contains('eq.session_id')),
+      reason: 'PostgREST filter values belong in the session_id key',
+    );
+    expect(
+      request.url.queryParameters.keys,
       isNot(contains('id')),
       reason: 'the row id is never requested',
     );
     expect(reading?['temperature_c'], 37.5);
     expect(reading?['humidity_percent'], 55);
+  });
+
+  test('uses the requested batch id, never a global latest query', () async {
+    await SupabaseService().getLatestReading(sessionId: 42);
+
+    final request = api.requests.singleWhere(
+      (r) => r.url.path.contains('incubation_sensor_readings'),
+    );
+    expect(
+      request.url.queryParameters['session_id'],
+      'eq.42',
+      reason: 'the caller account/batch switch must change the filter',
+    );
+  });
+
+  test('returns null when the batch has no reading', () async {
+    api.readingRow = null;
+
+    final reading = await SupabaseService().getLatestReading(sessionId: 1);
+
+    expect(reading, isNull);
+    final request = api.requests.singleWhere(
+      (r) => r.url.path.contains('incubation_sensor_readings'),
+    );
+    expect(request.url.queryParameters['session_id'], 'eq.1');
   });
 
   test('orders by received_at descending with limit 1 (server-side sort)',

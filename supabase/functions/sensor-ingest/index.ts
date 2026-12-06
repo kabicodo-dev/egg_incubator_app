@@ -58,10 +58,14 @@
 //
 // measured_at policy:
 //   X-Request-Timestamp must be within ±15 min of server time (replay window).
-//   measured_at (the sensor read time) may be up to 24 h in the past or 5 min
-//   in the future. Readings older than 24 h are rejected by design.
+//   measured_at must be a valid ISO-8601 UTC instant no more than 5 min in the
+//   future. A maximum accepted age is deliberately NOT enforced here: the
+//   proposed 24 h rejection rule has not been agreed, so an older valid sample
+//   is stored with its measured_at. Receipt time must not make it current.
 //
 // Retry behavior (documented; not exactly-once delivery):
+//   * A retry keeps the SAME sample_id and canonical content. Only the transport
+//     nonce, request timestamp and signature are regenerated.
 //   * Every retry MUST use a fresh nonce, fresh timestamp, and fresh signature.
 //     Reusing a nonce is rejected as a replay.
 //   * If this function records the nonce but the database insert then fails,
@@ -89,8 +93,9 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 const MAX_BODY_BYTES = 8192;
 const REQUEST_SKEW_SECONDS = 15 * 60;      // X-Request-Timestamp freshness window
-const MEASURED_AT_MAX_AGE_SECONDS = 24 * 60 * 60; // measured_at may be up to 24h old
 const MEASURED_AT_FUTURE_SKEW_SECONDS = 5 * 60;   // measured_at may be up to 5 min in the future
+// NOTE: there is intentionally no MEASURED_AT_MAX_AGE_SECONDS yet. The proposed
+// 24 h limit remains an open policy question; do not add a hidden rejection rule.
 const SUPPORTED_SCHEMA_VERSION = 1;
 const RATE_LIMIT_WINDOW_SECONDS = 60;
 const RATE_LIMIT_MAX = 60; // max accepted submissions per device per window
@@ -424,7 +429,8 @@ Deno.serve(async (req) => {
   const temperatureC = body.temperature_c;
   const humidityPercent = body.humidity_percent;
 
-  // Validate status fields (default to 'unavailable' if missing).
+  // A missing channel status is "reason unknown", not a confirmed fault.
+  // Default to 'unavailable' (never infer 'fault' from an absent field).
   const temperatureStatus = typeof body.temperature_status === 'string'
     ? body.temperature_status
     : 'unavailable';
@@ -466,13 +472,12 @@ Deno.serve(async (req) => {
     }
     measuredAt = body.measured_at as string;
     const measuredMs = Date.parse(measuredAt);
-    const ageMs = nowMs - measuredMs;
-    if (ageMs < -MEASURED_AT_FUTURE_SKEW_SECONDS * 1000) {
+    if (measuredMs - nowMs > MEASURED_AT_FUTURE_SKEW_SECONDS * 1000) {
       return jsonError('INVALID_REQUEST', 'measured_at is in the future.', 400);
     }
-    if (ageMs > MEASURED_AT_MAX_AGE_SECONDS * 1000) {
-      return jsonError('INVALID_REQUEST', 'measured_at is too old.', 400);
-    }
+    // No maximum-age rejection: the proposed 24 h rule is still unagreed.
+    // Older samples keep their measured_at so the reader can distinguish
+    // acquisition time from a recent upload.
   }
 
   // Validate clock_status.
