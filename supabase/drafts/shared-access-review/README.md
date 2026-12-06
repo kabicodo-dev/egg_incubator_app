@@ -1,5 +1,10 @@
 # Shared-access security review — NOT DEPLOYABLE
 
+- `access_history_read.sql`: apply after `workspace_read.sql` in the disposable
+  review only. D42 owner-only, sanitized persisted audit projection; raw audit
+  reads are revoked. Exact [v1 RPC and notification string-ID contract](../../../docs/contracts/SmartHatch_Access_History_Read_v1_LOCAL_REVIEW.md).
+  The WASM runner exercises its SQL assertions; this is not concurrency evidence.
+
 - `original_20261203090000_shared_access_hardening.sql`: withdrawn, unsafe
   unapplied candidate, preserved byte-for-byte (Git blob
   `3c57f459ec039ff7c0300fd7d7113ee78b173da7`). **Do not execute.**

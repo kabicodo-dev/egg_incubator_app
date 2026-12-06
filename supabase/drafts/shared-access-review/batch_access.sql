@@ -443,7 +443,7 @@ declare v_uid uuid := public.incubation_require_verified_uid();
         v_items jsonb; v_unread integer;
 begin
     select coalesce(jsonb_agg(jsonb_build_object(
-        'id',n.id,'session_id',n.session_id,'type',n.type,'payload',n.payload,
+        'id',n.id,'session_id',n.session_id::text,'type',n.type,'payload',n.payload,
         'action_state',n.action_state,'created_at',n.created_at)
         order by n.created_at desc,n.id),'[]'::jsonb)
     into v_items from (
@@ -470,7 +470,7 @@ begin
     where id=p_notification_id and recipient_user_id=v_uid returning * into n;
     if not found then raise exception 'not_found'; end if;
     -- Notification state never approves a result or changes membership/session.
-    return jsonb_build_object('id',n.id,'session_id',n.session_id,'type',n.type,
+    return jsonb_build_object('id',n.id,'session_id',n.session_id::text,'type',n.type,
         'payload',n.payload,'action_state',n.action_state,'created_at',n.created_at);
 end;
 $$;

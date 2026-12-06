@@ -147,3 +147,42 @@ test('approved monitor membership visibility masks only authorized peer projecti
   assert.match(batch, /m.status='active' and m.accepted_at is not null and m.role='monitor'/);
   assert.match(batch, /u.email_confirmed_at is not null and u.is_anonymous is false/);
 });
+test('history draft is opt-in owner-only read projection with closed privacy fields', () => {
+  const history = read('supabase/drafts/shared-access-review/access_history_read.sql');
+  const sql = history.replace(/--[^\n]*/g, '');
+  assert.match(sql, /disposable_local_review_required/);
+  assert.match(sql, /v_uid uuid := public.incubation_require_verified_uid\(\)/);
+  assert.match(sql, /if not public.incubation_is_owner\(p_session_id\)/);
+  assert.match(sql, /'api_version',1,'session_id',p_session_id::text,'events',v_events/);
+  assert.match(sql, /'id',a.id::text,'session_id',a.session_id::text/);
+  assert.match(sql, /order by a.created_at,a.id/);
+  assert.match(sql, /else 'other' end/);
+  assert.doesNotMatch(sql, /a\.detail|auth\.users|incubation_can_read/);
+  assert.doesNotMatch(sql, /\b(insert into|update\s+public\.|delete from|create table)\b/i);
+  assert.match(sql, /revoke all on table public.incubation_access_audit from public, anon, authenticated/);
+  assert.match(sql, /revoke select \(%I\), insert \(%I\), update \(%I\), references \(%I\)/);
+  assert.match(sql, /revoke all on function public.shared_list_access_history\(bigint\) from public, anon, authenticated/);
+  assert.match(sql, /grant execute on function public.shared_list_access_history\(bigint\) to authenticated/);
+});
+test('notification list and mark consistently emit lossless top-level session IDs', () => {
+  for (const name of ['shared_list_notifications', 'shared_mark_notification']) {
+    const start = batch.indexOf(`function public.${name}(`);
+    const body = batch.slice(start, batch.indexOf('$$;', start));
+    assert.match(body, /'session_id',n.session_id::text/, name);
+    assert.match(body, /'payload',n.payload/, name);
+    assert.match(body, /'type',n.type/, name);
+    assert.match(body, /recipient_user_id=v_uid/, name);
+    assert.doesNotMatch(body, /'session_id',n.session_id[,)]/, name);
+  }
+});
+test('WASM runner includes history grants/RLS/privacy and notification SQL assertions', () => {
+  const wasm = read('test/backend/shared_access_wasm_sql.mjs');
+  assert.match(wasm, /shared-access-review\/access_history_read.sql/);
+  assert.match(wasm, /sql\/shared_access_history_assertions.sql/);
+  const assertions = read('test/backend/sql/shared_access_history_assertions.sql');
+  for (const label of ['empty history never fabricated', 'raw audit including detail unavailable',
+    'RLS accepted monitor has no audit', 'notification recipients isolated',
+    'real result notification keeps durable result reference', 'begin read only;']) {
+    assert.ok(assertions.includes(label), label);
+  }
+});
