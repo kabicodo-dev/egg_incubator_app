@@ -1,12 +1,14 @@
 // P6.1 - ONE active incubation at a time, ONE fixed species per batch.
 //
 // Locks in the three enforcement layers of the one-active rule:
-//   1. the service pre-check (a running batch of ANY species refuses a new
-//      start before anything is written),
+//   1. the start RPC refuses a second active batch for the same owner before
+//      anything is returned (the pre-check is no longer a separate client
+//      write),
 //   2. the database unique-index mapping (a lost race between devices or
 //      tabs reads as the same farmer-friendly refusal, never a crash),
 //   3. the UI guards (the Start button cannot double-submit, and the setup
-//      screen blocks while a batch runs and guides the farmer to it).
+//      screen blocks while the caller's OWN batch runs and guides the farmer
+//      to it - a batch the user only monitors does not block their start).
 //
 // The egg-quantity rule stays untouched and still runs first.
 import 'dart:convert';

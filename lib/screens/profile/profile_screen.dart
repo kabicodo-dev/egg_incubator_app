@@ -123,7 +123,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       return;
     }
     try {
-      final active = await _service.getActiveSession();
+      final active = await _service.getOwnActiveSession();
       if (!mounted) return;
       final id = active?['id'];
       if (id is! int) {

@@ -171,7 +171,7 @@ class _IncubationSetupScreenState extends State<IncubationSetupScreen> {
   /// refuses through the service.
   Future<void> _checkActiveBatch() async {
     try {
-      final active = await SupabaseService().getActiveSession();
+      final active = await SupabaseService().getOwnActiveSession();
       if (mounted) {
         setState(() {
           _activeSession = active;

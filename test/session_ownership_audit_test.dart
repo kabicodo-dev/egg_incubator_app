@@ -316,6 +316,24 @@ void main() {
       expect(body['p_egg_type'], 'Chicken');
       expect(body['p_target_temperature'], 37.5);
     });
+
+    test('the one-active check is scoped to the caller\'s own batch', () async {
+      await Supabase.instance.client.auth
+          .setSession('fictional-test-refresh-token');
+
+      final own = await SupabaseService().getOwnActiveSession();
+      expect(own, isNull, reason: 'no staged owned batch');
+
+      final read = api.requests.last;
+      expect(read.method, 'GET');
+      expect(read.url.path, contains('incubator_sessions'));
+      expect(read.url.query, contains('status=eq.Active'));
+      expect(
+        read.url.query,
+        contains('owner_user_id=eq.00000000-0000-4000-8000-000000000001'),
+        reason: 'a monitored batch must not read as the caller\'s own',
+      );
+    });
   });
 
   group('SEC-04 completion guard', () {

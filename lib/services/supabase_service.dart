@@ -181,13 +181,42 @@ class SupabaseService {
   /// read back (rare): still a clean refusal, never a crash.
   Future<String> _lostRaceMessage() async {
     try {
-      final winner = await getActiveSession();
+      final winner = await getOwnActiveSession();
       if (winner != null) return activeBatchMessage(winner);
     } catch (_) {
       // Ignore: the generic sentence below is safe in every case.
     }
     return 'A new batch was just started on another screen. '
         'Open the current incubation before starting another one.';
+  }
+
+  /// The caller's OWN incubating batch.
+  ///
+  /// Shared access lets a monitor read someone else's batch, so a readable
+  /// [getActiveSession] is not the same thing as "my batch". Starting and
+  /// sharing are per owner and must ignore batches the user only monitors.
+  ///
+  /// When no user is signed in (widget tests, or an auth-gated screen reached
+  /// early) this falls back to [getActiveSession]; the server RPC still
+  /// rejects an unauthenticated start.
+  Future<Map<String, dynamic>?> getOwnActiveSession() async {
+    String? uid;
+    try {
+      uid = _client.auth.currentUser?.id;
+    } catch (_) {
+      uid = null;
+    }
+    if (uid == null) return getActiveSession();
+
+    final response = await _client
+        .from('incubator_sessions')
+        .select()
+        .eq('status', 'Active')
+        .eq('owner_user_id', uid)
+        .order('id', ascending: false)
+        .limit(1);
+    if (response.isEmpty) return null;
+    return response.first;
   }
 
   Future<List<Map<String, dynamic>>> getSessions() async {
