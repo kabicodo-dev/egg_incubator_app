@@ -1,8 +1,8 @@
 # Per-batch settings and shared access - apply plan (2026-12-06)
 
-Status: **CANDIDATE / NOT APPLIED.** This document is a runbook, not evidence
-that any hosted operation occurred. No migration was applied, no Edge Function
-was deployed, and no hosted Auth setting was changed.
+Status: **APPLIED to TEST 2026-12-06; MAIN NOT APPLIED.** Both migrations were
+applied to `smarthatch-test` and verified. The `sensor-ingest` Edge Function was
+**not** deployed, and no hosted Auth setting was changed. MAIN remains a plan.
 
 ## What is changing
 
@@ -26,10 +26,48 @@ Files:
 - `lib/services/supabase_service.dart` (`startIncubation`, session-scoped
   `updateActiveSettings`, `getOwnActiveSession`)
 
-## TEST (project `zbwntspdecngnicllwlw`)
+## TEST (project `zbwntspdecngnicllwlw`) - APPLIED
 
-Already applied: SHARE-01, SEC-01, SEC-04, SEC-05. Missing: SEC-06 and the new
-per-batch migration.
+Already applied before this change: SHARE-01, SEC-01, SEC-04, SEC-05.
+Applied on 2026-12-06: the per-batch migration, then SEC-06.
+
+Exact applied files and SHA-256:
+
+| File | SHA-256 |
+|------|---------|
+| `20261205000000_per_batch_settings_and_start_incubation.sql` | `D9F454DB4BFAE78BD497CA9EA1CE692AE5D3A9AE6DE67FF21ADC6A1CBA542FD4` |
+| `20261204000000_sec06_batch_scoped_sensor_readings.sql` | `0BFD9C935B1AD39C51F54C7AE00847C6560402E12F846FB39F27148C87A5964A` |
+
+The SEC-06 hash is the working-tree file as applied; it includes the
+uncommitted SEC-06/sensor-messaging edits that were present at apply time.
+
+`supabase db query --linked --project-ref <ref> -f <file>` requires the `--linked`
+flag with `--project-ref` in CLI 2.118. Intermittent
+`DbConfigConnectTempRoleError` / `ECONNRESET` responses were transient
+management-API failures and succeeded on retry.
+
+### Applied result
+
+- Preflight: singleton present, no `session_id`, 0 settings rows, 1 active
+  session, ownership and per-owner active index present, SEC-06 absent.
+- Per-batch migration: `session_id` added, singleton dropped,
+  `active_settings_session_uidx` created; only `active_settings_select_batch`
+  remains; `authenticated` has column `SELECT` only; `anon` has nothing;
+  `service_role` full; `incubation_claim_legacy_session` is
+  `postgres`/`service_role` only.
+- Two-user rollback-only test: both users started a batch; each saw exactly its
+  own settings (1) and zero of the other's; second active start returned
+  `active_batch_exists`; cross-owner settings update returned `not_authorized`;
+  the transaction rolled back and TEST data was unchanged (0 settings rows,
+  1 active session).
+- SEC-06: four tables exist with RLS; `authenticated` SELECT-only on
+  `incubation_sensor_readings`, no INSERT, no `hardware_key_hash` read; `anon`
+  no read; `service_role` insert allowed. All four tables still hold 0 rows.
+- `sensor-ingest` is **not deployed**, so no trusted ingestion is live yet.
+
+The runbook below is retained as the reproducible procedure. The remaining
+TEST step is the separately-approved Edge Function deployment and the monitor
+end-to-end path.
 
 ### Preflight (read-only)
 

@@ -8,11 +8,11 @@
 
 ## A. Overall Status
 
-**Status:** PLANNING — design decisions approved on November 30, 2026; RLS/database implementation not yet authorized. Authentication Revision 3 (app-level) is Implemented — Static Review Accepted — Local Flutter Validation Complete — Live Supabase Verification Pending.
+**Status:** IN PROGRESS — TEST schema implemented and verified through 2026-12-06 (SHARE-01, SEC-01, SEC-04, SEC-05, per-batch settings, SEC-06 tables). MAIN remains legacy and unapplied. App-level authentication Revision 3 is implemented; live Supabase authentication and end-to-end app verification remain pending.
 
 - All five GitHub issues (#48, #50, #51, #52, #56) remain open per existing reconciliation evidence.
-- No security implementation has been executed against TEST Supabase. The MAIN privilege-hardening REVOKE statements were manually executed against MAIN only (project suopuhgtwyqkpupzvdng) via the Supabase SQL Editor; the migration file itself was not applied through the Supabase migration mechanism.
-- App-level authentication source changes (Revision 3) have been made; no RLS/database security implementation has been executed against TEST Supabase.
+- **Superseded statement (kept for history):** earlier revisions said no security implementation had been executed against TEST. That is no longer true: TEST now has SHARE-01, the December SEC-01/SEC-04/SEC-05 hardening, the per-batch settings migration, and the SEC-06 tables. The MAIN privilege-hardening REVOKE statements remain manual-only; the migration file was not applied through the migration mechanism.
+- App-level authentication source changes (Revision 3) have been made. TEST database enforcement is applied; hosted Auth settings, app E2E, monitor end-to-end and MAIN remain pending.
 - The migration file `supabase/migrations/20261130110000_privilege_hardening.sql` exists but was not applied through the migration system; its two REVOKE statements were manually executed on MAIN; this document records that work.
 - The November 30, 2026 authorization model is a design approval only, not implementation authorization.
 - Authentication Revision 3 (app-level auth service, AuthGate wiring, anonymous-session handling, concurrency protection, and tests) is Implemented — Static Review Accepted — Local Flutter Validation Complete — Live Supabase Verification Pending. Local Flutter analysis and tests were executed on November 30, 2026 (analyzer: 10 informational findings only, no warnings or errors; complete Flutter test suite 589/589 passed). Real Supabase authentication behavior was not verified; live Supabase verification remains pending.
@@ -162,7 +162,7 @@ desktop-only.
 - `flutter analyze --no-pub lib test` clean; full suite 591/591 passed.
 - Evidence: `docs/security/2026-12-03-test-owner-authorization.md`.
 
-**2026-12-06 — per-batch settings supersede Proposal 2 (candidate, NOT applied):**
+**2026-12-06 — per-batch settings supersede Proposal 2 (APPLIED to TEST):**
 
 - The global `active_settings_singleton` index is incompatible with SEC-01:
   it allows exactly one settings row for the whole database, while SEC-01 makes
@@ -181,16 +181,40 @@ desktop-only.
   singleton-recovery path and its characterization tests were removed.
 - The same migration ports the reviewed result guards: owner-only approval,
   one completion of an `Active` batch, and `eggs_hatched <= egg_quantity`.
-- This is the candidate for TEST, then MAIN. It is **not applied** to either
-  project and the Flutter change is not pushed.
 - This formally supersedes the "one global settings row" part of SEC-04
   Proposal 2. The completion guard (Proposal 1) is unchanged.
+
+**2026-12-06 — applied to TEST (`smarthatch-test`, `zbwntspdecngnicllwlw`):**
+
+- Applied with `supabase db query -f <file> --project-ref zbwntspdecngnicllwlw`,
+  **not** `supabase db push` (hosted migration history is absent/empty).
+- Applied file hash (SHA-256):
+  `D9F454DB4BFAE78BD497CA9EA1CE692AE5D3A9AE6DE67FF21ADC6A1CBA542FD4`.
+- Read-only post-apply checks: `active_settings.session_id` present;
+  `active_settings_singleton` gone; `active_settings_session_uidx` present;
+  only `active_settings_select_batch` remains
+  (`session_id IS NOT NULL AND incubation_can_read(session_id)`);
+  `authenticated` has column `SELECT` only (no INSERT/UPDATE, including the
+  SEC-01 column grants); `anon` has no table or column privileges;
+  `service_role` keeps full access. `incubation_claim_legacy_session` is
+  executable only by `postgres`/`service_role`; the other new helpers are
+  executable by `authenticated`/`service_role`.
+- Rollback-only two-user test passed with no committed rows: two verified users
+  each started a batch; each saw exactly its own settings row (1) and none of
+  the other's (0); a second active start for user 1 was refused with
+  `active_batch_exists`; user 1's cross-owner `update_incubation_settings` was
+  refused with `not_authorized`.
+- Post-test data check unchanged: 0 `active_settings` rows, 1 active session,
+  0 rows in `incubation_sensor_readings` / `trusted_devices` /
+  `device_batch_links` / `ingest_nonces`.
+- MAIN is still unapplied; the Flutter branch is not pushed.
+- Evidence: `docs/security/2026-12-06-per-batch-settings-apply-plan.md`.
 
 ### #52 — SEC-05 sensor-ingestion security
 
 | Field | Value |
 |-------|-------|
-| Status | PLANNING / IN PROGRESS — SEC-06 candidate written and locally verified; not applied or deployed |
+| Status | IN PROGRESS — SEC-06 schema applied to TEST; Edge Function not deployed; MAIN unapplied |
 | Corresponding task | SEC-05 |
 | Scope | Sensor-ingestion security |
 
@@ -225,6 +249,25 @@ desktop-only.
   authorization+insert, MAIN applicability (SHARE-01 is TEST-only), and
   `ingest_nonces` retention.
 - Evidence: `supabase/drafts/ROUND-49_SEC06_IMPLEMENTATION_REVIEW.md`.
+
+**2026-12-06 — SEC-06 schema applied to TEST (Edge Function still undeployed):**
+
+- Applied
+  `supabase/migrations/20261204000000_sec06_batch_scoped_sensor_readings.sql`
+  to `smarthatch-test` with `supabase db query -f`, after the per-batch
+  settings migration. Applied file hash (SHA-256):
+  `0BFD9C935B1AD39C51F54C7AE00847C6560402E12F846FB39F27148C87A5964A`.
+  This hash covers the working-tree file as applied; the uncommitted
+  SEC-06/sensor-messaging edits present at apply time are part of it.
+- Read-only post-apply checks: `trusted_devices`, `device_batch_links`,
+  `incubation_sensor_readings` and `ingest_nonces` exist with RLS enabled;
+  `authenticated` can `SELECT` `incubation_sensor_readings` but cannot
+  `INSERT`; `authenticated` cannot read `trusted_devices.hardware_key_hash`;
+  `anon` cannot read `incubation_sensor_readings`; `service_role` can insert.
+- **The `sensor-ingest` Edge Function was not deployed.** Until it is deployed
+  with the SEC-06 configuration/secrets, no trusted ingestion writes occur and
+  the new tables stay empty. That deployment requires separate approval.
+- MAIN remains unapplied; SHARE-01 is TEST-only.
 
 ### #56 — SEC-01 architecture and authorization design
 
@@ -325,7 +368,7 @@ Same seven rules and seven preserved constraints as listed under #56 above. Thes
 | G-7 | SEC-01 RLS implementation authorized | Pending |
 | G-8 | SEC-03 rotate-or-accept team decision (after SEC-01 implementation + verification) | Pending |
 | G-9 | SEC-04 `completeSession()` guard implemented | Implemented and verified — Proposal 1 targeted tests passed (30/30: `session_ownership_audit_test.dart` 9/9, `active_batch_finish_test.dart` 21/21) |
-| G-10 | SEC-04 `active_settings` singleton constraint | SUPERSEDED 2026-12-06 — the global singleton is replaced by per-batch `active_settings.session_id`; candidate migration written, not applied. Original Proposal 2 had been applied to MAIN. |
+| G-10 | SEC-04 `active_settings` singleton constraint | SUPERSEDED 2026-12-06 — the global singleton is replaced by per-batch `active_settings.session_id`; applied to TEST, MAIN pending. Original Proposal 2 had been applied to MAIN. |
 
 **Rule:** Approval to investigate does not authorize implementation. Each gate requires explicit user/go-ahead before implementation begins.
 
@@ -337,8 +380,8 @@ Same seven rules and seven preserved constraints as listed under #56 above. Thes
 |-------|------|--------|----------------|-----------|
 | #48 | SEC-01 RLS hardening | IN PROGRESS - TEST verified 2026-12-03 | TEST owner-only matrix applied: verified-email owner checks, owner-only completion, owner-owned `active_settings`, verified-only reads. MAIN not migrated; SHARE-01 baseline missing from repo. | G-6, G-7 |
 | #50 | SEC-03 key exposure and rotation | PLANNING — exposure assessment complete | Historical exposure documented (commit `0d25b17`, untracked `.env`, tracked `.env.example`); finalized assessment P-1–P-5 resolved, anon key, no privileged exposure confirmed (see .kilo/plans/1796092666651-smarthatch-repository-exposure-assessment.md) | G-8 |
-| #51 | SEC-04 `completeSession()` guard | VERIFIED for Proposal 1; Proposal 2 (global singleton) SUPERSEDED 2026-12-06 | `completeSession()` requires `status = 'Active'`; throws `SessionNotActiveException` on zero affected rows. TEST: verified-owner + `Active -> Completed` policy, column-level UPDATE grants, DELETE denied, reopen denied. The global `active_settings_singleton` is replaced by per-batch `active_settings.session_id`; candidate migration written, not applied. Full suite 636/636; analyzer clean. | G-9, G-10 |
-| #52 | SEC-05 sensor-ingestion security | PLANNING / IN PROGRESS — trusted ingestion design remains outstanding | `C-4` revoked `INSERT` on `public.sensor_readings` for `anon` and `authenticated` on MAIN and TEST — a mitigation, not proof of completion. Trusted sensor-ingestion path remains outstanding. | Requires confirmation |
+| #51 | SEC-04 `completeSession()` guard | VERIFIED for Proposal 1; Proposal 2 (global singleton) SUPERSEDED 2026-12-06 | `completeSession()` requires `status = 'Active'`; throws `SessionNotActiveException` on zero affected rows. TEST: verified-owner + `Active -> Completed` policy, column-level UPDATE grants, DELETE denied, reopen denied. The global `active_settings_singleton` is replaced by per-batch `active_settings.session_id`, applied to TEST 2026-12-06; MAIN pending. Full suite 640/640; analyzer clean. | G-9, G-10 |
+| #52 | SEC-05 sensor-ingestion security | IN PROGRESS — SEC-06 schema applied to TEST; Edge Function undeployed; trusted ingestion design still outstanding | `C-4` revoked `INSERT` on `public.sensor_readings` for `anon` and `authenticated` on MAIN and TEST — a mitigation, not proof of completion. SEC-06 tables (`trusted_devices`, `device_batch_links`, `incubation_sensor_readings`, `ingest_nonces`) now exist on TEST and client writes are denied, but `sensor-ingest` is not deployed and MAIN is unapplied. | Deployment approval; MAIN plan |
 | #56 | SEC-01 architecture + authorization design | PLANNING (design approved); app-level auth Implemented — Static Review Accepted — Local Flutter Validation Complete — Live Supabase Verification Pending | 7-point model approved Nov 30, 2026; Revision 3 auth static review accepted; local Flutter validation complete (analyzer: 10 informational findings only, no warnings/errors; complete suite 589/589 passed); live Supabase verification pending | G-6 |
 
 ---

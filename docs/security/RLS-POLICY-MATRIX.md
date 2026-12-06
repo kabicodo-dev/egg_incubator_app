@@ -1,10 +1,11 @@
 # RLS policy and grant matrix - TEST (SEC-01 / #48)
 
 Status: TEST implementation record. MAIN is not covered.
-Captured: 2026-12-03 from `smarthatch-test` (`zbwntspdecngnicllwlw`).
-Scope: the five SHARE-01 tables plus the four legacy tables
+Captured: 2026-12-03 from `smarthatch-test` (`zbwntspdecngnicllwlw`);
+updated 2026-12-06 after the per-batch settings and SEC-06 application.
+Scope: the five SHARE-01 tables, the four legacy tables
 (`incubator_sessions`, `active_settings`, `sensor_readings`,
-`incubator_presets`).
+`incubator_presets`), and the SEC-06 ingestion tables.
 
 This matrix is descriptive evidence of the applied state, not a deployment
 approval. It matches the migrations below when applied in order:
@@ -14,11 +15,13 @@ approval. It matches the migrations below when applied in order:
 3. `20261202000001_sec04_session_completion_column_privileges.sql`
 4. `20261203000000_sec04_owner_completion_guard.sql`
 5. `20261203000100_sec01_authorization_hardening.sql`
+6. `20261205000000_per_batch_settings_and_start_incubation.sql` (applied 2026-12-06)
+7. `20261204000000_sec06_batch_scoped_sensor_readings.sql` (applied 2026-12-06)
 
-**Not applied (candidate, 2026-12-06):**
-`20261205000000_per_batch_settings_and_start_incubation.sql` replaces the
-global settings singleton with one row per batch. The matrix below still
-describes the applied TEST state.
+The per-batch migration drops the global settings singleton and replaces it with
+one settings row per batch. The SEC-06 migration creates the ingestion tables and
+its Edge Function (`sensor-ingest`) is **not deployed**; the tables accept only
+`service_role` inserts.
 
 ## Roles
 
@@ -44,7 +47,7 @@ non-participant even if a row links to it.
 | Table | anon | authenticated | owner | monitor | service_role |
 |-------|------|---------------|-------|---------|--------------|
 | `incubator_sessions` | - | R (own/monitored), I (own), U (completion columns) | R, I, U Active->Completed | R | all |
-| `active_settings` | - | R, I, U (owner columns) | R, I, U | R | all |
+| `active_settings` | - | R, RPC | R, RPC | R | all |
 | `sensor_readings` | - | R | R | R | all |
 | `incubator_presets` | - | R | R | R | all |
 | `incubation_ownership` | - | R (own sessions) | R | - | all |
@@ -53,11 +56,12 @@ non-participant even if a row links to it.
 | `incubation_notifications` | - | R (own rows) | R | R | all |
 | `incubation_access_audit` | - | - | R | - | all |
 
-Column-level `UPDATE` grants narrow the two writable tables:
+Column-level `UPDATE` grants narrow the one remaining client-writable table:
 
 - `incubator_sessions`: `status`, `end_date`, `eggs_hatched` only.
-- `active_settings`: `egg_type`, `target_temperature`, `target_humidity`,
-  `incubation_days` only. `owner_user_id` is not client-writable.
+- `active_settings`: no client `INSERT`/`UPDATE`/`DELETE`; `authenticated` has
+  column `SELECT` only. All writes go through
+  `start_incubation` / `update_incubation_settings`.
 
 ## Table detail
 
@@ -80,20 +84,16 @@ date/temperature, or deleting a batch fails. Owner approval through
 
 | Command | Policy | Rule |
 |---------|--------|------|
-| SELECT | `active_settings_select_verified` | `incubation_current_verified_email() IS NOT NULL` |
-| INSERT | `active_settings_insert_owner` | `owner_user_id = auth.uid() AND verified AND (incubation_is_active_session_owner() OR NOT incubation_has_active_session())` |
-| UPDATE | `active_settings_update_owner` | `owner_user_id = auth.uid() AND verified` (both `USING` and `WITH CHECK`) |
-| DELETE | none | no policy, no grant |
+| SELECT | `active_settings_select_batch` | `session_id IS NOT NULL AND incubation_can_read(session_id)` |
+| INSERT / UPDATE / DELETE | none | client grants revoked; writes are RPC-only |
 
-The `active_settings_singleton` unique index on `((1))` keeps at most one row.
-Trigger `active_settings_assign_owner_trg` stamps `owner_user_id = auth.uid()`
-on insert; `active_settings_lock_owner_trg` rejects changing it.
-
-**Pending change (candidate, not applied):** the per-batch migration drops the
-singleton and adds `session_id` + `active_settings_session_uidx`. SELECT becomes
-`session_id IS NOT NULL AND incubation_can_read(session_id)`; INSERT/UPDATE
-grants are revoked from `authenticated` and all settings writes move to the
-`start_incubation` / `update_incubation_settings` RPCs.
+Each settings row carries `session_id` (unique) and `owner_user_id`. The global
+`active_settings_singleton` index was dropped on 2026-12-06 and replaced by
+`active_settings_session_uidx`, so every batch has exactly one settings row.
+`start_incubation` creates the session, ownership row and settings row in one
+transaction; `update_incubation_settings` edits only the caller-owned batch.
+The owner-lock trigger and null-to-value owner claim remain, but clients cannot
+reach them directly because the table grants are read-only.
 
 ### `sensor_readings`
 
@@ -111,6 +111,22 @@ access.
 |---------|--------|------|
 | SELECT | `incubator_presets_select_verified` | `incubation_current_verified_email() IS NOT NULL` |
 | INSERT / UPDATE / DELETE | none | reference data; client writes revoked |
+
+### SEC-06 ingestion tables
+
+Applied to TEST on 2026-12-06. RLS is enabled on all four.
+
+| Table | authenticated | anon | service_role |
+|-------|---------------|------|--------------|
+| `incubation_sensor_readings` | R (owner/monitor via batch link) | - | all |
+| `trusted_devices` | - (no `hardware_key_hash` read) | - | all |
+| `device_batch_links` | R (owner) | - | all |
+| `ingest_nonces` | - | - | all |
+
+`authenticated` cannot `INSERT` `incubation_sensor_readings`; only
+`service_role` writes. The credential verifier column
+`trusted_devices.hardware_key_hash` is not selectable by clients. The
+`sensor-ingest` Edge Function that would write these tables is not deployed.
 
 ### `incubation_ownership`
 
@@ -163,6 +179,9 @@ the underlying tables grant `SELECT` only to `authenticated`.
 | `shared_review_result(result_id, approve, note)` | owner | approve (batch completed) or return a provisional result |
 | `shared_list_notifications(limit)` | recipient | list own notifications |
 | `shared_mark_notification(id, state)` | recipient | set `unread` / `read` / `actioned` / `dismissed` on own row |
+| `start_incubation(egg_type, quantity, start_date, temp, humidity, days)` | verified user | create session + ownership + settings atomically; one active batch per owner |
+| `update_incubation_settings(session_id, …)` | owner | rewrite only the caller-owned batch setpoints |
+| `incubation_claim_legacy_session(session_id, user_id)` | `postgres` / `service_role` | one-time claim of a legacy ownerless session |
 
 Helper functions used inside policies (`incubation_is_owner`,
 `incubation_is_active_monitor`, `incubation_can_read`,
@@ -202,6 +221,24 @@ only and are used by the settings policies.
   nine tables, and all 13 RLS policies target `authenticated` only. Anonymous
   callers therefore have no table read/write path, independent of the Auth
   sign-in setting.
+- **Per-batch settings application (read-only, 2026-12-06):** applied
+  `20261205000000_per_batch_settings_and_start_incubation.sql`
+  (SHA-256 `D9F454DB…542FD4`). Confirmed `session_id`, the unique session index
+  and the absence of `active_settings_singleton`; only
+  `active_settings_select_batch` remains; `authenticated` has column `SELECT`
+  only (no INSERT/UPDATE); `anon` has nothing; `service_role` keeps full
+  access. `incubation_claim_legacy_session` is `postgres`/`service_role` only.
+- **Two-user isolation (rollback-only, 2026-12-06):** two verified users each
+  started a batch; each read exactly its own settings (1) and zero of the
+  other's; a second active start returned `active_batch_exists`; a cross-owner
+  settings update returned `not_authorized`. The transaction ended in
+  `ROLLBACK`; TEST still had 0 settings rows and 1 active session afterwards.
+- **SEC-06 application (read-only, 2026-12-06):** applied
+  `20261204000000_sec06_batch_scoped_sensor_readings.sql`
+  (SHA-256 `0BFD9C93…5964A`). The four tables exist with RLS enabled;
+  `authenticated` cannot insert readings or read `hardware_key_hash`; `anon`
+  cannot read readings; `service_role` can insert. The Edge Function is not
+  deployed and all four tables still hold 0 rows.
 
 ## Deferred
 
