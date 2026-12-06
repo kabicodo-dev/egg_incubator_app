@@ -15,6 +15,11 @@ approval. It matches the migrations below when applied in order:
 4. `20261203000000_sec04_owner_completion_guard.sql`
 5. `20261203000100_sec01_authorization_hardening.sql`
 
+**Not applied (candidate, 2026-12-06):**
+`20261205000000_per_batch_settings_and_start_incubation.sql` replaces the
+global settings singleton with one row per batch. The matrix below still
+describes the applied TEST state.
+
 ## Roles
 
 | Role | Meaning |
@@ -83,6 +88,12 @@ date/temperature, or deleting a batch fails. Owner approval through
 The `active_settings_singleton` unique index on `((1))` keeps at most one row.
 Trigger `active_settings_assign_owner_trg` stamps `owner_user_id = auth.uid()`
 on insert; `active_settings_lock_owner_trg` rejects changing it.
+
+**Pending change (candidate, not applied):** the per-batch migration drops the
+singleton and adds `session_id` + `active_settings_session_uidx`. SELECT becomes
+`session_id IS NOT NULL AND incubation_can_read(session_id)`; INSERT/UPDATE
+grants are revoked from `authenticated` and all settings writes move to the
+`start_incubation` / `update_incubation_settings` RPCs.
 
 ### `sensor_readings`
 

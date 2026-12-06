@@ -162,6 +162,30 @@ desktop-only.
 - `flutter analyze --no-pub lib test` clean; full suite 591/591 passed.
 - Evidence: `docs/security/2026-12-03-test-owner-authorization.md`.
 
+**2026-12-06 — per-batch settings supersede Proposal 2 (candidate, NOT applied):**
+
+- The global `active_settings_singleton` index is incompatible with SEC-01:
+  it allows exactly one settings row for the whole database, while SEC-01 makes
+  settings owner-owned and owner-writable. A second verified owner can neither
+  insert nor update its own setpoints.
+- New forward migration
+  `supabase/migrations/20261205000000_per_batch_settings_and_start_incubation.sql`
+  adds `active_settings.session_id`, drops the global singleton, adds a unique
+  index on `session_id`, and scopes reads through `incubation_can_read`.
+- Settings writes become RPC-only: `start_incubation(...)` creates the session,
+  ownership row and settings row in one transaction (verified identity, 6–12
+  eggs, one active batch per owner); `update_incubation_settings(...)` edits only
+  the caller-owned batch.
+- `createSession` / `updateActiveSettings` in Flutter are replaced by
+  `startIncubation` / session-scoped `updateActiveSettings`; the obsolete
+  singleton-recovery path and its characterization tests were removed.
+- The same migration ports the reviewed result guards: owner-only approval,
+  one completion of an `Active` batch, and `eggs_hatched <= egg_quantity`.
+- This is the candidate for TEST, then MAIN. It is **not applied** to either
+  project and the Flutter change is not pushed.
+- This formally supersedes the "one global settings row" part of SEC-04
+  Proposal 2. The completion guard (Proposal 1) is unchanged.
+
 ### #52 — SEC-05 sensor-ingestion security
 
 | Field | Value |
@@ -301,7 +325,7 @@ Same seven rules and seven preserved constraints as listed under #56 above. Thes
 | G-7 | SEC-01 RLS implementation authorized | Pending |
 | G-8 | SEC-03 rotate-or-accept team decision (after SEC-01 implementation + verification) | Pending |
 | G-9 | SEC-04 `completeSession()` guard implemented | Implemented and verified — Proposal 1 targeted tests passed (30/30: `session_ownership_audit_test.dart` 9/9, `active_batch_finish_test.dart` 21/21) |
-| G-10 | SEC-04 `active_settings` singleton constraint | Implemented and verified — Proposal 2 settings-recovery tests passed (4/4); singleton unique index applied and verified on MAIN |
+| G-10 | SEC-04 `active_settings` singleton constraint | SUPERSEDED 2026-12-06 — the global singleton is replaced by per-batch `active_settings.session_id`; candidate migration written, not applied. Original Proposal 2 had been applied to MAIN. |
 
 **Rule:** Approval to investigate does not authorize implementation. Each gate requires explicit user/go-ahead before implementation begins.
 
@@ -313,7 +337,7 @@ Same seven rules and seven preserved constraints as listed under #56 above. Thes
 |-------|------|--------|----------------|-----------|
 | #48 | SEC-01 RLS hardening | IN PROGRESS - TEST verified 2026-12-03 | TEST owner-only matrix applied: verified-email owner checks, owner-only completion, owner-owned `active_settings`, verified-only reads. MAIN not migrated; SHARE-01 baseline missing from repo. | G-6, G-7 |
 | #50 | SEC-03 key exposure and rotation | PLANNING — exposure assessment complete | Historical exposure documented (commit `0d25b17`, untracked `.env`, tracked `.env.example`); finalized assessment P-1–P-5 resolved, anon key, no privileged exposure confirmed (see .kilo/plans/1796092666651-smarthatch-repository-exposure-assessment.md) | G-8 |
-| #51 | SEC-04 `completeSession()` guard | VERIFIED - Proposal 1 and Proposal 2 implemented; live TEST verified 2026-12-03 | `completeSession()` requires `status = 'Active'`; throws `SessionNotActiveException` on zero affected rows. TEST: verified-owner + `Active -> Completed` policy, column-level UPDATE grants, DELETE denied, reopen denied, `active_settings_singleton` applied. Full suite 591/591; analyzer clean. | G-9, G-10 |
+| #51 | SEC-04 `completeSession()` guard | VERIFIED for Proposal 1; Proposal 2 (global singleton) SUPERSEDED 2026-12-06 | `completeSession()` requires `status = 'Active'`; throws `SessionNotActiveException` on zero affected rows. TEST: verified-owner + `Active -> Completed` policy, column-level UPDATE grants, DELETE denied, reopen denied. The global `active_settings_singleton` is replaced by per-batch `active_settings.session_id`; candidate migration written, not applied. Full suite 636/636; analyzer clean. | G-9, G-10 |
 | #52 | SEC-05 sensor-ingestion security | PLANNING / IN PROGRESS — trusted ingestion design remains outstanding | `C-4` revoked `INSERT` on `public.sensor_readings` for `anon` and `authenticated` on MAIN and TEST — a mitigation, not proof of completion. Trusted sensor-ingestion path remains outstanding. | Requires confirmation |
 | #56 | SEC-01 architecture + authorization design | PLANNING (design approved); app-level auth Implemented — Static Review Accepted — Local Flutter Validation Complete — Live Supabase Verification Pending | 7-point model approved Nov 30, 2026; Revision 3 auth static review accepted; local Flutter validation complete (analyzer: 10 informational findings only, no warnings/errors; complete suite 589/589 passed); live Supabase verification pending | G-6 |
 

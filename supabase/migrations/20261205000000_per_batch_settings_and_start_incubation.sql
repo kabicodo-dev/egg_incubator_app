@@ -88,9 +88,15 @@ begin
   limit 1;
 
   if v_unlinked = 1 and v_session_id is not null then
-    update public.active_settings
-       set session_id = v_session_id
-     where session_id is null;
+    update public.active_settings a
+       set session_id = v_session_id,
+           owner_user_id = coalesce(
+             a.owner_user_id,
+             (select s.owner_user_id
+                from public.incubator_sessions s
+               where s.id = v_session_id)
+           )
+     where a.session_id is null;
   end if;
 end
 $link$;
@@ -136,6 +142,10 @@ create policy active_settings_select_batch
   );
 
 revoke all on public.active_settings from anon;
+-- SEC-01 granted UPDATE at column level, which a table-level REVOKE does not
+-- remove. Revoke the columns explicitly; RLS also has no UPDATE policy left.
+revoke update (egg_type, target_temperature, target_humidity, incubation_days)
+  on public.active_settings from authenticated;
 revoke insert, update, delete, truncate, references, trigger
   on public.active_settings from authenticated;
 grant select on public.active_settings to authenticated;
@@ -385,7 +395,7 @@ begin
   insert into public.incubator_sessions
     (egg_type, start_date, egg_quantity, temperature, status, owner_user_id)
   values
-    (p_egg_type, p_start_date, p_egg_quantity,
+    (p_egg_type, coalesce(p_start_date, now()::timestamp), p_egg_quantity,
      p_target_temperature, 'Active', v_uid)
   returning id into v_session_id;
 
@@ -431,6 +441,14 @@ begin
 
   if not public.incubation_is_owner(p_session_id) then
     raise exception 'not_authorized';
+  end if;
+
+  if p_egg_type is null or length(trim(p_egg_type)) = 0 then
+    raise exception 'invalid_species';
+  end if;
+
+  if p_incubation_days is null or p_incubation_days <= 0 then
+    raise exception 'invalid_incubation_days';
   end if;
 
   update public.active_settings

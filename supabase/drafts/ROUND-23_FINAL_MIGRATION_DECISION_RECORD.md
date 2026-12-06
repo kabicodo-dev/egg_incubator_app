@@ -208,3 +208,54 @@ Schema comparison alone does **not** establish production readiness or security.
 - Execution authorization (SQL / migration / hosted operation / app or credential changes): **NOT GRANTED**.
 - File modified by the amendment: this report only.
 - No database, hosted-project, or application change occurred.
+
+---
+
+## Documentation amendment record — 2026-12-06 (supersede)
+
+**Status: `SUPERSEDED — SHARED-ACCESS / PER-BATCH MODEL ADOPTED`**
+
+The 2026-11-26 architecture-only approval (retain four MAIN tables; do not
+promote the five TEST `incubation_*` tables; defer ownership/membership) is
+formally superseded for the fields below. The historical recommendation and
+approval text above are preserved unchanged so the evidence chain is not
+rewritten.
+
+**What changed and why**
+
+1. Kath's updated feature inventory requires shared access (owner + invited
+   monitors), per-batch ownership, and per-batch settings.
+2. The TEST baseline already contains the five `incubation_*` tables, the
+   ownership model, and the eight `shared_*` RPCs; the Flutter shared-access
+   screens/service were merged from the preserved branch.
+3. A global single settings row cannot serve two verified owners, so
+   `active_settings` becomes one row per batch (`session_id`).
+
+**Superseded fields**
+
+- "Do not promote the five TEST-only `incubation_*` tables" → **superseded**.
+  The ownership/membership model is adopted; the tables are part of the
+  forward TEST→MAIN chain.
+- "Do not promote TEST's ownership/membership policies, functions, triggers, or
+  per-owner active-session model" → **superseded** for the same scope.
+- "Future ownership, membership, and multi-incubator functionality require
+  separate review and authorization" → **satisfied** by the approved shared
+  access feature inventory.
+- "No new MAIN tables without a separate assessment" → **satisfied** by the
+  shared-access agreement and the TEST baseline replay evidence.
+
+**Preserved fields**
+
+- The machine-centric migration package is still **not** executed.
+- No optional CHECK constraints are introduced by this supersede alone.
+- Any actual TEST/MAIN application, Auth setting change, deployment, backup or
+  rollback still requires separate explicit execution authorization.
+
+**Implementation state**
+
+- Candidate migration:
+  `supabase/migrations/20261205000000_per_batch_settings_and_start_incubation.sql`.
+- Not applied to TEST or MAIN. No hosted operation was performed by this
+  amendment.
+- MAIN remains on the legacy permissive profile until the forward chain is
+  applied and verified.
