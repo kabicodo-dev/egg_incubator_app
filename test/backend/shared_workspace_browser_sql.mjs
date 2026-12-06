@@ -22,17 +22,25 @@ const context = vm.createContext({});
 vm.runInContext(source('design-concepts/smarthatch/workspace-contract.js') +
   '\nglobalThis.contract=SharedWorkspaceContract;', context);
 const decoder = context.contract;
+vm.runInContext(source('design-concepts/smarthatch/real-workspace.js') +
+  '\nglobalThis.workspaceFactory=RealWorkspace;', context);
 const owner = '00000000-0000-0000-0000-000000000001';
 const monitor = '00000000-0000-0000-0000-000000000002';
 const stranger = '00000000-0000-0000-0000-000000000003';
 const auth = {
   accountId: null,
+  status: 'signedIn',
+  accountRevision: 0,
+  subscribe: () => () => {},
   data: {
     getWorkspace: () => value('select public.shared_get_workspace() as value'),
     getSession: id => value('select public.shared_get_session($1::bigint) as value', [id]),
     listNotifications: () => value('select public.shared_list_notifications(50) as value'),
     listAccess: id => value('select public.shared_list_access($1::bigint) as value', [id]),
     listAccessHistory: id => value('select public.shared_list_access_history($1::bigint) as value', [id]),
+    reviewResult: (id, approve, note) => value(
+      'select public.shared_review_result($1::uuid,$2::boolean,$3::text) as value',
+      [id, approve, note ?? null]),
   },
 };
 const port = decoder.createPort(auth);
@@ -42,6 +50,7 @@ async function identity(uid) {
     JSON.stringify({ sub: uid }),
   ]);
   auth.accountId = uid;
+  auth.accountRevision++;
 }
 async function value(sql, params = []) {
   const { rows } = await db.query(sql, params);
@@ -82,10 +91,29 @@ try {
   assert.equal(record.statusText, 'Waiting for owner confirmation');
   assert.equal(record.results[0].eggs_hatched, 8);
   const resultId = record.results[0].id;
-  await identity(owner);
+  const inbox = await workspace(owner);
+  const pending = inbox.notifications.find(n => n.resultId === resultId);
+  assert.ok(pending);
+  assert.equal(pending.sessionId, '1');
+  assert.equal(pending.canReview, true);
   record = await detail('1');
   assert.equal(record.canReview, true);
-  await value('select public.shared_review_result($1::uuid,true,null) as value', [resultId]);
+  const views = [];
+  const controller = context.workspaceFactory.create({
+    auth, port, show: view => views.push(view),
+  });
+  await controller.open('notifications');
+  await controller.openNotification(pending.id, true);
+  assert.equal(views.at(-1).detail.id, '1');
+  assert.equal(views.at(-1).reviewTarget.resultId, resultId);
+  assert.equal(views.at(-1).historyStatus, 'ready');
+  await controller.perform('review', { id: resultId, approve: true });
+  assert.equal(views.at(-1).state, 'ready');
+  assert.match(views.at(-1).message, /Saved change confirmed/);
+  await controller.loadHistory();
+  assert.ok(views.at(-1).history.some(e => e.action === 'approve'));
+  assert.ok(!context.workspaceFactory.render(views.at(-1)).includes(owner));
+  controller.dispose();
   record = await detail('1');
   assert.equal(record.results[0].status, 'approved');
   assert.equal(record.canSubmit, false);
@@ -107,6 +135,8 @@ try {
   assert.equal(record.settings.target_temperature, 37.5);
   const access = await port.listAccess(largeId);
   assert.equal(access.session_id, largeId);
+  assert.ok((await port.listAccessHistory(largeId)).some(e =>
+    e.session_id === largeId && e.action === 'batch_settings_saved'));
 
   const invite = await value(
     "select public.shared_invite_monitor($1::bigint,'monitor@example.invalid') as value", [largeId]);
@@ -118,6 +148,7 @@ try {
   assert.equal(record.role, 'monitor');
   assert.equal(record.canManage, false);
   assert.equal(record.canReview, false);
+  await assert.rejects(port.listAccessHistory(largeId), /not_authorized/);
 
   await identity(owner);
   await value('select public.shared_revoke_monitor($1::uuid) as value',
@@ -125,7 +156,7 @@ try {
   records = await workspace(monitor);
   assert.ok(!records.records.some(r => r.id === largeId));
   await assert.rejects(detail(largeId), /not_authorized/);
-  console.log('PASS: real SQL -> browser decoder owner/monitor/isolation, result approval, exact bigint, settings, invite/accept/revoke.');
+  console.log('PASS: real SQL -> browser port/controller: owner/monitor scope, notification review/readback, private history, exact bigint, settings, invite/accept/revoke.');
   console.log('NOT RUN: independent connections, hosted Auth/email/PostgREST, Android/native/hardware.');
 } finally {
   await db.close();

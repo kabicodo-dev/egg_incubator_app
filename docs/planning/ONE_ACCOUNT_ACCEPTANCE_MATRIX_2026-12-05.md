@@ -46,6 +46,28 @@ Repeat after lane integration. This is stronger than separate handwritten fixtur
 tests but remains sequential local SQL; it is not hosted Auth/JWT/PostgREST,
 independent-connection concurrency, Android runtime, email or hardware evidence.
 
+Coordinator rerun after backend `8306602` and website `0c78f51`: **PASS**.
+The probe now drives the real website presentation port/controller from a
+notification into the matching owner result, saves approval through the actual
+local SQL RPC and verifies persisted readback and durable history. Monitor history
+reads are denied. All identities remain synthetic local fixture identities.
+
+Separate coordinator checks:
+
+- Backend static **22/22 passed** and all **11** sequential SQL files passed.
+- Website lane integration suite **116 passed** and Python static **5 passed**,
+  before the coordinator's additional narrow-layout regression.
+  Final coordinator website suite after that regression: **117 passed / 0 failed**.
+- Loopback browser verified visible real Admin entry, missing-config refusal,
+  and close behavior with no account request enabled.
+- Initial 320 px owner-detail layout overflowed in Administration navigation.
+  Scoped wrapping/minimum-size guards corrected it; all **six** owner-detail/
+  notifications iframe checks at **320/768/1440 px** passed afterward.
+  These used explicitly synthetic renderer inputs, not signed-in cloud records.
+  Console error query returned no messages.
+- Independent read-only backend and website reviews found no actionable defect.
+  Source review does not verify hosted SDK event ordering or concurrent review.
+
 ## Hosted execution gate — not executed
 
 Before any hosted test, obtain a separate reviewed plan covering:

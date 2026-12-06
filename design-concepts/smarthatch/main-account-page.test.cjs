@@ -97,6 +97,13 @@ test('main and preview have disjoint Auth scripts and no main simulator routes',
   assert.match(preview,/connect-src 'none'/);
   assert.match(read('app.js'),/STORE_KEY='smarthatch\.virtual\.accounts\.v1'/);
 });
+test('real workspace navigation and fields retain narrow-panel wrapping guards',()=>{
+  const css=read('account-page.css');
+  assert.match(css,/\.real-account-panel nav\s*\{[^}]*flex-wrap:\s*wrap/);
+  assert.match(css,/\.real-account-panel fieldset\s*\{[^}]*min-inline-size:\s*0/);
+  assert.match(css,/\.real-account-panel\s*\{[^}]*overflow-wrap:\s*anywhere/);
+  assert.match(css,/\.real-account-panel input\s*\{[^}]*max-width:\s*100%/);
+});
 test('all main/preview resources are explicit and default config is unavailable',()=>{
   for(const file of ['index.html','preview.html','public-config.js','main-account-page.js','account-page.css']){
     for(const script of ['serve-admin-preview.py','stage-day11.py'])
