@@ -232,6 +232,109 @@ end;
 $function$;
 
 -- ---------------------------------------------------------------------------
+-- 3b. Result integrity helpers (ported from the reviewed hardening draft)
+-- ---------------------------------------------------------------------------
+-- The baseline approval trigger completed ANY session on ANY approved result,
+-- whoever inserted it, and even when the session was already Completed. Only
+-- the owner may approve, and only a still-Active batch can be completed.
+create or replace function public.incubation_results_apply_approval()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $function$
+begin
+  if new.status <> 'approved' then
+    return new;
+  end if;
+
+  if tg_op = 'UPDATE' and old.status = 'approved' then
+    return new;
+  end if;
+
+  if auth.uid() is not null
+     and not public.incubation_is_owner(new.session_id) then
+    raise exception 'not_authorized';
+  end if;
+
+  if not exists (
+    select 1
+    from public.incubator_sessions s
+    where s.id = new.session_id
+      and s.status = 'Active'
+  ) then
+    raise exception 'invalid_state';
+  end if;
+
+  update public.incubator_sessions
+     set status       = 'Completed',
+         end_date     = coalesce(end_date, now()),
+         eggs_hatched = new.eggs_hatched
+   where id = new.session_id
+     and status = 'Active';
+
+  return new;
+end;
+$function$;
+
+-- Server-side egg-count bound: a result can never exceed the batch size.
+create or replace function public.incubation_results_validate_count()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $function$
+declare
+  v_quantity integer;
+begin
+  if new.eggs_hatched is null or new.eggs_hatched < 0 then
+    raise exception 'invalid_quantity';
+  end if;
+
+  select s.egg_quantity
+  into v_quantity
+  from public.incubator_sessions s
+  where s.id = new.session_id;
+
+  if v_quantity is not null and new.eggs_hatched > v_quantity then
+    raise exception 'invalid_quantity';
+  end if;
+
+  return new;
+end;
+$function$;
+
+drop trigger if exists incubation_results_validate_count_trg
+  on public.incubation_results;
+create trigger incubation_results_validate_count_trg
+before insert or update on public.incubation_results
+for each row execute function public.incubation_results_validate_count();
+
+-- Persist invitation expiry. Idempotent; safe for a scheduled job later.
+create or replace function public.incubation_expire_stale_invitations(
+  p_session_id bigint default null
+)
+returns integer
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $function$
+declare
+  v_count integer;
+begin
+  update public.incubation_memberships m
+     set status = 'expired'
+   where m.status = 'pending'
+     and m.expires_at is not null
+     and m.expires_at <= now()
+     and (p_session_id is null or m.session_id = p_session_id);
+
+  get diagnostics v_count = row_count;
+  return v_count;
+end;
+$function$;
+
+-- ---------------------------------------------------------------------------
 -- 4. Atomic start
 -- ---------------------------------------------------------------------------
 create or replace function public.start_incubation(
@@ -381,3 +484,12 @@ revoke all on function public.update_incubation_settings(
 grant execute on function public.update_incubation_settings(
   bigint, text, numeric, numeric, integer)
   to authenticated;
+
+revoke all on function public.incubation_results_apply_approval()
+  from public, anon, authenticated;
+revoke all on function public.incubation_results_validate_count()
+  from public, anon, authenticated;
+revoke all on function public.incubation_expire_stale_invitations(bigint)
+  from public, anon;
+grant execute on function public.incubation_expire_stale_invitations(bigint)
+  to authenticated, service_role;
