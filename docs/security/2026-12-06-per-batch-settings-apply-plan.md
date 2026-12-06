@@ -42,6 +42,11 @@ per-batch migration.
 
 ### Apply (one transaction where possible)
 
+Use `supabase db query -f <file> --project-ref <ref>` (CLI 2.118 has
+`db query`) or the dashboard SQL editor. Do **not** use `supabase db push`:
+the hosted migration history is absent/empty, so a push would try to replay the
+whole directory.
+
 1. Apply `20261205000000_per_batch_settings_and_start_incubation.sql`.
 2. Apply `20261204000000_sec06_batch_scoped_sensor_readings.sql`.
 3. Deploy `sensor-ingest` with its SEC-06 secrets/configuration.
