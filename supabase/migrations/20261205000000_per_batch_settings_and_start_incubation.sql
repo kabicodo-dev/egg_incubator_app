@@ -231,6 +231,15 @@ begin
     raise exception 'not_found';
   end if;
 
+  if exists (
+    select 1
+    from public.incubation_ownership o
+    where o.session_id = p_session_id
+      and o.owner_user_id <> p_owner_user_id
+  ) then
+    raise exception 'session_already_owned';
+  end if;
+
   update public.incubator_sessions
      set owner_user_id = p_owner_user_id
    where id = p_session_id;
@@ -238,6 +247,13 @@ begin
   insert into public.incubation_ownership (session_id, owner_user_id)
   values (p_session_id, p_owner_user_id)
   on conflict (session_id) do nothing;
+
+  -- The linked legacy settings row may predate ownership; stamp it too so the
+  -- batch and its setpoints agree on the owner.
+  update public.active_settings
+     set owner_user_id = p_owner_user_id
+   where session_id = p_session_id
+     and owner_user_id is null;
 end;
 $function$;
 
