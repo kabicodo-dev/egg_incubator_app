@@ -25,11 +25,23 @@ const decoder = context.contract;
 const owner = '00000000-0000-0000-0000-000000000001';
 const monitor = '00000000-0000-0000-0000-000000000002';
 const stranger = '00000000-0000-0000-0000-000000000003';
+const auth = {
+  accountId: null,
+  data: {
+    getWorkspace: () => value('select public.shared_get_workspace() as value'),
+    getSession: id => value('select public.shared_get_session($1::bigint) as value', [id]),
+    listNotifications: () => value('select public.shared_list_notifications(50) as value'),
+    listAccess: id => value('select public.shared_list_access($1::bigint) as value', [id]),
+    listAccessHistory: id => value('select public.shared_list_access_history($1::bigint) as value', [id]),
+  },
+};
+const port = decoder.createPort(auth);
 async function identity(uid) {
   await db.exec('reset role; set role authenticated;');
   await db.query("select set_config('request.jwt.claims',$1,false)", [
     JSON.stringify({ sub: uid }),
   ]);
+  auth.accountId = uid;
 }
 async function value(sql, params = []) {
   const { rows } = await db.query(sql, params);
@@ -37,11 +49,10 @@ async function value(sql, params = []) {
 }
 async function workspace(uid) {
   await identity(uid);
-  return decoder.workspace(await value('select public.shared_get_workspace() as value'), uid);
+  return port.getWorkspace();
 }
 async function detail(id) {
-  return decoder.session(await value(
-    'select public.shared_get_session($1::bigint) as value', [id]), id);
+  return port.getSession(id);
 }
 try {
   assert.match((await db.query('select version() as version')).rows[0].version,
@@ -53,6 +64,7 @@ try {
     'supabase/drafts/shared-access-review/containment.sql',
     'supabase/drafts/shared-access-review/batch_access.sql',
     'supabase/drafts/shared-access-review/workspace_read.sql',
+    'supabase/drafts/shared-access-review/access_history_read.sql',
   ]) await db.exec(source(path));
 
   let records = await workspace(owner);
@@ -93,6 +105,8 @@ try {
   record = await detail(largeId);
   assert.equal(record.settings.session_id, largeId);
   assert.equal(record.settings.target_temperature, 37.5);
+  const access = await port.listAccess(largeId);
+  assert.equal(access.session_id, largeId);
 
   const invite = await value(
     "select public.shared_invite_monitor($1::bigint,'monitor@example.invalid') as value", [largeId]);
