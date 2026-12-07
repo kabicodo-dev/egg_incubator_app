@@ -2,7 +2,9 @@
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import mimetypes
+import os
 import re
+import tempfile
 from urllib.parse import urlsplit
 
 SOURCE = Path(__file__).resolve().parent
@@ -30,6 +32,45 @@ for weight in ('Regular', 'Medium', 'SemiBold', 'Bold'):
 for name in ('smarthatch-overview.mp4', 'smarthatch-overview-poster.jpg',
              'smarthatch-actual-web.mp4', 'smarthatch-actual-poster.jpg'):
     PUBLIC[f'/media/{name}'] = SOURCE / 'media' / name
+
+# Local-only opt-in overlay for the real-account configuration path. The
+# tracked public-config.js stays the served default; nothing else changes.
+# SMARTHATCH_PUBLIC_CONFIG may point at exactly one generated config file that
+# resolves inside an allowed overlay root and outside the repository, so a
+# key/URL never has to be written into a tracked file. Unset keeps today's
+# behaviour byte-for-byte.
+CONFIG_OVERLAY_ENV = 'SMARTHATCH_PUBLIC_CONFIG'
+CONFIG_OVERLAY_ROOTS = (Path(tempfile.gettempdir()).resolve(),)
+CONFIG_MARKER = b'const REAL_ACCOUNT_CONFIG='
+
+
+def config_overlay():
+    """Resolve the external config file; None keeps the tracked null default."""
+    raw = os.environ.get(CONFIG_OVERLAY_ENV, '').strip()
+    if not raw:
+        return None
+    try:
+        resolved = Path(raw).expanduser().resolve()
+    except (OSError, RuntimeError):
+        raise SystemExit(CONFIG_OVERLAY_ENV + ' must be a readable file path.')
+    if not any(resolved == root or root in resolved.parents
+               for root in CONFIG_OVERLAY_ROOTS):
+        raise SystemExit(
+            CONFIG_OVERLAY_ENV + ' must resolve inside an allowed overlay root: '
+            + ', '.join(str(root) for root in CONFIG_OVERLAY_ROOTS))
+    if resolved == REPO or REPO in resolved.parents:
+        raise SystemExit(CONFIG_OVERLAY_ENV + ' must not be inside the repository.')
+    if not resolved.is_file():
+        raise SystemExit(CONFIG_OVERLAY_ENV + ' is not a file: ' + str(resolved))
+    if CONFIG_MARKER not in resolved.read_bytes():
+        raise SystemExit(CONFIG_OVERLAY_ENV
+                         + ' is not a generated public config: ' + str(resolved))
+    return resolved
+
+
+EXTERNAL_CONFIG = config_overlay()
+if EXTERNAL_CONFIG is not None:
+    PUBLIC['/public-config.js'] = EXTERNAL_CONFIG
 
 
 class Preview(BaseHTTPRequestHandler):
@@ -66,7 +107,19 @@ class Preview(BaseHTTPRequestHandler):
 
 
 if __name__ == '__main__':
-    print('Local main account landing: http://127.0.0.1:8767', flush=True)
-    print('Local simulator preview: http://127.0.0.1:8767/preview.html', flush=True)
-    print('Public allowlist only; null real config, no hosted connections.', flush=True)
-    ThreadingHTTPServer(('127.0.0.1', 8767), Preview).serve_forever()
+    try:
+        port = int(os.environ.get('SMARTHATCH_PREVIEW_PORT') or 8767)
+    except ValueError:
+        raise SystemExit('SMARTHATCH_PREVIEW_PORT must be an integer.')
+    server = ThreadingHTTPServer(('127.0.0.1', port), Preview)
+    bound = server.server_address[1]
+    print('Local main account landing: http://127.0.0.1:' + str(bound), flush=True)
+    print('Local simulator preview: http://127.0.0.1:' + str(bound) + '/preview.html', flush=True)
+    if EXTERNAL_CONFIG is None:
+        print('Public allowlist only; null real config, no hosted connections.', flush=True)
+    else:
+        print('Public allowlist only; external config overlay active: '
+              + str(EXTERNAL_CONFIG), flush=True)
+        print('Loopback only; allowlist unchanged; no hosted request is made.',
+              flush=True)
+    server.serve_forever()
