@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SmartHatch footer shot</title>
+<style>
+  html, body { margin: 0; background: #fff; }
+  #frame { display: block; border: 0; }
+</style>
+</head>
+<body>
+<iframe id="frame" src="/index.html" title="SmartHatch footer at the requested viewport"></iframe>
+<script>
+  const params = new URLSearchParams(location.search);
+  const w = Number(params.get('w')) || 1366;
+  const h = Number(params.get('h')) || 768;
+  const frame = document.getElementById('frame');
+  frame.style.width = w + 'px';
+  frame.style.height = h + 'px';
+
+  window.__ready = new Promise((resolve) => {
+    frame.addEventListener('load', () => setTimeout(resolve, 800), { once: true });
+  });
+
+  window.__shoot = async () => {
+    const d = frame.contentDocument;
+    const win = frame.contentWindow;
+    const footer = d.querySelector('.website-footer');
+    footer.scrollIntoView({ behavior: 'instant', block: 'start' });
+    await new Promise((r) => setTimeout(r, 2300));
+    const fh = Math.round(footer.getBoundingClientRect().height);
+    frame.style.height = fh + 'px';
+    await new Promise((r) => setTimeout(r, 300));
+    win.scrollTo({ top: footer.getBoundingClientRect().top + win.scrollY, left: 0, behavior: 'instant' });
+    await new Promise((r) => setTimeout(r, 500));
+    return {
+      w,
+      h,
+      footerHeight: fh,
+      footerTopAfterScroll: Math.round(footer.getBoundingClientRect().top),
+      iframeHeight: frame.getBoundingClientRect().height,
+      overflowX: d.documentElement.scrollWidth > d.documentElement.clientWidth,
+    };
+  };
+</script>
+</body>
+</html>
