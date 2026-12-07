@@ -5,27 +5,24 @@ branch `work/test-apk-20261206`. This is the real-account Flutter source,
 not an HTML/WebView simulator. No hosted requests, device operations, publication,
 downloads or installations were performed by this lane.
 
-## Result: BLOCKED — no APK produced
+## Result: BLOCKED — no APK yet (toolchain provisioning in progress)
 
 Cached Flutter 3.47.3 / Dart 3.13.3 and Gradle 9.3.1 configure the Android
-project offline. The build fails before packaging:
+project offline. The build previously failed before packaging:
 
 ```
 [CXX1101] NDK at C:\Users\ACER\AppData\Local\Android\sdk\ndk\28.2.13676358
 did not have a source.properties file
 ```
 
-That directory contains only `.installer/`, not a usable NDK. The SDK has only
-`platforms/android-35`; Flutter requests compile/target SDK 36. Build tools
-36.0.0 exist. There is no installed SDK `cmake/` directory; the existing
-`flutter_libserialport` dependency has an external CMake native build. Removing
-the NDK setting or substituting old APKs would not establish a valid build.
-No complete NDK was found under the approved OpenCode temporary directory.
+**Provisioning state (2026-12-07):** the broken 0-byte NDK stub was removed, and
+`platforms/android-36`, `cmake/3.22.1` and `build-tools/36.0.0` are now
+installed and verified. **NDK 28.2.13676358 is still downloading** (the Google
+endpoint stalls; a resumable transfer with stall detection is in progress).
+Until it lands, `assembleDebug` cannot run. No APK exists yet.
 
-Parent decision needed: reviewed local provisioning of Android platform 36,
-NDK 28.2.13676358 and a compatible CMake runtime (then confirm cached
-Maven/native dependencies with another offline build). No broad/system install
-or automatic SDK download is authorized by this report.
+Removing the NDK setting or substituting old APKs would not establish a valid
+build.
 
 ## Changes ready for review
 
@@ -69,23 +66,39 @@ service-role/privileged key. Keep any key-containing build input outside Git.
   `-Ptarget-platform=android-arm64`, a URL-only `-Pdart-defines=...`,
   and `assembleDebug`: FAILED, CXX1101 above.
 
-Reattempt after reviewed tool provisioning, from this worktree's `android/`:
+Reattempt after the NDK finishes downloading, from this worktree's `android/`.
+The dart-defines are **generated and round-trip verified** outside the
+repository at
+`C:\Users\ACER\AppData\Local\Temp\opencode\smarthatch-apk-defines-20261207\`
+(`build-dart-defines.ps1` writes `dart-defines.txt`; both values are decoded
+back and compared, and the target host is re-checked against
+`isMainAccountProject()`). Regenerate rather than retyping — a previous attempt
+failed on a hand-typed URL. Never commit that directory.
 
 ```powershell
 $env:CI = 'true'
 $env:FLUTTER_SUPPRESS_ANALYTICS = 'true'
-$urlDefine = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(
-  'SUPABASE_URL=https://suopuhgtwyqkpupzvdng.supabase.co'))
+$dartDefines = Get-Content 'C:\Users\ACER\AppData\Local\Temp\opencode\smarthatch-apk-defines-20261207\dart-defines.txt' -Raw
 & 'C:\Users\ACER\.gradle\wrapper\dists\gradle-9.3.1-all\9ot9r568e8zfvvd4mn8rbu1j0\gradle-9.3.1\bin\gradle.bat' `
   --offline --no-daemon -PsmarthatchTestBuild=true `
   -Ptarget=lib/main.dart -Ptarget-platform=android-arm64 `
-  "-Pdart-defines=$urlDefine" assembleDebug
+  "-Pdart-defines=$dartDefines" assembleDebug
 ```
 
-This command intentionally omits the key and builds a **missing-config artifact**,
-not a sign-in-capable APK. After a successful build, inspect the APK with local
-`aapt dump badging`, `aapt dump permissions`, `apksigner verify --print-certs`,
-and `Get-FileHash -Algorithm SHA256` before any approved distribution. Confirm
+`-Pdart-defines` takes **base64-encoded `NAME=value` pairs joined by commas** —
+that is what `dart-defines.txt` already contains. Passing raw text instead
+produces a missing-config build that cannot sign in.
+
+Both definitions must be present: `SupabaseConfig.fromEnvironment()` reads
+`SUPABASE_URL` and `SUPABASE_ANON_KEY`; `main.dart` rejects anything failing
+`isMainAccountProject()` (host must equal `suopuhgtwyqkpupzvdng.supabase.co`,
+HTTPS, no userinfo/query/fragment/port, empty path); and the key reaches
+`Supabase.initialize(publishableKey:)`, so only a publishable/anon client key is
+acceptable — never a service-role or privileged key.
+
+After a successful build, inspect the APK with local `aapt dump badging`,
+`aapt dump permissions`, `apksigner verify --print-certs`, and
+`Get-FileHash -Algorithm SHA256` before any approved distribution. Confirm
 the resolved target/defines privately without echoing credentials.
 
 Native installation/runtime, actual sign-in, hosted schema/RLS behavior and all
