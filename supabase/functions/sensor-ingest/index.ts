@@ -8,7 +8,9 @@
 //     `trusted_devices.hardware_key_hash`. The global HARDWARE_INGEST_KEY is no
 //     longer accepted as device identity.
 //   * The device must be enabled and linked to the supplied batch through
-//     `device_batch_links` (not revoked).
+//     `device_batch_links` (not revoked). The linked batch must still be
+//     `Active`; completed/archived batches are rejected inside the same
+//     transaction as the nonce and reading writes.
 //   * The service_role key is server-side only (Deno secret), never embedded in
 //     firmware or transmitted by the ESP32.
 //   * Payload is validated here, then the RPC performs device authentication,
@@ -29,6 +31,10 @@
 //   X-Request-Timestamp: <YYYY-MM-DDTHH:mm:ss.sssZ>
 // No ordinary user JWT is required. The anon key is used only to reach the
 // function; it confers no database INSERT privilege.
+//
+// FIRMWARE DEPENDENCY: the device must send `X-Device-Token`. Ally's supplied
+// ESP32 firmware does not yet send this header; this change makes no firmware
+// edit. The raw token is sent only over TLS and is never stored.
 //
 // measured_at policy:
 //   X-Request-Timestamp must be within ±15 min of server time (replay window).
@@ -62,7 +68,13 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 // Defaults to the real createClient for production use.
 let supabaseClientFactory: typeof createClient = createClient;
 
-export { supabaseClientFactory };
+// Test seam. Tests cannot reassign an imported ESM binding, so expose an
+// explicit setter instead of exporting the mutable variable.
+export function setSupabaseClientFactory(
+  factory: typeof createClient,
+): void {
+  supabaseClientFactory = factory;
+}
 
 const MAX_BODY_BYTES = 8192;
 const REQUEST_SKEW_SECONDS = 15 * 60; // X-Request-Timestamp freshness window
@@ -125,7 +137,9 @@ export async function readBodyBounded(
 ): Promise<{ text: string; truncated: boolean }> {
   const reader = req.body?.getReader();
   if (!reader) {
-    return { text: '', truncated: true };
+    // No body is an empty request, not an oversized one; let the caller return
+    // 400 for the empty body instead of 413.
+    return { text: '', truncated: false };
   }
   const chunks: Uint8Array[] = [];
   let total = 0;
@@ -492,6 +506,13 @@ export async function handler(req: Request): Promise<Response> {
           'FORBIDDEN',
           'Device is not authorized to report for this batch.',
           403,
+        );
+      }
+      if (message.includes('SESSION_NOT_ACTIVE')) {
+        return jsonError(
+          'CONFLICT',
+          'Batch is not active.',
+          409,
         );
       }
       if (message.includes('REPLAY_DETECTED')) {

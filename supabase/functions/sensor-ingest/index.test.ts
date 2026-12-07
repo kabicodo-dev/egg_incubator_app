@@ -17,8 +17,8 @@ import {
   handler,
   isFiniteNumber,
   isIsoUtc,
+  setSupabaseClientFactory,
   sha256Hex,
-  supabaseClientFactory,
 } from './index.ts';
 
 // ---------------------------------------------------------------------------
@@ -96,9 +96,10 @@ class MockSupabaseClient {
   }
 }
 
+type ClientFactory = Parameters<typeof setSupabaseClientFactory>[0];
+
 function useClient(client: MockSupabaseClient) {
-  supabaseClientFactory = () =>
-    client as unknown as ReturnType<typeof supabaseClientFactory>;
+  setSupabaseClientFactory((() => client) as unknown as ClientFactory);
 }
 
 // ---------------------------------------------------------------------------
@@ -199,6 +200,15 @@ Deno.test('sensor-ingest: successful upload returns 201 and calls the RPC', asyn
   );
   assertEquals(client.lastArgs?.['p_device_id'], VALID_DEVICE_ID);
   assertEquals(client.lastArgs?.['p_batch_id'], VALID_SESSION_ID);
+  assertEquals(client.lastArgs?.['p_sample_id'], VALID_SAMPLE_ID);
+  assertEquals(client.lastArgs?.['p_temperature_c'], 37.5);
+  assertEquals(client.lastArgs?.['p_humidity_percent'], 55);
+  assertEquals(client.lastArgs?.['p_temperature_status'], 'valid');
+  assertEquals(client.lastArgs?.['p_humidity_status'], 'valid');
+  assertEquals(client.lastArgs?.['p_measured_at'], '2026-12-06T11:55:00.000Z');
+  assertEquals(client.lastArgs?.['p_clock_status'], 'synced');
+  assertEquals(client.lastArgs?.['p_firmware_version'], '1.0.0');
+  assertEquals(client.lastArgs?.['p_nonce'], VALID_NONCE);
 });
 
 Deno.test('sensor-ingest: duplicate sample with identical content returns 200', async () => {
@@ -304,6 +314,20 @@ Deno.test('sensor-ingest: inactive batch link returns 403', async () => {
   assertEquals(body.error.code, 'FORBIDDEN');
 });
 
+Deno.test('sensor-ingest: non-active batch returns 409', async () => {
+  const client = new MockSupabaseClient({
+    data: null,
+    error: { code: 'P0001', message: 'SESSION_NOT_ACTIVE' },
+  });
+  useClient(client);
+
+  const res = await handler(createRequest());
+  const body = await res.json();
+
+  assertEquals(res.status, 409);
+  assertEquals(body.error.code, 'CONFLICT');
+});
+
 Deno.test('sensor-ingest: RPC failure returns 500', async () => {
   const client = new MockSupabaseClient({
     data: null,
@@ -367,4 +391,17 @@ Deno.test('sensor-ingest: non-JSON content type returns 415', async () => {
 
   assertEquals(res.status, 415);
   assertEquals(body.error.code, 'UNSUPPORTED_MEDIA_TYPE');
+});
+
+Deno.test('sensor-ingest: empty body returns 400', async () => {
+  const req = new Request('http://localhost/', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: '',
+  });
+  const res = await handler(req);
+  const body = await res.json();
+
+  assertEquals(res.status, 400);
+  assertEquals(body.error.code, 'INVALID_REQUEST');
 });
