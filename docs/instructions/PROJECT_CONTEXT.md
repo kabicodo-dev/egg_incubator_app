@@ -28,6 +28,13 @@ email/Auth/RLS behavior or hardware readiness. Test client key setup, actual
 hosted test scope, environment-asset migration and native prerequisites remain
 separate gates; no test data or accounts have been created by this execution.
 
+**Update 2026-12-06 (D43):** Kath requested a real test APK and approved-backend
+preparation, including the offered bounded read-only main-project preflight.
+The main target remains the named **egg incubator** project above. This reopens
+metadata/settings/aggregate inspection only, not hosted mutation or deployment.
+The dashboard session is expired; no fresh database preflight result exists yet.
+The exact rollout/backup/restore and ownership/Auth decisions still require review.
+
 ## Current operating situation — read before planning
 
 Kath reports an **existing standalone incubation batch** on the Arduino and

@@ -554,6 +554,30 @@ legacy claim, provisioning, hosted change or deployment was authorized.
 This refines D41's normal-login presentation: a separate admin entry is wanted,
 while the shared identity/record system and server authorization remain unchanged.
 
+### D43 — test APK and bounded main-project preparation, received 2026-12-06
+
+Kath requested a real test APK plus the approved backend, renewed parallel/octopus
+work, and asked whether the main Supabase **egg incubator** project is the target.
+The target remains `suopuhgtwyqkpupzvdng`; this is not the historical test database.
+
+This continues local artifact/build and backend rollout preparation, including
+the previously offered **read-only main-project preflight**. It supersedes D34's
+read-only pause for that bounded metadata/settings/aggregate compatibility
+inspection only. Do not collect/publish private account rows or credentials.
+The existing dashboard session was expired when inspected; no preflight database
+query or configuration change had run at that checkpoint.
+
+The coordinator stated that the exact database rollout changes would be brought
+back for approval before application. No reviewed backup/restore/SQL manifest,
+owner assignment, Auth-setting/callback choice, anonymous cleanup, public
+deployment or physical procedure is adopted by the desired test date. The test
+APK must be clearly identified and verified; no service-role secret belongs in a
+client. Do not replace production application identity/data silently.
+
+Account/backend testing needs no hardware. Genuine Bluetooth monitoring remains
+dependent on the matching current firmware/protocol and actual Android driver;
+no connection/reset/reflash/command experiment on the occupied incubator follows.
+
 ## Current operating context — not a new contract approval
 
 ### ENV-01 — test and final backend targets, received 2026-11-06

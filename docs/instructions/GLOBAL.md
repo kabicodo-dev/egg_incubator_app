@@ -32,7 +32,9 @@ firmware image or physical test. Keep this file short; consult the linked source
   (`https://suopuhgtwyqkpupzvdng.supabase.co`), not the old test database.
   See D33–D36 in `DECISIONS.md`. Keep the old isolated test launcher until
   deliberate retirement; never silently repoint it or fall back to `.env`.
-  Only read-only hosted inventory was approved; **no more hosted activity now**.
+  D43 (2026-12-06) reopens only the bounded **read-only main-project preflight**
+  for test-APK/backend preparation. No hosted writes/deployment follow; the exact
+  rollout/backup/restore/assignment plan still needs separate reviewed approval.
   Anonymous-account deletion is approved but deferred, not executed; Auth-setting
   recommendations are not approved. No migration, transfer or deployment follows.
 
