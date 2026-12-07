@@ -29,6 +29,9 @@ Map<String, dynamic> _row({
   String? measuredAt = '2026-12-07T04:00:00Z',
   String receivedAt = '2026-12-07T04:01:00Z',
   String clockStatus = 'synced',
+  String freshnessState = 'fresh',
+  String? freshnessReason,
+  String freshnessCheckedAt = '2026-12-07T06:14:00Z',
 }) => {
   'id': 1,
   'session_id': 91,
@@ -39,6 +42,9 @@ Map<String, dynamic> _row({
   'measured_at': measuredAt,
   'clock_status': clockStatus,
   'received_at': receivedAt,
+  'freshness_state': freshnessState,
+  'freshness_reason': freshnessReason,
+  'freshness_checked_at': freshnessCheckedAt,
 };
 
 Future<void> _show(
@@ -172,5 +178,53 @@ void main() {
     expect(find.text('Measurement time unavailable'), findsOneWidget);
     expect(find.byKey(const ValueKey('cloud-measured-time')), findsNothing);
     expect(find.textContaining('Last report received'), findsOneWidget);
+  });
+
+  testWidgets('server fresh classification is shown without a phone rule', (
+    tester,
+  ) async {
+    await _show(
+      tester,
+      _FakeService(reading: _row(freshnessState: 'fresh')),
+    );
+    expect(find.text('Reading fresh'), findsOneWidget);
+    expect(find.byKey(const ValueKey('cloud-freshness-reason')), findsNothing);
+  });
+
+  testWidgets('server stale classification and reason are shown', (
+    tester,
+  ) async {
+    await _show(
+      tester,
+      _FakeService(
+        reading: _row(
+          freshnessState: 'stale',
+          freshnessReason: 'older_than_threshold',
+        ),
+      ),
+    );
+    expect(find.text('Reading stale'), findsOneWidget);
+    expect(
+      find.text('Outside the allowed freshness window.'),
+      findsOneWidget,
+    );
+    expect(find.text('Reading fresh'), findsNothing);
+  });
+
+  testWidgets('unknown freshness is never presented as fresh', (tester) async {
+    await _show(
+      tester,
+      _FakeService(
+        reading: _row(
+          measuredAt: null,
+          clockStatus: 'unsynced',
+          freshnessState: 'unknown',
+          freshnessReason: 'clock_unsynced',
+        ),
+      ),
+    );
+    expect(find.text('Freshness unknown'), findsOneWidget);
+    expect(find.text('The device clock was not synced.'), findsOneWidget);
+    expect(find.text('Reading fresh'), findsNothing);
   });
 }

@@ -376,35 +376,35 @@ class SupabaseService {
 
   /// Latest cloud reading for one batch, or null when that batch has none.
   ///
-  /// The query is explicitly scoped to [sessionId]; a global "latest" row is
-  /// never evidence for the incubation being viewed. The database policy is
-  /// not yet batch-scoped, so this client filter is presentation/data
-  /// isolation, not authorization.
+  /// The server-side `latest_reading` RPC is explicitly scoped to [sessionId];
+  /// a global "latest" row is never evidence for the incubation being viewed.
+  /// The RPC is `security invoker`, so the same account/batch RLS scope as the
+  /// previous table read still applies; this client filter is not authorization.
   ///
-  /// Ordering is deterministic: acquisition time (`measured_at`) first, with
-  /// null acquisition times last, then the server receipt time only as the
-  /// fallback/ordering tie-break. A receipt timestamp is never promoted to a
-  /// measurement time.
+  /// The RPC owns the 2-minute freshness classification. It returns
+  /// `freshness_state`, `freshness_reason` and `freshness_checked_at`; the app
+  /// only displays them and must not recalculate the threshold on the phone.
   ///
   /// [sessionId] is optional only for the legacy batch-details caller; without
   /// it no row is returned instead of guessing a global reading.
   Future<Map<String, dynamic>?> getLatestReading({int? sessionId}) async {
     if (sessionId == null || sessionId <= 0) return null;
     final account = _requireAccount();
-    final response = await _client
-        .from('incubation_sensor_readings')
-        .select(
-          'id,session_id,temperature_c,humidity_percent,temperature_status,'
-          'humidity_status,measured_at,clock_status,received_at,firmware_version',
-        )
-        .eq('session_id', sessionId)
-        .order('measured_at', ascending: false, nullsFirst: false)
-        .order('received_at', ascending: false)
-        .order('id', ascending: false)
-        .limit(1);
+    final response = await _client.rpc(
+      'latest_reading',
+      params: {'p_session_id': sessionId},
+    );
     if (currentAccountId != account) throw StateError('Account changed.');
-    if (response.isEmpty) return null;
-    return response.first;
+
+    // PostgREST returns a list for a table-returning RPC and a map for a
+    // single-row/JSON return. Accept either shape without inventing a row.
+    if (response is List) {
+      if (response.isEmpty) return null;
+      final first = response.first;
+      return first is Map ? first.cast<String, dynamic>() : null;
+    }
+    if (response is Map) return response.cast<String, dynamic>();
+    return null;
   }
 }
 
