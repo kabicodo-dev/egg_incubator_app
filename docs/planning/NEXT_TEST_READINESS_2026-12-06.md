@@ -19,23 +19,35 @@ silently lift the recorded hosted/hardware freeze.
   passed**, **5 Python passed**, SQL-backed browser port/controller probe passed.
   No local pass is substituted for hosted/native/hardware evidence.
 
-## Smallest next authorized step
+## Preflight — executed 2026-12-06
 
-Request a **read-only main-project preflight** against
-`https://suopuhgtwyqkpupzvdng.supabase.co`, with an identified operator and no
-mutations. The December 2 inventory is dated evidence, not proof of today's state.
-Inspect only the metadata/aggregates necessary to reconcile schema, grants, RLS,
-functions/triggers, constraints, ownership/membership compatibility and Auth
-settings. Protect credentials and account fields; publish no private inventory.
+The **read-only main-project preflight ran** against
+`https://suopuhgtwyqkpupzvdng.supabase.co` (dashboard-verified as *egg
+incubator*, branch `main PRODUCTION`) with no mutation: three
+`BEGIN TRANSACTION READ ONLY` … `ROLLBACK` statements covering catalog
+metadata, aggregates and Auth helper/index confirmation. Full result:
+[MAIN_PROJECT_PREFLIGHT_2026-12-06.md](MAIN_PROJECT_PREFLIGHT_2026-12-06.md).
 
-This step is **not yet authorized/executed**. It must not include:
+It **confirmed** the December 2 inventory and every executable precondition of
+the rollout candidate: 4 tables / 22 columns with the expected types,
+`start_date` `timestamp without time zone`, zero public functions and triggers,
+the valid partial unique `(status) WHERE status = 'Active'` index,
+`auth.users.is_anonymous` present, migration ledger present with 0 rows, and
+RLS enabled but permissive (12 open policies, 34 table + 148 column grants to
+`anon`/`authenticated`). Exact counts: 1 settings row, 3 presets, **1 session
+(id 4, Completed, unowned)**, 0 readings. Auth: signups on, anonymous sign-ins
+on, confirm-email off, Email provider on.
 
-- SQL application, schema/RLS/RPC/Auth changes or deployment;
-- signup/provisioning, account deletion, ownership assignment or record changes;
-- selecting callback/recovery/redirect destinations;
-- testing by connecting to the incubator.
+No account rows, keys, policy expressions or function bodies were read or
+published. No SQL, Auth setting, account or record was changed.
 
-Then prepare an exact reviewable hosted execution packet: protected backup and
+**Still excluded from that step, unchanged:** SQL application or deployment;
+signup/provisioning, deletion or ownership assignment; callback/recovery/redirect
+selection; hardware connection.
+
+## Next: the hosted execution packet
+
+Prepare an exact reviewable hosted execution packet: protected backup and
 restore evidence, draft/schema conflict map, SQL/file hashes and order, narrow
 grants, rollback constraints, client/public-config artifacts, synthetic acceptance
 scope, privacy/cleanup and responsible operator. Existing drafts must not be
