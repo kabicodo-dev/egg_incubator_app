@@ -1,0 +1,11 @@
+# Snapshot working tree exclusions
+build/
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+android/.gradle/
+android/.kotlin/
+android/build/
+android/local.properties
+.env
+*.iml
