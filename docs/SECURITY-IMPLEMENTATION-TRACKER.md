@@ -269,6 +269,19 @@ desktop-only.
   the new tables stay empty. That deployment requires separate approval.
 - MAIN remains unapplied; SHARE-01 is TEST-only.
 
+**Erratum (2026-12-07):** Migration
+`supabase/migrations/20261204000000_sec06_batch_scoped_sensor_readings.sql`
+lines 127–128 state that durable nonce storage "Enables exactly-once delivery
+across restarts and instances." This claim is inaccurate. The Edge Function
+(`supabase/functions/sensor-ingest/index.ts`, lines 78–85) correctly documents
+weaker guarantees: no exactly-once delivery beyond database-level `sample_id`
+uniqueness, and authorization read / nonce insert / reading insert are separate
+PostgREST calls, not one atomic transaction. The migration file is not edited
+because it has already been applied to TEST (hash
+`0BFD9C935B1AD39C51F54C7AE00847C6560402E12F846FB39F27148C87A5964A`);
+this erratum record is the authoritative correction. If SEC-06 is later applied
+to MAIN, the comment should be corrected at that time.
+
 ### #56 — SEC-01 architecture and authorization design
 
 | Field | Value |

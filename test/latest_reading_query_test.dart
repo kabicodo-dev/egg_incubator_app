@@ -2,7 +2,7 @@
 //
 // Pins the exact PostgREST query the client issues: batch-scoped SELECT on
 // incubation_sensor_readings, only the approved current-status columns,
-// ordered by received_at server-side. Uses a recording fake HTTP client, so
+// ordered by measured_at server-side. Uses a recording fake HTTP client, so
 // no network, database or extra dependency is involved.
 import 'dart:convert';
 
@@ -150,7 +150,7 @@ void main() {
     expect(request.url.queryParameters['session_id'], 'eq.1');
   });
 
-  test('orders by received_at descending with limit 1 (server-side sort)',
+  test('orders by measured_at descending with limit 1 (server-side sort)',
       () async {
     await SupabaseService().getLatestReading(sessionId: 1);
 
@@ -159,8 +159,8 @@ void main() {
     );
     expect(
       request.url.queryParameters['order'],
-      'received_at.desc.nullslast',
-      reason: 'ordering is by received_at descending with nulls last',
+      'measured_at.desc.nullslast',
+      reason: 'ordering is by measured_at descending with nulls last',
     );
     expect(request.url.query, contains('limit=1'));
   });

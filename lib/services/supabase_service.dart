@@ -352,15 +352,17 @@ class SupabaseService {
     required int sessionId,
   }) async {
     // Least privilege: only the approved status and freshness fields are
-    // returned (no row id, device id or sample id). Ordering by received_at
-    // happens server-side; limit(1) keeps maybeSingle() valid.
+    // returned (no row id, device id or sample id). Ordering by measured_at
+    // happens server-side so a delayed old reading cannot displace a newer
+    // measurement; received_at is retained for tracking when the server
+    // received the reading. limit(1) keeps maybeSingle() valid.
     final response = await _client
         .from('incubation_sensor_readings')
         .select(
           'temperature_c, humidity_percent, temperature_status, humidity_status, measured_at, received_at',
         )
         .eq('session_id', sessionId)
-        .order('received_at', ascending: false)
+        .order('measured_at', ascending: false)
         .limit(1)
         .maybeSingle();
     return response;

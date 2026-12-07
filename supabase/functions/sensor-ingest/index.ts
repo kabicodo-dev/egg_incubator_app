@@ -91,6 +91,12 @@
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
+// Test seam: overridden in tests to return a mock supabase client.
+// Defaults to the real createClient for production use.
+let supabaseClientFactory: typeof createClient = createClient;
+
+export { supabaseClientFactory };
+
 const MAX_BODY_BYTES = 8192;
 const REQUEST_SKEW_SECONDS = 15 * 60;      // X-Request-Timestamp freshness window
 const MEASURED_AT_FUTURE_SKEW_SECONDS = 5 * 60;   // measured_at may be up to 5 min in the future
@@ -124,11 +130,11 @@ interface ReadingPayload {
   firmware_version?: unknown;
 }
 
-function isFiniteNumber(v: unknown): v is number {
+export function isFiniteNumber(v: unknown): v is number {
   return typeof v === 'number' && Number.isFinite(v);
 }
 
-function isIsoUtc(v: unknown): v is string {
+export function isIsoUtc(v: unknown): v is string {
   if (typeof v !== 'string') return false;
   const ms = Date.parse(v);
   return (
@@ -139,7 +145,7 @@ function isIsoUtc(v: unknown): v is string {
 
 // Length-then-XOR comparison. It avoids naive early-return on the first
 // differing byte, but it is NOT a formally verified constant-time primitive.
-function timingReducedEqual(a: string, b: string): boolean {
+export function timingReducedEqual(a: string, b: string): boolean {
   if (a.length !== b.length) return false;
   let diff = 0;
   for (let i = 0; i < a.length; i++) {
@@ -148,7 +154,7 @@ function timingReducedEqual(a: string, b: string): boolean {
   return diff === 0;
 }
 
-async function sha256Hex(data: string): Promise<string> {
+export async function sha256Hex(data: string): Promise<string> {
   const buf = await crypto.subtle.digest(
     'SHA-256',
     new TextEncoder().encode(data),
@@ -158,7 +164,7 @@ async function sha256Hex(data: string): Promise<string> {
     .join('');
 }
 
-async function hmacSha256Hex(key: string, data: string): Promise<string> {
+export async function hmacSha256Hex(key: string, data: string): Promise<string> {
   const keyBytes = new TextEncoder().encode(key);
   const dataBytes = new TextEncoder().encode(data);
   const cryptoKey = await crypto.subtle.importKey(
@@ -176,7 +182,7 @@ async function hmacSha256Hex(key: string, data: string): Promise<string> {
 
 // Read the request body as a stream and enforce the byte limit while reading,
 // so a missing or spoofed Content-Length header cannot be used to bypass it.
-async function readBodyBounded(
+export async function readBodyBounded(
   req: Request,
   maxBytes: number,
 ): Promise<{ text: string; truncated: boolean }> {
@@ -242,20 +248,20 @@ interface CanonicalReading {
   firmwareVersion: string | null;
 }
 
-function nullableNumberMatches(stored: unknown, incoming: number | null): boolean {
+export function nullableNumberMatches(stored: unknown, incoming: number | null): boolean {
   if (stored === null || stored === undefined) return incoming === null;
   if (incoming === null) return false;
   const asNumber = typeof stored === 'number' ? stored : Number(stored);
   return Number.isFinite(asNumber) && asNumber === incoming;
 }
 
-function nullableInstantMatches(stored: unknown, incoming: string | null): boolean {
+export function nullableInstantMatches(stored: unknown, incoming: string | null): boolean {
   if (stored === null || stored === undefined) return incoming === null;
   if (incoming === null || typeof stored !== 'string') return false;
   return Date.parse(stored) === Date.parse(incoming);
 }
 
-function sameStoredReading(
+export function sameStoredReading(
   stored: StoredReading,
   incoming: CanonicalReading,
 ): boolean {
@@ -313,7 +319,7 @@ function jsonError(
   );
 }
 
-Deno.serve(async (req) => {
+export async function handler(req: Request): Promise<Response> {
   // Only POST.
   if (req.method !== 'POST') {
     return jsonError('INVALID_REQUEST', 'Only POST is allowed.', 405);
@@ -522,7 +528,7 @@ Deno.serve(async (req) => {
   }
 
   try {
-    const supabase = createClient(supabaseUrl, serviceRoleKey);
+    const supabase = supabaseClientFactory(supabaseUrl, serviceRoleKey);
 
     // Step 1: Look up the trusted device by device_id.
     const { data: device, error: deviceError } = await supabase
@@ -591,7 +597,7 @@ Deno.serve(async (req) => {
       .insert({
         session_id: batchId,
         device_id: deviceUuid,
-        sample_id,
+        sample_id: sampleId,
         temperature_c: temperatureValue,
         humidity_percent: humidityValue,
         temperature_status: temperatureStatus,
@@ -668,7 +674,7 @@ Deno.serve(async (req) => {
       JSON.stringify({
         api_version: 1,
         accepted: true,
-        sample_id,
+        sample_id: sampleId,
         reading_id: inserted?.[0]?.id ?? null,
       }),
       {
@@ -682,4 +688,8 @@ Deno.serve(async (req) => {
   } catch {
     return jsonError('COMMIT_UNKNOWN', 'Reading could not be stored.', 503);
   }
-});
+}
+
+if (import.meta.main) {
+  Deno.serve(handler);
+}
