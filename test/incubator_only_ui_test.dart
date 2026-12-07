@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'support/scoped_owner_fixture.dart';
+import 'package:egg_incubator_app/services/supabase_service.dart';
 import 'dart:io';
 
 import 'package:egg_incubator_app/main.dart';
@@ -153,7 +154,7 @@ void main() {
   final pages = <String, Widget Function()>{
     'Landing': () => const LandingPage(),
     'Navigation shell': () => const MainNavigation(),
-    'Home': () => const HomeScreen(),
+    'Home': () => HomeScreen(service: SupabaseService()),
     'Species': () => const SpeciesScreen(),
     'Species details': () =>
         SpeciesDetailsScreen(species: defaultSpeciesList[0]),
@@ -165,8 +166,9 @@ void main() {
       eggCount: 8,
       sessionId: 42,
     ),
-    'Current incubation': () => activeIncubationScreenFor(_active()),
-    'History': () => const HistoryScreen(),
+    'Current incubation': () =>
+        activeIncubationScreenFor(_active(), service: SupabaseService()),
+    'History': () => HistoryScreen(service: SupabaseService()),
     'Active details': () =>
         BatchDetailsScreen(batch: BatchData.fromSession(_active())),
     'Completed details': () =>
@@ -214,7 +216,7 @@ void main() {
   testWidgets('History loads saved rows and opens the saved manual result', (
     tester,
   ) async {
-    await open(tester, const HistoryScreen());
+    await open(tester, HistoryScreen(service: SupabaseService()));
     expect(find.text('Batch #41'), findsOneWidget);
     await tester.ensureVisible(find.text('Batch #41'));
     await tester.tap(find.text('Batch #41'));
@@ -233,7 +235,10 @@ void main() {
   testWidgets('manual Finish dialog remains reachable without brooder UI', (
     tester,
   ) async {
-    await open(tester, activeIncubationScreenFor(_active()));
+    await open(
+      tester,
+      activeIncubationScreenFor(_active(), service: SupabaseService()),
+    );
     await tester.ensureVisible(find.text('Finish Batch'));
     await tester.tap(find.text('Finish Batch'));
     await settle(tester);

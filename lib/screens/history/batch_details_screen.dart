@@ -42,7 +42,7 @@ class _BatchDetailsScreenState extends State<BatchDetailsScreen> {
     // Closed records have no owner actions and need no current-state reads.
     if (_isCompleted) return;
     try {
-      final row = await SupabaseService().getSessionById(widget.batch.id);
+      final row = await SupabaseService().getSessionById(widget.batch.id as int);
       if (mounted) setState(() => _isOwner = row?['_access_role'] == 'owner');
     } catch (_) {
       if (mounted) setState(() => _isOwner = false);

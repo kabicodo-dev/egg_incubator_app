@@ -5,6 +5,8 @@
 /// ownership, role and result authority remain server-enforced.
 library;
 
+import 'shared_session_id.dart';
+
 /// Who may act on an incubator batch.
 enum AccessRole {
   owner,
@@ -152,6 +154,8 @@ class IncubationMember {
     this.acceptedAt,
     this.expiresAt,
     this.sessionId,
+    this.exactSessionId,
+    this.canAccept,
   });
 
   final String membershipId;
@@ -163,6 +167,8 @@ class IncubationMember {
   final DateTime? acceptedAt;
   final DateTime? expiresAt;
   final int? sessionId;
+  final SharedSessionId? exactSessionId;
+  final bool? canAccept;
 
   factory IncubationMember.fromJson(Map<String, dynamic> json) {
     return IncubationMember(
@@ -180,7 +186,16 @@ class IncubationMember {
       invitedAt: _dateValue(json['invited_at']),
       acceptedAt: _dateValue(json['accepted_at']),
       expiresAt: _dateValue(json['expires_at']),
-      sessionId: json['session_id'] is int ? json['session_id'] as int : null,
+      exactSessionId: json['session_id'] is String
+          ? SharedSessionId.parse(json['session_id'])
+          : null,
+      sessionId: json['session_id'] is String
+          ? SharedSessionId.parse(json['session_id']).exactLegacyInt
+          : json['session_id'] is int &&
+                (json['session_id'] as int) > 0 &&
+                (json['session_id'] as int) <= 9007199254740991
+          ? json['session_id'] as int
+          : null,
     );
   }
 }
@@ -295,6 +310,7 @@ class IncubationNotification {
     required this.type,
     required this.actionState,
     this.sessionId,
+    this.exactSessionId,
     this.createdAt,
     this.payload = const <String, Object?>{},
   });
@@ -302,9 +318,24 @@ class IncubationNotification {
   final String id;
   final NotificationType type;
   final int? sessionId;
+  final SharedSessionId? exactSessionId;
   final NotificationState actionState;
   final DateTime? createdAt;
   final Map<String, Object?> payload;
+  bool get isResultNotification => const {
+    NotificationType.resultPending,
+    NotificationType.resultApproved,
+    NotificationType.resultReturned,
+  }.contains(type);
+  String? get matchingResultId {
+    final value = payload['result_id'];
+    return value is String &&
+            RegExp(
+              r'^[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$',
+            ).hasMatch(value)
+        ? value
+        : null;
+  }
 
   factory IncubationNotification.fromJson(Map<String, dynamic> json) {
     final rawPayload = json['payload'];
@@ -320,8 +351,12 @@ class IncubationNotification {
         'id',
       ], 'Notification'),
       type: NotificationType.fromWire(json['type']),
-      sessionId:
-          _intValue(json['session_id']) ?? _intValue(json['incubator_id']),
+      exactSessionId: json['session_id'] == null
+          ? null
+          : SharedSessionId.parse(json['session_id']),
+      sessionId: json['session_id'] == null
+          ? null
+          : SharedSessionId.parse(json['session_id']).exactLegacyInt,
       actionState: NotificationState.fromWire(
         json['action_state'] ?? json['state'],
       ),

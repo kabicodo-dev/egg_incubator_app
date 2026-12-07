@@ -22,6 +22,8 @@ class MonitorResultCard extends StatefulWidget {
     this.returnedNote,
     this.onOpenResult,
     this.resultStatus,
+    this.ownerSubmission = false,
+    this.confirmSubmission = false,
   });
 
   /// Number of eggs originally set in the batch, the upper bound for a count.
@@ -44,6 +46,8 @@ class MonitorResultCard extends StatefulWidget {
   /// Opens the recorded result, when the caller can show its detail.
   final VoidCallback? onOpenResult;
   final ResultStatus? resultStatus;
+  final bool ownerSubmission;
+  final bool confirmSubmission;
 
   @override
   State<MonitorResultCard> createState() => _MonitorResultCardState();
@@ -53,6 +57,7 @@ class _MonitorResultCardState extends State<MonitorResultCard> {
   final TextEditingController _controller = TextEditingController();
 
   bool _submitting = false;
+  bool _confirming = false;
   bool _submitted = false;
   int? _lastSubmitted;
   FarmerNotice? _notice;
@@ -99,10 +104,39 @@ class _MonitorResultCardState extends State<MonitorResultCard> {
 
   Future<void> _submit() async {
     final value = _entered;
-    if (value == null || !_isValid || _submitting) return;
+    if (value == null || !_isValid || _submitting || _confirming) return;
+    setState(() => _confirming = true);
+    if (widget.confirmSubmission) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Save this hatch result?'),
+          content: Text(
+            '$value of ${widget.originalQuantity} eggs hatched. '
+            '${widget.ownerSubmission ? 'This marks the cloud batch Completed.' : 'This will wait for owner confirmation.'} '
+            'No physical Stop command is sent.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Save result'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) {
+        if (mounted) setState(() => _confirming = false);
+        return;
+      }
+    }
 
     setState(() {
       _submitting = true;
+      _confirming = false;
       _notice = null;
     });
 
@@ -115,10 +149,16 @@ class _MonitorResultCardState extends State<MonitorResultCard> {
         _lastSubmitted = value;
         _controller.clear();
         // Information tone: the result is waiting, not an approved outcome.
-        _notice = const FarmerNotice(
-          title: 'Waiting for owner review',
-          message: 'Sent to the owner for confirmation.',
-          tone: FarmerNoticeTone.information,
+        _notice = FarmerNotice(
+          title: widget.ownerSubmission
+              ? 'Hatch results saved'
+              : 'Waiting for owner review',
+          message: widget.ownerSubmission
+              ? 'The saved result was verified.'
+              : 'Sent to the owner for confirmation.',
+          tone: widget.ownerSubmission
+              ? FarmerNoticeTone.success
+              : FarmerNoticeTone.information,
         );
       });
     } catch (error) {
@@ -207,7 +247,7 @@ class _MonitorResultCardState extends State<MonitorResultCard> {
         TextField(
           key: const Key('monitor-result-count'),
           controller: _controller,
-          enabled: !_submitting,
+          enabled: !_submitting && !_confirming,
           keyboardType: TextInputType.number,
           textInputAction: TextInputAction.done,
           inputFormatters: [FilteringTextInputFormatter.digitsOnly],
@@ -250,8 +290,10 @@ class _MonitorResultCardState extends State<MonitorResultCard> {
               const SizedBox(width: AppSpacing.sm),
               Expanded(
                 child: Text(
-                  'This will be sent to the owner for confirmation. '
-                  'It is not final until the owner approves.',
+                  widget.ownerSubmission
+                      ? 'Saving your owner result marks the cloud batch Completed, not a physical Stop.'
+                      : 'This will be sent to the owner for confirmation. '
+                            'It is not final until the owner approves.',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: AppColors.textPrimary,
                     height: 1.4,
@@ -273,7 +315,9 @@ class _MonitorResultCardState extends State<MonitorResultCard> {
               disabledForegroundColor: AppColors.textSecondary,
               minimumSize: const Size.fromHeight(48),
             ),
-            onPressed: (_submitting || !_isValid) ? null : _submit,
+            onPressed: (_submitting || _confirming || !_isValid)
+                ? null
+                : _submit,
             child: _submitting
                 ? const SizedBox(
                     width: 20,
@@ -284,7 +328,9 @@ class _MonitorResultCardState extends State<MonitorResultCard> {
                     ),
                   )
                 : Text(
-                    _hasReturned
+                    widget.ownerSubmission
+                        ? 'Save hatch result'
+                        : _hasReturned
                         ? 'Send corrected count'
                         : 'Send count to owner',
                     textAlign: TextAlign.center,

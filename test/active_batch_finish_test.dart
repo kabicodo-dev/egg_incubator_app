@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'package:egg_incubator_app/services/supabase_service.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -327,7 +328,10 @@ void main() {
     tester,
   ) async {
     api.sessions = [_activeRow(daysAgo: 3)];
-    await pumpAt(tester, activeIncubationScreenFor(api.sessions.first));
+    await pumpAt(
+      tester,
+      activeIncubationScreenFor(api.sessions.first, service: SupabaseService()),
+    );
 
     expect(find.text('Day 4 of 21'), findsNothing);
     expect(find.text('—/21'), findsOneWidget);
@@ -343,7 +347,13 @@ void main() {
     'finishing saves the exact hatched count and completes the batch',
     (tester) async {
       api.sessions = [_activeRow()];
-      await pumpAt(tester, activeIncubationScreenFor(api.sessions.first));
+      await pumpAt(
+        tester,
+        activeIncubationScreenFor(
+          api.sessions.first,
+          service: SupabaseService(),
+        ),
+      );
 
       await tester.ensureVisible(find.text('Finish Batch'));
       await tester.tap(find.text('Finish Batch'));
@@ -399,7 +409,13 @@ void main() {
     'invalid counts are rejected before anything is sent to the database',
     (tester) async {
       api.sessions = [_activeRow()];
-      await pumpAt(tester, activeIncubationScreenFor(api.sessions.first));
+      await pumpAt(
+        tester,
+        activeIncubationScreenFor(
+          api.sessions.first,
+          service: SupabaseService(),
+        ),
+      );
 
       await tester.ensureVisible(find.text('Finish Batch'));
       await tester.tap(find.text('Finish Batch'));
@@ -435,7 +451,10 @@ void main() {
 
   testWidgets('zero hatched eggs is a valid, saved result', (tester) async {
     api.sessions = [_activeRow()];
-    await pumpAt(tester, activeIncubationScreenFor(api.sessions.first));
+    await pumpAt(
+      tester,
+      activeIncubationScreenFor(api.sessions.first, service: SupabaseService()),
+    );
 
     await tester.ensureVisible(find.text('Finish Batch'));
     await tester.tap(find.text('Finish Batch'));
@@ -465,7 +484,10 @@ void main() {
   ) async {
     api.sessions = [_activeRow()];
     api.failComplete = true;
-    await pumpAt(tester, activeIncubationScreenFor(api.sessions.first));
+    await pumpAt(
+      tester,
+      activeIncubationScreenFor(api.sessions.first, service: SupabaseService()),
+    );
 
     await tester.ensureVisible(find.text('Finish Batch'));
     await tester.tap(find.text('Finish Batch'));
@@ -492,7 +514,10 @@ void main() {
     // Started 40 days ago: far beyond the 21-day cycle, yet the record is
     // still Active and nothing completes it by itself.
     api.sessions = [_activeRow(daysAgo: 40)];
-    await pumpAt(tester, activeIncubationScreenFor(api.sessions.first));
+    await pumpAt(
+      tester,
+      activeIncubationScreenFor(api.sessions.first, service: SupabaseService()),
+    );
 
     await tester.ensureVisible(find.text('Finish Batch'));
     expect(find.text('Finish Batch'), findsOneWidget);
@@ -509,7 +534,10 @@ void main() {
         'eggs_hatched': 6,
       });
     api.sessions = [row];
-    await pumpAt(tester, activeIncubationScreenFor(row));
+    await pumpAt(
+      tester,
+      activeIncubationScreenFor(row, service: SupabaseService()),
+    );
 
     expect(find.text('This batch record is closed'), findsOneWidget);
     expect(find.text('Finish Batch'), findsNothing);
@@ -520,7 +548,10 @@ void main() {
     tester,
   ) async {
     api.sessions = [_activeRow()];
-    await pumpAt(tester, activeIncubationScreenFor(api.sessions.first));
+    await pumpAt(
+      tester,
+      activeIncubationScreenFor(api.sessions.first, service: SupabaseService()),
+    );
 
     await tester.ensureVisible(find.text('Finish Batch'));
     await tester.tap(find.text('Finish Batch'));

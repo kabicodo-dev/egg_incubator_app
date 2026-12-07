@@ -4,14 +4,16 @@ import 'package:egg_incubator_app/screens/history/history_screen.dart';
 import 'package:egg_incubator_app/screens/home/home_screen.dart';
 import 'package:egg_incubator_app/screens/species/species_screen.dart';
 import '../models/farmer_notice.dart';
+import '../services/supabase_service.dart';
 
 // ══════════════════════════════════════════════
 // BOTTOM NAVIGATION HOST
 // ══════════════════════════════════════════════
 
 class MainNavigation extends StatefulWidget {
-  const MainNavigation({super.key, this.notice});
+  const MainNavigation({super.key, this.notice, this.service});
   final FarmerNotice? notice;
+  final SupabaseService? service;
 
   /// Switches the shell to its [index] section (0 Home, 1 Species,
   /// 2 History) and pops every route pushed on top of it. This lets a section
@@ -40,9 +42,9 @@ class _MainNavigationState extends State<MainNavigation> {
   final Set<int> _visited = {0};
 
   late final List<Widget> _screens = [
-    HomeScreen(notice: widget.notice),
+    HomeScreen(notice: widget.notice, service: widget.service),
     SpeciesScreen(),
-    HistoryScreen(),
+    HistoryScreen(service: widget.service),
   ];
 
   @override

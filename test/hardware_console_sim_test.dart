@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:egg_incubator_app/main.dart';
 import 'support/scoped_owner_fixture.dart';
+import 'package:egg_incubator_app/services/supabase_service.dart';
 
 /// The batch that is incubating RIGHT NOW: 12 chicken eggs started two
 /// days ago. Built at call time so the "Day N" maths stays stable.
@@ -166,7 +167,7 @@ void main() {
   testWidgets('the console names the real batch and labels the simulator as '
       'simulation', (tester) async {
     api.sessions = [_activeRow()];
-    await pumpAt(tester, const IncubatorDashboardPage());
+    await pumpAt(tester, IncubatorDashboardPage(service: SupabaseService()));
 
     expect(find.text('Hardware Console'), findsOneWidget);
 
@@ -191,7 +192,7 @@ void main() {
     'with no real batch the console states that progress is simulated',
     (tester) async {
       api.sessions = [];
-      await pumpAt(tester, const IncubatorDashboardPage());
+      await pumpAt(tester, IncubatorDashboardPage(service: SupabaseService()));
 
       expect(
         find.textContaining('No app batch data available'),
@@ -206,7 +207,7 @@ void main() {
   testWidgets('switching the simulator profile never touches the real batch or '
       'the database', (tester) async {
     api.sessions = [_activeRow()];
-    await pumpAt(tester, const IncubatorDashboardPage());
+    await pumpAt(tester, IncubatorDashboardPage(service: SupabaseService()));
 
     // Change the simulated profile to Duck. (The chip label carries the
     // merged Day-7 candling suffix from development's controller work.)
@@ -233,7 +234,7 @@ void main() {
     tester,
   ) async {
     api.sessions = [_activeRow()];
-    await pumpAt(tester, const IncubatorDashboardPage());
+    await pumpAt(tester, IncubatorDashboardPage(service: SupabaseService()));
 
     await tester.ensureVisible(find.textContaining('SAVED APP BATCH'));
     await tester.tap(find.textContaining('SAVED APP BATCH'));
@@ -249,7 +250,7 @@ void main() {
     tester,
   ) async {
     api.sessions = [];
-    await pumpAt(tester, const IncubatorDashboardPage());
+    await pumpAt(tester, IncubatorDashboardPage(service: SupabaseService()));
 
     await tester.tap(find.widgetWithText(TextButton, 'Chicken'));
     await tester.pump();
@@ -263,7 +264,7 @@ void main() {
   testWidgets('a batch finished from History details uses the same validated '
       'completion flow', (tester) async {
     api.sessions = [_activeRow()];
-    await pumpAt(tester, const HistoryScreen());
+    await pumpAt(tester, HistoryScreen(service: SupabaseService()));
 
     // The running batch is clearly identified in History: the amber Active
     // badge plus the in-progress wording, never a fabricated result line.

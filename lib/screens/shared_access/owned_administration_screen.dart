@@ -1,12 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../models/shared_workspace.dart';
 import '../../navigation/main_navigation.dart';
 import '../../services/shared_workspace_service.dart';
-import '../../services/shared_incubation_access_service.dart';
-import '../startup/auth_gate.dart';
-import 'incubation_access_screen.dart';
-import 'shared_access_controller.dart';
+import '../../services/shared_workspace_binding.dart';
+import 'shared_session_screen.dart';
 
 /// "Admin" is management of assigned owned incubations, never global authority.
 class OwnedAdministrationScreen extends StatefulWidget {
@@ -29,11 +26,10 @@ class _OwnedAdministrationScreenState extends State<OwnedAdministrationScreen> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_service != null) return;
-    final auth = AccountSessionScope.maybeOf(context);
     if (widget.service != null) {
       _service = widget.service;
-    } else if (auth != null) {
-      _service = SharedWorkspaceService(Supabase.instance.client, auth);
+    } else {
+      _service = sharedWorkspaceReaderFor(context);
     }
     _load();
   }
@@ -74,39 +70,6 @@ class _OwnedAdministrationScreenState extends State<OwnedAdministrationScreen> {
     super.dispose();
   }
 
-  Future<void> _manage(SharedWorkspaceSession session) async {
-    final legacyId = session.id.exactLegacyInt;
-    if (legacyId == null) return;
-    final service = _service;
-    if (service == null) return;
-    try {
-      final current = await service.session(session.id);
-      if (!mounted) return;
-      if (current.role != 'owner' || !current.canManageAccess) {
-        await _load();
-        return;
-      }
-    } catch (_) {
-      if (mounted) await _load();
-      return;
-    }
-    // The owner screen and every write RPC recheck ownership; this is navigation.
-    if (!mounted) return;
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => IncubationAccessScreen(
-          controller: SharedAccessController(
-            SharedIncubationAccessService(service.client),
-          ),
-          sessionId: legacyId,
-          batchLabel: '${session.species} · Batch #${session.id.value}',
-          currentUserId: _workspace?.accountId,
-        ),
-      ),
-    );
-    if (mounted) await _load();
-  }
-
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('My incubation administration')),
@@ -134,17 +97,19 @@ class _OwnedAdministrationScreenState extends State<OwnedAdministrationScreen> {
             Card(
               child: ListTile(
                 title: Text('${session.species} · Batch #${session.id.value}'),
-                subtitle: Text(
-                  session.id.exactLegacyInt == null
-                      ? 'This record needs an updated management view.'
-                      : session.status,
-                ),
-                trailing: session.id.exactLegacyInt == null
-                    ? null
-                    : const Icon(Icons.manage_accounts_outlined),
-                onTap: session.id.exactLegacyInt == null
-                    ? null
-                    : () => _manage(session),
+                subtitle: Text(session.status),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () async {
+                  final service = _service;
+                  if (service == null) return;
+                  await Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) =>
+                          SharedSessionScreen(id: session.id, reader: service),
+                    ),
+                  );
+                  if (mounted) await _load();
+                },
               ),
             ),
         const SizedBox(height: 16),

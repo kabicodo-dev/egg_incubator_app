@@ -1,5 +1,9 @@
+import 'shared_workspace.dart';
+
 class BatchData {
-  final int id;
+  /// Legacy int or exact SharedSessionId. Shared identities never round-trip
+  /// through a numeric compatibility representation.
+  final Object id;
   final String batchNumber;
   final String species;
   final String startDate;
@@ -26,6 +30,21 @@ class BatchData {
     required this.isSuccess,
     this.appStartDate,
   });
+
+  factory BatchData.fromShared(SharedWorkspaceSession session) => BatchData(
+    id: session.id,
+    batchNumber: 'Batch #${session.id.value}',
+    species: session.species,
+    startDate: session.storedStart ?? '',
+    endDate: session.endDate ?? '',
+    eggsTotal: session.quantity,
+    eggsHatched: session.hatched ?? 0,
+    hasRecordedHatchCount: session.hatched != null,
+    temperature: 'Unavailable',
+    status: session.status,
+    isSuccess: session.status == 'Completed' && (session.hatched ?? 0) > 0,
+    // Do not present a timezone-less legacy date as a confirmed original Start.
+  );
 
   factory BatchData.fromSession(Map<String, dynamic> session) {
     final id = session['id'] as int;

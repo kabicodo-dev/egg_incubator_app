@@ -1,4 +1,8 @@
 import 'package:flutter/material.dart';
+import '../../models/shared_session_id.dart';
+import '../../services/shared_workspace_service.dart';
+import '../../services/shared_workspace_binding.dart';
+import '../shared_access/shared_session_screen.dart';
 import 'package:egg_incubator_app/services/supabase_service.dart';
 import 'package:egg_incubator_app/theme/app_theme.dart';
 import 'package:egg_incubator_app/models/batch_data.dart';
@@ -16,8 +20,9 @@ import '../../navigation/incubation_routes.dart';
 // ══════════════════════════════════════════════
 
 class HistoryScreen extends StatefulWidget {
-  const HistoryScreen({super.key, this.service});
+  const HistoryScreen({super.key, this.service, this.workspaceReader});
   final SupabaseService? service;
+  final SharedWorkspaceReader? workspaceReader;
 
   @override
   State<HistoryScreen> createState() => _HistoryScreenState();
@@ -32,12 +37,22 @@ class _HistoryScreenState extends State<HistoryScreen> {
   bool _tabActive = true;
   bool _loadFailed = false;
   FarmerNotice? _savedNotice;
-  final Set<int> _pendingResults = {};
-  final Set<int> _monitorSessions = {};
+  final Set<Object> _pendingResults = {};
+  final Set<Object> _monitorSessions = {};
+  SharedWorkspaceReader? _workspaceReader;
+  bool _initialized = false;
+  int _request = 0;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    if (!_initialized) {
+      _initialized = true;
+      _workspaceReader =
+          widget.workspaceReader ??
+          (widget.service == null ? sharedWorkspaceReaderFor(context) : null);
+      _loadBatches();
+    }
     final active = TabShell.isActive(context);
     if (active && !_tabActive) _loadBatches();
     _tabActive = active;
@@ -57,45 +72,64 @@ class _HistoryScreenState extends State<HistoryScreen> {
   @override
   void initState() {
     super.initState();
-    _loadBatches();
   }
 
   @override
   void dispose() {
+    _request++;
+    if (widget.workspaceReader == null) _workspaceReader?.dispose();
     _searchController.dispose();
     _scrollController.dispose();
     super.dispose();
   }
 
   Future<void> _loadBatches() async {
+    final request = ++_request;
     try {
-      final sessions = await (widget.service ?? SupabaseService())
-          .getSessions();
-      if (mounted) {
+      final reader = _workspaceReader;
+      final workspace = reader == null ? null : await reader.load();
+      final sessions = workspace == null
+          ? await (widget.service ??
+                    (throw StateError('Account scope required')))
+                .getSessions()
+          : <Map<String, dynamic>>[];
+      if (mounted && request == _request) {
         setState(() {
-          _batches = sessions.map((s) => BatchData.fromSession(s)).toList();
+          _batches = workspace == null
+              ? sessions.map(BatchData.fromSession).toList()
+              : workspace.sessions.map(BatchData.fromShared).toList();
           _pendingResults
             ..clear()
             ..addAll(
-              sessions
-                  .where(
-                    (s) => s['_result_status'] == 'pending_owner_confirmation',
-                  )
-                  .map((s) => s['id'] as int),
+              workspace != null
+                  ? workspace.sessions
+                        .where((s) => s.waitingForOwner)
+                        .map((s) => s.id)
+                  : sessions
+                        .where(
+                          (s) =>
+                              s['_result_status'] ==
+                              'pending_owner_confirmation',
+                        )
+                        .map((s) => s['id'] as int),
             );
           _monitorSessions
             ..clear()
             ..addAll(
-              sessions
-                  .where((s) => s['_access_role'] == 'monitor')
-                  .map((s) => s['id'] as int),
+              workspace != null
+                  ? workspace.sessions
+                        .where((s) => s.role == 'monitor')
+                        .map((s) => s.id)
+                  : sessions
+                        .where((s) => s['_access_role'] == 'monitor')
+                        .map((s) => s['id'] as int),
             );
           _loading = false;
           _loadFailed = false;
         });
       }
     } catch (_) {
-      if (mounted) {
+      if (mounted && request == _request) {
         setState(() {
           _loading = false;
           _loadFailed = true;
@@ -651,8 +685,15 @@ class _HistoryScreenState extends State<HistoryScreen> {
                             final saved = await Navigator.push<bool>(
                               context,
                               MaterialPageRoute(
-                                builder: (_) => _monitorSessions.contains(b.id)
-                                    ? AccountIncubationRoute(sessionId: b.id)
+                                builder: (_) => b.id is SharedSessionId
+                                    ? SharedSessionScreen(
+                                        id: b.id as SharedSessionId,
+                                        reader: _workspaceReader!,
+                                      )
+                                    : _monitorSessions.contains(b.id)
+                                    ? AccountIncubationRoute(
+                                        sessionId: b.id as int,
+                                      )
                                     : BatchDetailsScreen(batch: b),
                               ),
                             );
@@ -777,7 +818,7 @@ class _FilterChoiceChip extends StatelessWidget {
 class _HistoryBatchCard extends StatelessWidget {
   final bool waitingForOwner;
   final bool initiallyExpanded;
-  final int id;
+  final Object id;
   final String batchNumber;
   final String species;
   final String startDate;

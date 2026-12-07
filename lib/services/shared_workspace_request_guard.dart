@@ -39,6 +39,7 @@ final class SharedWorkspaceRequestGuard {
   StreamSubscription<AccountAuthStatus>? _subscription;
   int _generation = 0;
   bool _closed = false;
+  Object get sessionToken => (_generation, _account, _closed);
 
   String? get _account {
     final auth = _auth;

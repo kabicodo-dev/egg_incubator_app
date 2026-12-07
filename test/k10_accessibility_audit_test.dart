@@ -11,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'support/scoped_owner_fixture.dart';
+import 'package:egg_incubator_app/services/supabase_service.dart';
 
 // Screenshot/audit fixtures only. No real hatch, device, Start or approval.
 const _completed = <String, dynamic>{
@@ -126,7 +127,7 @@ void main() {
   final pages = <String, Widget Function()>{
     'landing': () => const LandingPage(),
     'navigation': () => const MainNavigation(),
-    'home': () => const HomeScreen(),
+    'home': () => HomeScreen(service: SupabaseService()),
     'species': () => const SpeciesScreen(),
     'species-details': () => SpeciesDetailsScreen(species: defaultSpeciesList[0]),
     'setup': () => const IncubationSetupScreen(),
@@ -139,8 +140,8 @@ void main() {
       species: defaultSpeciesList[0], eggCount: 8, sessionId: 42,
     ),
     'active': () => activeIncubationScreenFor(_active),
-    'history': () => const HistoryScreen(),
-    'history-filters': () => const HistoryScreen(),
+    'history': () => HistoryScreen(service: SupabaseService()),
+    'history-filters': () => HistoryScreen(service: SupabaseService()),
     'completion-form': () => Builder(builder: (context) => ElevatedButton(
       onPressed: () => showFinishBatchDialog(context, session: _active),
       child: const Text('Open completion audit'),
@@ -278,7 +279,7 @@ void main() {
     try {
     await tester.pumpWidget(MaterialApp(
       theme: ThemeData(fontFamily: 'K10Poppins'),
-      home: const Scaffold(body: HistoryScreen()),
+      home: Scaffold(body: HistoryScreen(service: SupabaseService())),
     ));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));

@@ -1,4 +1,9 @@
 import 'package:flutter/material.dart';
+import '../../models/shared_session_id.dart';
+import '../../navigation/incubation_routes.dart';
+import '../../services/shared_workspace_service.dart';
+import '../../services/shared_workspace_binding.dart';
+import '../shared_access/shared_session_screen.dart';
 import '../../models/farmer_notice.dart';
 import '../../widgets/common/farmer_notice_card.dart';
 import 'package:egg_incubator_app/navigation/main_navigation.dart';
@@ -10,7 +15,6 @@ import 'package:egg_incubator_app/widgets/interruption_inspection_warning.dart';
 import 'package:egg_incubator_app/models/app_derived_schedule.dart';
 import 'package:egg_incubator_app/widgets/app_derived_schedule.dart';
 import 'package:egg_incubator_app/models/batch_data.dart';
-import 'package:egg_incubator_app/navigation/incubation_routes.dart';
 import 'package:egg_incubator_app/screens/history/batch_details_screen.dart';
 import 'package:egg_incubator_app/screens/history/history_screen.dart';
 import 'package:egg_incubator_app/screens/incubation/incubation_setup_screen.dart';
@@ -31,8 +35,10 @@ class HomeScreen extends StatefulWidget {
     this.inspectionController,
     this.notice,
     this.service,
+    this.workspaceReader,
   });
   final SupabaseService? service;
+  final SharedWorkspaceReader? workspaceReader;
   final FarmerNotice? notice;
 
   final InterruptionInspectionController? inspectionController;
@@ -47,11 +53,21 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _loading = true;
   bool _tabActive = true;
   FarmerNotice? _loadError;
-  final Map<int, String> _roles = {};
+  final Map<Object, String> _roles = {};
+  SharedWorkspaceReader? _workspaceReader;
+  bool _initialized = false;
+  int _request = 0;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    if (!_initialized) {
+      _initialized = true;
+      _workspaceReader =
+          widget.workspaceReader ??
+          (widget.service == null ? sharedWorkspaceReaderFor(context) : null);
+      _loadData();
+    }
     final active = TabShell.isActive(context);
     if (active && !_tabActive) _loadData();
     _tabActive = active;
@@ -66,7 +82,6 @@ class _HomeScreenState extends State<HomeScreen> {
         widget.inspectionController ?? InterruptionInspectionController();
     _inspectionController.refresh();
     _arduino.addListener(_onArduinoChanged);
-    _loadData();
   }
 
   void _onArduinoChanged() {
@@ -75,31 +90,45 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   void dispose() {
+    _request++;
+    if (widget.workspaceReader == null) _workspaceReader?.dispose();
     _arduino.removeListener(_onArduinoChanged);
     if (widget.inspectionController == null) _inspectionController.dispose();
     super.dispose();
   }
 
   Future<void> _loadData() async {
+    final request = ++_request;
     try {
-      final sessions = await (widget.service ?? SupabaseService())
-          .getSessions();
-      if (mounted) {
+      final reader = _workspaceReader;
+      final workspace = reader == null ? null : await reader.load();
+      final sessions = workspace == null
+          ? await (widget.service ??
+                    (throw StateError('Account scope required')))
+                .getSessions()
+          : <Map<String, dynamic>>[];
+      if (mounted && request == _request) {
         setState(() {
-          _batches = sessions.map((s) => BatchData.fromSession(s)).toList();
+          _batches = workspace == null
+              ? sessions.map(BatchData.fromSession).toList()
+              : workspace.sessions.map(BatchData.fromShared).toList();
           _roles
             ..clear()
             ..addEntries(
-              sessions.map(
-                (s) => MapEntry(s['id'] as int, '${s['_access_role']}'),
-              ),
+              workspace != null
+                  ? workspace.sessions.map(
+                      (s) => MapEntry<Object, String>(s.id, s.role),
+                    )
+                  : sessions.map(
+                      (s) => MapEntry(s['id'] as int, '${s['_access_role']}'),
+                    ),
             );
           _loading = false;
           _loadError = null;
         });
       }
     } catch (_) {
-      if (mounted) {
+      if (mounted && request == _request) {
         setState(() {
           _loading = false;
           _batches = [];
@@ -114,6 +143,15 @@ class _HomeScreenState extends State<HomeScreen> {
       }
     }
   }
+
+  Widget _details(BatchData batch) => batch.id is SharedSessionId
+      ? SharedSessionScreen(
+          id: batch.id as SharedSessionId,
+          reader: _workspaceReader!,
+        )
+      : batch.status == 'Active'
+      ? activeIncubationScreenForBatch(batch, service: widget.service)
+      : BatchDetailsScreen(batch: batch);
 
   /// Home's primary full-width pill in the readable dark orange with white
   /// AA-contrast labels. The label is flexible, so the button can never
@@ -211,7 +249,12 @@ class _HomeScreenState extends State<HomeScreen> {
               onProfileTap: () {
                 Navigator.push(
                   context,
-                  MaterialPageRoute(builder: (_) => const ProfileScreen()),
+                  MaterialPageRoute(
+                    builder: (_) => ProfileScreen(
+                      workspaceReader: _workspaceReader,
+                      service: widget.service,
+                    ),
+                  ),
                 );
               },
             ),
@@ -242,10 +285,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 onTap: () async {
                   await Navigator.push(
                     context,
-                    MaterialPageRoute(
-                      builder: (_) =>
-                          activeIncubationScreenForBatch(activeBatch),
-                    ),
+                    MaterialPageRoute(builder: (_) => _details(activeBatch)),
                   );
                   if (mounted) _loadData();
                 },
@@ -257,10 +297,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 onPressed: () async {
                   await Navigator.push(
                     context,
-                    MaterialPageRoute(
-                      builder: (_) =>
-                          activeIncubationScreenForBatch(activeBatch),
-                    ),
+                    MaterialPageRoute(builder: (_) => _details(activeBatch)),
                   );
                   if (mounted) _loadData();
                 },
@@ -291,21 +328,29 @@ class _HomeScreenState extends State<HomeScreen> {
                 onTap: () async {
                   await Navigator.push(
                     context,
-                    MaterialPageRoute(
-                      builder: (_) => activeIncubationScreenForBatch(batch),
-                    ),
+                    MaterialPageRoute(builder: (_) => _details(batch)),
                   );
                   if (mounted) _loadData();
                 },
               ),
               const SizedBox(height: 16),
             ],
-            if (hasOwnedBatch) ...[
+            if (hasOwnedBatch && _workspaceReader == null) ...[
               InterruptionInspectionWarning(controller: _inspectionController),
               const SizedBox(height: 16),
               // Live incubator status (visible on the dashboard, no navigation needed)
               LiveIncubatorStatusCard(controller: _arduino),
             ],
+            if (_workspaceReader != null && activeBatch != null)
+              const FarmerNoticeCard(
+                notice: FarmerNotice(
+                  title: 'Readings unavailable',
+                  message:
+                      'Session-linked readings and turning are unavailable. '
+                      'Saved batch status does not confirm current incubator operation.',
+                  tone: FarmerNoticeTone.information,
+                ),
+              ),
             const SizedBox(height: 24),
 
             const SectionLabel(text: 'OVERVIEW'),
@@ -317,13 +362,23 @@ class _HomeScreenState extends State<HomeScreen> {
               onTotalBatchesTap: () {
                 Navigator.push(
                   context,
-                  MaterialPageRoute(builder: (_) => const HistoryScreen()),
+                  MaterialPageRoute(
+                    builder: (_) => HistoryScreen(
+                      workspaceReader: _workspaceReader,
+                      service: widget.service,
+                    ),
+                  ),
                 );
               },
               onBestSuccessTap: () {
                 Navigator.push(
                   context,
-                  MaterialPageRoute(builder: (_) => const HistoryScreen()),
+                  MaterialPageRoute(
+                    builder: (_) => HistoryScreen(
+                      workspaceReader: _workspaceReader,
+                      service: widget.service,
+                    ),
+                  ),
                 );
               },
               onTopSpeciesTap: () {
@@ -347,9 +402,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 onTap: () async {
                   await Navigator.push(
                     context,
-                    MaterialPageRoute(
-                      builder: (_) => BatchDetailsScreen(batch: lastCompleted),
-                    ),
+                    MaterialPageRoute(builder: (_) => _details(lastCompleted)),
                   );
                   if (mounted) _loadData();
                 },

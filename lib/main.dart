@@ -38,7 +38,9 @@ Future<void> main() async {
       url: config.normalizedUrl,
       publishableKey: config.normalizedAnonKey,
     );
-    final authenticator = AccountAuthService(Supabase.instance.client.auth);
+    final authenticator = AccountAuthService.forClient(
+      Supabase.instance.client,
+    );
     // Discard unusable legacy credentials, never convert an anonymous account
     // or reassign its records. Verified restored accounts keep their session.
     if (Supabase.instance.client.auth.currentSession != null &&

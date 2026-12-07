@@ -1,15 +1,18 @@
 import 'package:flutter/material.dart';
+import '../../services/shared_workspace_service.dart';
+import '../../services/shared_workspace_binding.dart';
+import '../shared_access/shared_session_screen.dart';
+import '../shared_access/owned_administration_screen.dart';
+import '../startup/auth_gate.dart';
+import '../shared_access/workspace_invitations_controller.dart';
 import 'package:egg_incubator_app/widgets/common/profile_option.dart';
 import 'package:egg_incubator_app/services/supabase_service.dart';
 import 'package:egg_incubator_app/screens/profile/account_settings_screen.dart';
 import 'package:egg_incubator_app/screens/profile/edit_profile_screen.dart';
-import 'package:egg_incubator_app/screens/shared_access/incubation_access_screen.dart';
 import 'package:egg_incubator_app/screens/shared_access/notifications_screen.dart';
 import 'package:egg_incubator_app/screens/shared_access/shared_access_controller.dart';
 import 'package:egg_incubator_app/services/shared_incubation_access_service.dart';
-import 'package:egg_incubator_app/navigation/incubation_routes.dart';
 import 'package:egg_incubator_app/widgets/common/section_label.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../models/farmer_notice.dart';
 import '../../widgets/common/farmer_notice_card.dart';
 import '../auth/account_sign_out_button.dart';
@@ -21,9 +24,10 @@ import '../shared_access/invitations_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   /// Optional service override, used by widget tests.
-  const ProfileScreen({super.key, this.service});
+  const ProfileScreen({super.key, this.service, this.workspaceReader});
 
   final SupabaseService? service;
+  final SharedWorkspaceReader? workspaceReader;
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
@@ -35,12 +39,26 @@ class _ProfileScreenState extends State<ProfileScreen> {
   late final SupabaseService _service;
   String _displayName = _fallbackName;
   FarmerNotice? _notice;
+  SharedWorkspaceReader? _workspace;
+  bool _bound = false;
+  SharedIncubationAccessService? _sharedService;
+  SharedAccessController? _sharedController;
 
   @override
-  void initState() {
-    super.initState();
-    _service = widget.service ?? SupabaseService();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_bound) return;
+    _bound = true;
+    _workspace = widget.workspaceReader ?? sharedWorkspaceReaderFor(context);
+    _service = widget.service ?? SupabaseService(client: _workspace?.client);
     _displayName = _service.getDisplayName() ?? _fallbackName;
+  }
+
+  @override
+  void dispose() {
+    if (widget.workspaceReader == null) _workspace?.dispose();
+    _sharedService?.dispose();
+    super.dispose();
   }
 
   Future<void> _openEditProfile() async {
@@ -66,10 +84,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
   /// Shared access needs the signed-in Supabase client. It is created lazily so
   /// widget tests that never open these screens do not need a provider.
   SharedAccessController? _sharedAccessApi() {
+    if (_sharedController != null) return _sharedController;
     try {
-      return SharedAccessController(
-        SharedIncubationAccessService(Supabase.instance.client),
+      final reader = _workspace;
+      if (reader == null) return null;
+      _sharedService = SharedIncubationAccessService(
+        reader.client,
+        auth: AccountSessionScope.maybeOf(context),
       );
+      return _sharedController = SharedAccessController(_sharedService!);
     } catch (_) {
       return null;
     }
@@ -97,85 +120,53 @@ class _ProfileScreenState extends State<ProfileScreen> {
       MaterialPageRoute<void>(
         builder: (_) => NotificationsScreen(
           controller: api,
-          canReviewSession: (id) async =>
-              (await _service.getSessionById(id))?['_access_role'] == 'owner',
-          onOpenIncubation: (sessionId) async {
-            try {
-              final row = await _service.getSessionById(sessionId);
-              if (!mounted || row == null) return;
-              await Navigator.push<void>(
-                context,
-                MaterialPageRoute<void>(
-                  builder: (_) => activeIncubationScreenFor(row),
-                ),
-              );
-            } catch (_) {
-              if (!mounted) return;
+          onOpenExactSession: (notification) async {
+            final id = notification.exactSessionId;
+            final reader = _workspace;
+            if (id == null ||
+                reader == null ||
+                (notification.isResultNotification &&
+                    notification.matchingResultId == null)) {
               _showSharedAccessUnavailable();
+              return;
             }
+            await Navigator.push<void>(
+              context,
+              MaterialPageRoute(
+                builder: (_) => SharedSessionScreen(
+                  id: id,
+                  reader: reader,
+                  selectedResultId: notification.isResultNotification
+                      ? notification.matchingResultId
+                      : null,
+                ),
+              ),
+            );
           },
+          onOpenIncubation: (_) => _showSharedAccessUnavailable(),
         ),
       ),
     );
   }
 
   Future<void> _openSharedAccess() async {
-    final api = _sharedAccessApi();
-    if (api == null) {
-      _showSharedAccessUnavailable();
-      return;
-    }
-    try {
-      final sessions = await _service.getSessions();
-      final owned = sessions.where(
-        (row) => row['_access_role'] == 'owner' && row['status'] == 'Active',
-      );
-      final active = owned.isEmpty ? null : owned.first;
-      if (!mounted) return;
-      final id = active?['id'];
-      if (active?['_access_role'] != 'owner') {
-        setState(
-          () => _notice = const FarmerNotice(
-            title: 'Owner access required',
-            message:
-                'Only the owner can manage invitations for this incubation.',
-            tone: FarmerNoticeTone.information,
-          ),
-        );
-        return;
-      }
-      if (id is! int) {
-        setState(
-          () => _notice = const FarmerNotice(
-            title: 'No incubation to share yet',
-            message:
-                'Start or open an incubation first. Then you can invite '
-                'someone to monitor it.',
-            tone: FarmerNoticeTone.information,
-          ),
-        );
-        return;
-      }
+    final reader = _workspace;
+    if (reader != null) {
       await Navigator.push<void>(
         context,
-        MaterialPageRoute<void>(
-          builder: (_) => IncubationAccessScreen(
-            controller: api,
-            sessionId: id,
-            batchLabel: 'Batch #$id',
-            currentUserId: _service.currentAccountId,
-          ),
+        MaterialPageRoute(
+          builder: (_) => OwnedAdministrationScreen(service: reader),
         ),
       );
-    } catch (_) {
-      if (!mounted) return;
-      _showSharedAccessUnavailable();
+      return;
     }
+    _showSharedAccessUnavailable();
   }
 
   Future<void> _openInvitations() async {
     final api = _sharedAccessApi();
-    if (api == null) {
+    final reader = _workspace;
+    if (api == null || reader == null) {
       _showSharedAccessUnavailable();
       return;
     }
@@ -183,13 +174,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
       context,
       MaterialPageRoute(
         builder: (_) => InvitationsScreen(
-          api: api,
-          onOpenIncubation: (id) => Navigator.push<void>(
+          api: WorkspaceInvitationsController(
+            reader: reader,
+            accept: (id) async {
+              await api.acceptInvitation(id);
+            },
+          ),
+          onOpenExactIncubation: (id) => Navigator.push<void>(
             context,
             MaterialPageRoute(
-              builder: (_) => AccountIncubationRoute(sessionId: id),
+              builder: (_) => SharedSessionScreen(id: id, reader: reader),
             ),
           ),
+          onOpenIncubation: (_) => _showSharedAccessUnavailable(),
         ),
       ),
     );

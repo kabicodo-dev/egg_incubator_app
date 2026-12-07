@@ -332,7 +332,9 @@ void main() {
       usePhoneScreen(tester);
       api.activeResponses.add([_activeRow(id: 5, species: 'Chicken')]);
 
-      await tester.pumpWidget(const MaterialApp(home: IncubationSetupScreen()));
+      await tester.pumpWidget(
+        MaterialApp(home: IncubationSetupScreen(service: SupabaseService())),
+      );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
 

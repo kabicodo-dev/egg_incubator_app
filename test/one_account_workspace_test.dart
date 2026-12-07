@@ -8,6 +8,7 @@ import 'package:http/testing.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:egg_incubator_app/config/shared_account_target.dart';
 import 'package:egg_incubator_app/models/shared_workspace.dart';
+import 'package:egg_incubator_app/models/shared_session_id.dart';
 import 'package:egg_incubator_app/services/shared_workspace_service.dart';
 import 'package:egg_incubator_app/services/account_auth_service.dart';
 import 'package:egg_incubator_app/services/shared_workspace_request_guard.dart';
@@ -52,14 +53,64 @@ Map<String, Object?> fixture({bool owner = true, String id = '7'}) => {
       'id': id,
       'egg_type': 'Chicken',
       'status': 'Active',
+      'egg_quantity': 12,
+      'eggs_hatched': null,
+      'start': {
+        'value': '2026-10-26T08:00:00',
+        'storage_type': 'timestamp_without_time_zone',
+        'timezone': null,
+        'provenance': 'legacy_session_start_date',
+        'confirmed_instant': null,
+      },
+      'settings': null,
+      'results': [],
+      'telemetry': {
+        'available': false,
+        'reason': 'trusted_source_contract_unavailable',
+        'temperature': null,
+        'humidity': null,
+        'acquired_at': null,
+        'turning': null,
+      },
       'role': owner ? 'owner' : 'monitor',
-      'capabilities': {'can_manage_access': owner},
+      'capabilities': {
+        'can_manage_access': owner,
+        'can_submit_result': true,
+        'can_review_result': false,
+      },
     },
   ],
   'invitations': [],
 };
 
 void main() {
+  for (final matches in [true, false]) {
+    test('exact session RPC ${matches ? 'preserves bigint' : 'rejects wrong-session response'}', () async {
+      const id = '9007199254740993';
+      final auth = _Auth();
+      final client = SupabaseClient('https://fixture.example.invalid', 'fixture',
+        authOptions: const AuthClientOptions(autoRefreshToken: false),
+        httpClient: MockClient((request) async {
+          expect(request.url.path, '/rest/v1/rpc/shared_get_session');
+          expect(jsonDecode(request.body), {'p_session_id': id});
+          return http.Response(jsonEncode({
+            'api_version': 1,
+            'session': (fixture(id: matches ? id : '7')['sessions'] as List).single,
+          }), 200, request: request, headers: {'content-type': 'application/json'});
+        }),
+      );
+      final service = SharedWorkspaceService(client, auth);
+      if (matches) {
+        expect((await service.session(SharedSessionId.parse(id))).id.value, id);
+      } else {
+        await expectLater(service.session(SharedSessionId.parse(id)),
+          throwsA(isA<SharedWorkspaceUnavailable>()));
+      }
+      service.dispose();
+      await client.dispose();
+      await auth.events.close();
+    });
+  }
   test(
     'Android and website decode the same shared JSON fixture losslessly',
     () {

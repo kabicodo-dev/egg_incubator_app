@@ -1,6 +1,8 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/shared_incubation_access_models.dart';
+import 'account_auth_service.dart';
+import 'shared_workspace_request_guard.dart';
 
 /// Transport wrapper for the approved shared-incubator-access RPCs.
 ///
@@ -8,9 +10,13 @@ import '../models/shared_incubation_access_models.dart';
 /// errors to safe failures and parses the jsonb payloads. Ownership, the
 /// five-monitor limit and result approval authority stay server-enforced.
 class SharedIncubationAccessService {
-  SharedIncubationAccessService(this._client);
+  SharedIncubationAccessService(this._client, {AccountAuthenticator? auth})
+    : _guard = auth == null ? null : SharedWorkspaceRequestGuard(auth);
 
   final SupabaseClient _client;
+  final SharedWorkspaceRequestGuard? _guard;
+
+  void dispose() => _guard?.dispose();
 
   /// Read from the already-defined, session-scoped result table and its RLS.
   /// No global result/telemetry fallback when the read is unavailable.
@@ -172,7 +178,11 @@ class SharedIncubationAccessService {
     Map<String, Object?> parameters,
   ) async {
     try {
-      final result = await _client.rpc(function, params: parameters);
+      Future<Object?> request() async =>
+          await _client.rpc(function, params: parameters);
+      final result = _guard == null
+          ? await request()
+          : await _guard.read(request);
       return result;
     } on SharedAccessException {
       rethrow;

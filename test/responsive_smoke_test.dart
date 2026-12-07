@@ -15,6 +15,7 @@
 // held to a strict zero-exception standard.
 import 'dart:convert';
 import 'support/scoped_owner_fixture.dart';
+import 'package:egg_incubator_app/services/supabase_service.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -216,7 +217,7 @@ void main() {
   group('Screens at phone widths', () {
     for (final w in phone) {
       testWidgets('Home@$w', (tester) async {
-        await pumpAt(tester, HomeScreen(), w);
+        await pumpAt(tester, HomeScreen(service: SupabaseService()), w);
         expect(_logoImages(), findsOneWidget, reason: 'header brand logo');
         expectOnlyFontArtifacts('home@$w');
       });
@@ -243,7 +244,7 @@ void main() {
         expectOnlyFontArtifacts('active@$w');
       });
       testWidgets('History@$w', (tester) async {
-        await pumpAt(tester, HistoryScreen(), w);
+        await pumpAt(tester, HistoryScreen(service: SupabaseService()), w);
         expect(
           find.byType(SpeciesIllustration),
           findsOneWidget,
@@ -275,11 +276,11 @@ void main() {
   group('Screens at desktop widths', () {
     for (final w in desktop) {
       testWidgets('Home@$w', (tester) async {
-        await pumpAt(tester, HomeScreen(), w);
+        await pumpAt(tester, HomeScreen(service: SupabaseService()), w);
         expectClean('home@$w');
       });
       testWidgets('History@$w', (tester) async {
-        await pumpAt(tester, HistoryScreen(), w);
+        await pumpAt(tester, HistoryScreen(service: SupabaseService()), w);
         expectClean('history@$w');
       });
       testWidgets('Profile@$w', (tester) async {
@@ -291,7 +292,7 @@ void main() {
 
   group('Touch targets', () {
     testWidgets('the History filter button is at least 48x48', (tester) async {
-      await pumpAt(tester, HistoryScreen(), 320);
+      await pumpAt(tester, HistoryScreen(service: SupabaseService()), 320);
       final button =
           tester.renderObject(
                 find.byWidgetPredicate(

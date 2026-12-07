@@ -11,6 +11,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:egg_incubator_app/main.dart';
 import 'support/scoped_owner_fixture.dart';
+import 'package:egg_incubator_app/services/supabase_service.dart';
 
 /// The batch that is incubating RIGHT NOW: 12 chicken eggs, none hatched
 /// because no result has been entered yet.
@@ -138,7 +139,7 @@ void main() {
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
 
-    await tester.pumpWidget(const MaterialApp(home: HistoryScreen()));
+    await tester.pumpWidget(MaterialApp(home: HistoryScreen(service: SupabaseService())));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(api.requests, isNotEmpty);

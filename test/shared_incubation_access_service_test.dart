@@ -54,7 +54,7 @@ Map<String, dynamic> _resultJson({
 Map<String, dynamic> _notificationJson({
   String? notificationId = 'notification-1',
   String type = 'result_pending',
-  Object? sessionId = 42,
+  Object? sessionId = '42',
   String state = 'unread',
   Object? createdAt = '2026-11-07T12:30:00Z',
   Object? payload = const {'result_id': 'result-1'},

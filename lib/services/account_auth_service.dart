@@ -64,6 +64,12 @@ abstract interface class AccountSessionIdentity {
   String? get accountIdentity;
 }
 
+/// Optional explicit binding for record readers. A bare GoTrue client used by
+/// isolated account forms does not silently borrow the global Supabase client.
+abstract interface class AccountBackendClient {
+  SupabaseClient? get accountClient;
+}
+
 /// UI-independent implementation of the approved email/password account flow.
 ///
 /// Inject `Supabase.instance.client.auth` after approved environment setup.
@@ -72,8 +78,17 @@ abstract interface class AccountSessionIdentity {
 /// Hosted email confirmation, redirect configuration, RLS and Android callbacks
 /// still require separate environment/integration verification.
 class AccountAuthService
-    implements AccountAuthenticator, AccountSessionIdentity {
-  AccountAuthService(this._auth);
+    implements
+        AccountAuthenticator,
+        AccountSessionIdentity,
+        AccountBackendClient {
+  AccountAuthService(this._auth) : accountClient = null;
+  AccountAuthService.forClient(SupabaseClient client)
+    : _auth = client.auth,
+      accountClient = client;
+
+  @override
+  final SupabaseClient? accountClient;
 
   final GoTrueClient _auth;
   bool _requestPending = false;

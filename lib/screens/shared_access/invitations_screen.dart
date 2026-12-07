@@ -4,6 +4,7 @@ import '../../models/shared_incubation_access_models.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common/farmer_notice_card.dart';
 import 'shared_access_contract.dart';
+import '../../models/shared_session_id.dart';
 
 /// Only the signed-in recipient's invitations. Accepting is a server RPC, not
 /// a local role switch; no batch details are read before acceptance.
@@ -12,9 +13,11 @@ class InvitationsScreen extends StatefulWidget {
     super.key,
     required this.api,
     required this.onOpenIncubation,
+    this.onOpenExactIncubation,
   });
   final SharedInvitationsApi api;
   final ValueChanged<int> onOpenIncubation;
+  final ValueChanged<SharedSessionId>? onOpenExactIncubation;
 
   @override
   State<InvitationsScreen> createState() => _InvitationsScreenState();
@@ -32,16 +35,17 @@ class _InvitationsScreenState extends State<InvitationsScreen> {
     _load();
   }
 
-  Future<void> _load() async {
+  Future<bool> _load() async {
     try {
       final items = await widget.api.listMyInvitations();
-      if (!mounted) return;
+      if (!mounted) return false;
       setState(() {
         _items = items;
         _loading = false;
       });
+      return true;
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted) return false;
       setState(() {
         _items = [];
         _loading = false;
@@ -51,6 +55,7 @@ class _InvitationsScreenState extends State<InvitationsScreen> {
           tone: FarmerNoticeTone.error,
         );
       });
+      return false;
     }
   }
 
@@ -65,7 +70,7 @@ class _InvitationsScreenState extends State<InvitationsScreen> {
       if (accepted.status != MembershipStatus.active) {
         throw const SharedAccessException(SharedAccessFailure.unavailable);
       }
-      await _load();
+      if (!await _load()) return;
       if (!mounted) return;
       setState(
         () => _notice = const FarmerNotice(
@@ -108,7 +113,9 @@ class _InvitationsScreenState extends State<InvitationsScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      item.sessionId == null
+                      item.exactSessionId != null
+                          ? 'Batch #${item.exactSessionId!.value}'
+                          : item.sessionId == null
                           ? 'Shared incubation'
                           : 'Batch #${item.sessionId}',
                     ),
@@ -116,10 +123,14 @@ class _InvitationsScreenState extends State<InvitationsScreen> {
                     Text(
                       item.status == MembershipStatus.active
                           ? 'Monitor access accepted'
+                          : item.status == MembershipStatus.expired
+                          ? 'Invitation expired'
+                          : item.status == MembershipStatus.revoked
+                          ? 'Monitor access removed'
                           : 'Monitor invitation · expires ${item.expiresAt?.toLocal().toString().split(' ').first ?? 'at the server-defined expiry'}',
                     ),
                     const SizedBox(height: AppSpacing.sm),
-                    if (item.status == MembershipStatus.pending)
+                    if (item.status == MembershipStatus.pending && item.canAccept != false)
                       ElevatedButton(
                         onPressed: _busy != null ? null : () => _accept(item),
                         child: Text(
@@ -129,10 +140,16 @@ class _InvitationsScreenState extends State<InvitationsScreen> {
                         ),
                       )
                     else if (item.status == MembershipStatus.active &&
-                        item.sessionId != null)
+                        (item.exactSessionId != null || item.sessionId != null))
                       OutlinedButton(
-                        onPressed: () =>
-                            widget.onOpenIncubation(item.sessionId!),
+                        onPressed: () {
+                          final exact = item.exactSessionId;
+                          if (exact != null && widget.onOpenExactIncubation != null) {
+                            widget.onOpenExactIncubation!(exact);
+                          } else if (item.sessionId != null) {
+                            widget.onOpenIncubation(item.sessionId!);
+                          }
+                        },
                         child: const Text('Open incubation'),
                       ),
                   ],

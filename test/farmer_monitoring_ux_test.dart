@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'support/scoped_owner_fixture.dart';
+import 'package:egg_incubator_app/services/supabase_service.dart';
 
 import 'package:egg_incubator_app/controllers/arduino_controller.dart';
 import 'package:egg_incubator_app/models/species_data.dart';
@@ -368,7 +369,7 @@ void main() {
     'History expands locally and preserves counts/artwork without writes',
     (tester) async {
       api.sessions = [_active, _completed];
-      await show(tester, const HistoryScreen(), width: 320, scale: 2);
+      await show(tester, HistoryScreen(service: SupabaseService()), width: 320, scale: 2);
       expect(find.text('6 / 8 eggs hatched'), findsNothing);
       await tester.ensureVisible(find.text('Batch #90'));
       await tester.tap(find.text('Batch #90'));

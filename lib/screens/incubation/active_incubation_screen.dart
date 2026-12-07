@@ -28,6 +28,7 @@ class ActiveIncubationScreen extends StatefulWidget {
     this.readingSnapshot,
     this.turningProgress,
     this.notices = const [],
+    this.service,
   });
 
   final SpeciesData species;
@@ -41,6 +42,7 @@ class ActiveIncubationScreen extends StatefulWidget {
   final ActualReadingSnapshot? readingSnapshot;
   final EggTurningProgress? turningProgress;
   final List<FarmerNotice> notices;
+  final SupabaseService? service;
 
   @override
   State<ActiveIncubationScreen> createState() => _ActiveIncubationScreenState();
@@ -61,7 +63,9 @@ class _ActiveIncubationScreenState extends State<ActiveIncubationScreen> {
 
   Future<void> _loadSession() async {
     try {
-      final row = await SupabaseService().getSessionById(widget.sessionId);
+      final row = await (widget.service ?? SupabaseService()).getSessionById(
+        widget.sessionId,
+      );
       if (!mounted) return;
       setState(() {
         _session = row;
@@ -93,6 +97,7 @@ class _ActiveIncubationScreenState extends State<ActiveIncubationScreen> {
         context,
         MaterialPageRoute(
           builder: (_) => MainNavigation(
+            service: widget.service,
             notice: FarmerNotice(
               title: 'Hatch results saved',
               message:
@@ -131,7 +136,10 @@ class _ActiveIncubationScreenState extends State<ActiveIncubationScreen> {
       );
     }
     if (_session?['_access_role'] == 'monitor') {
-      return AccountIncubationRoute(sessionId: widget.sessionId);
+      return AccountIncubationRoute(
+        sessionId: widget.sessionId,
+        service: SupabaseService(),
+      );
     }
     if (_session != null && _session?['_access_role'] != 'owner') {
       return Scaffold(

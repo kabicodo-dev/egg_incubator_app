@@ -20,11 +20,13 @@ class NotificationsScreen extends StatefulWidget {
     required this.controller,
     required this.onOpenIncubation,
     this.canReviewSession,
+    this.onOpenExactSession,
   });
 
   final SharedAccessApi controller;
   final ValueChanged<int> onOpenIncubation;
   final Future<bool> Function(int)? canReviewSession;
+  final ValueChanged<IncubationNotification>? onOpenExactSession;
 
   @override
   State<NotificationsScreen> createState() => _NotificationsScreenState();
@@ -120,8 +122,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     }
 
     if (!mounted) return;
-    if (notification.type != NotificationType.resultPending &&
-        notification.sessionId != null) {
+    if (widget.onOpenExactSession != null) {
+      widget.onOpenExactSession!(notification);
+    } else if (notification.sessionId != null) {
       widget.onOpenIncubation(notification.sessionId!);
     }
   }
@@ -647,6 +650,7 @@ IncubationNotification _withState(
     id: notification.id,
     type: notification.type,
     sessionId: notification.sessionId,
+    exactSessionId: notification.exactSessionId,
     actionState: state,
     createdAt: notification.createdAt,
     payload: notification.payload,
