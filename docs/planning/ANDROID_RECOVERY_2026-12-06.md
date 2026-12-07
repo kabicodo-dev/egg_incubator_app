@@ -56,7 +56,11 @@ source-review limits and identified that final attribution check.
 
 ## Remaining acceptance gates
 
-- Final combined Flutter suite and analysis must be recorded after integration.
+Coordinator follow-up on combined integration `b87ae4d`:
+`flutter test --no-pub --concurrency=2` **707 passed / 0 failed**;
+`dart analyze lib test` **No issues found**. This includes the final owner-submit
+reviewer-attribution regression.
+
 - Hosted Auth/JWT/PostgREST/SDK, cross-device same-account/readback and independent
   connection concurrency are not established by local tests.
 - Website public config remains absent; reviewed SQL remains outside automatic

@@ -1,6 +1,6 @@
 # SmartHatch consolidated backlog
 
-Updated **2026-12-05**. Maintainer: documentation/release-audit lane; integration
+Updated **2026-12-06**. Maintainer: documentation/release-audit lane; integration
 coordinator updates this file when exact lane results arrive. This is the single
 current execution index, not a replacement for attributed decisions, contracts,
 historical task definitions or acceptance evidence. **Release is NOT ready.**
@@ -28,12 +28,12 @@ historical task definitions or acceptance evidence. **Release is NOT ready.**
 | --- | --- | --- | --- | --- |
 | B01 | Refactor/config/quality gate/login-gate component; Kath | Merged locally recorded PRs 63–66 | None for preservation | Commits in release audit; no fresh Flutter or native pass claimed here |
 | B02 | Legacy write guard PR 68 `13a284e`; backend lane / Kath | Preserved partial candidate; not merged; overlap reviewed | B03; restricted cutover plan | Do not replay unchanged: singleton index already exists on main, broad completed-row freeze conflicts with pending correction/assignment work. B03 denies legacy client writes and ingestion; separate candidate is not required to prove that containment |
-| B03 | Shared schema/models/service/UI PR 69 `9e3959b` + hardening `32d8411`; backend lane / Kath | Unsafe SQL quarantined; batch-scoped review drafts plus nine verified/scoped RPCs locally prepared, integrated `7102b9d` | B02 reconciliation, B06, B07, U01–U03, D37 | **17 static checks passed; sequential PostgreSQL 17.5 WASM fixture/grants/RLS/behavior assertions passed.** Independent-connection concurrency BLOCKED by unavailable native runtime; hosted NOT RUN. Drafts remain outside auto migrations and NOT DEPLOYABLE |
+| B03 | Shared schema/models/service/UI PR 69 plus local security/read drafts; backend lane / Kath | Unsafe SQL quarantined; scoped batch/workspace/history RPC candidates integrated through `8306602` | B02 reconciliation, B06, B07, U01–U03, D37 | **22 static checks and all 11 sequential PostgreSQL/WASM SQL files passed.** Actual SQL-to-browser port/controller review/history probe passed. Independent-connection concurrency BLOCKED; hosted NOT RUN. Drafts remain outside auto migrations and NOT DEPLOYABLE |
 | B04 | Shared instructions/docs PR 70 `86dfd1c`; documentation lane | Backlog/audit `85c2f92` committed locally; later explicit-answer update in this commit | Lane result handoff | Initial 90 relative links / 0 missing and diff check PASS; follow-up checks separately reported; historical ZIP stale |
 | B05 | Website source PR 71 `3f7ece2`; website lane / Kath | Preserved; not merged | B08; U04–U05 | Explicit source/public file list and tests; browser-local roles are not server authorization |
 | B06 | Flutter real auth entry; auth-entry lane / Kath | Locally implemented `28a4498`; integrated cherry-pick `2f0935f`, not production merged | B01 component, U02 Auth policy, B03 access contract | 154 targeted tests passed, clean analysis reported; integrated full-suite acceptance remains open; hosted/native NOT RUN |
-| B07 | Flutter shared routing and account scoping; shared lane / Kath | Shared `49dc779` plus recovered fixes `d906cf0`, integrated `ea0371a`; local verification complete for this slice | B03, B06, U01 identity assignment | **Coordinator integration full suite: 642 passed / 0 failed; final analysis: no issues.** Supersedes earlier failures at this source state. Direct-owner route/finish-dialog guards and scoped negative tests retained; hosted/native NOT RUN |
-| B08 | Website account adapter/sync readiness; website lane / Kath | `6a2b113` + `eea4ed1` + separation `9a0768f`, narrow-screen fix `ba2b6bd`; real records/sync/admin disabled | B03, B06 contract, U02, U04, D38–D39 | **60 JS + 5 static checks passed; 10 vendor files verified.** Loopback browser missing-config/Escape/local-preview checks and six 320/768/1440px iframe checks passed after header-wrap fix. Configuration absent; callback/recovery/hosted redirects deferred; deployment NOT RUN |
+| B07 | Flutter shared routing, exact records and account scoping; shared lane / Kath | Recovered child work, coordinator repairs and independent review integrated as `b87ae4d`; local regression complete for this slice | B03, B06, U01 identity assignment | Final combined **707 Flutter tests passed; analysis: no issues**. Exact records, fenced result review and owner history tested. Legacy integer-only monitor management for oversized IDs remains explicitly unavailable. Hosted/native NOT RUN |
+| B08 | Website account adapter, scoped workspace/result review/history; website lane / Kath | Same-account Admin entry, exact read/action port and privacy-safe history integrated locally through `0c6821e`; live access disabled | B03, B06 contract, U02, U04, D38–D42 | **117 JS + 5 static checks passed.** SQL-backed notification review/readback/history probe passed; six responsive iframe checks passed after narrow-layout fix. Configuration absent; callback/recovery/hosted redirects deferred; deployment NOT RUN |
 | B09 | Main schema/data/account transfer; Kath + authorized project operator | Blocked, no execution | B02–B08, U01–U03, approved backup/conflict/rollback manifest | Later separately authorized backup, reconciliation, migration/readback and negative security tests; nothing transferred |
 | B10 | Delete 65 anonymous accounts; authorized operator | Approved but deferred; NOT executed | U03 reauthorization to resume hosted activity and exact cleanup plan | Prior DELETE syntax failure removed no rows; attributable later result required, no account fields in docs |
 | B11 | Auth-setting recommendation/email delivery; Kath | Recommendation NOT approved; hosted verification NOT RUN | U02, U03 | User-selected settings/sender/redirect scope before configuration; signup/verification/recovery tests later |
@@ -45,7 +45,7 @@ historical task definitions or acceptance evidence. **Release is NOT ready.**
 | B17 | Original reading/source/time/freshness, incident acknowledgement and notifications; Kath + Ally | Partial seams/design, remaining mappings/policies open | B14, legacy Q02–Q04/Q08, source cadence | Scoped batch/source queries, unknown-time handling and persistent negative/recovery tests; no fabricated thresholds |
 | B18 | Formal shared-contract adoption/distribution; relevant owners | Scoped reviews received; joint amendment adoption not established | Legacy Q10/Q11; exact bytes | Actual dated dispositions and acknowledgements; preserve manual-result 0.2/M08 prior review, no repeat approvals |
 | B19 | Physical/research/usability/outcome evidence; Ally/qualified reviewer, research owner/Cha | NOT RUN in this lane; no fabricated completion | Legacy Q13/Q14, B15 and separate study approval | Actual attributable records only; owner reports and media are not new measured outcomes |
-| B20 | GitHub issue triage/release manifest and integration; coordinator + Kath | Local branch `integration/octopus-20261202-sol`; auth/shared/backend/website/docs integrated; no production merge or new GitHub mutation | U01–U07; concurrency, mappings and hosted gates | **642 Flutter + 110 existing mock/loopback Node boundary tests passed; analysis clean**, plus B03/B08 checks. Remaining backlog is not globally complete; no push/merge/deploy or issue closure |
+| B20 | GitHub issue triage/release manifest and integration; coordinator + Kath | Local branch `integration/octopus-20261202-sol` through Android integration `b87ae4d`; no production merge or new GitHub mutation | U01–U07; concurrency, mappings and hosted gates | Final combined **707 Flutter tests passed**, clean analysis, **117 website + 5 Python**, actual SQL/browser probe PASS; **110 existing mock/loopback Node boundary tests passed**, plus B03 checks. Remaining backlog is not globally complete; no push/merge/deploy or issue closure |
 
 ### Settled choices and reported verification boundary
 
@@ -119,6 +119,24 @@ as a prerequisite for this chosen scope.
   and boundaries: [acceptance matrix](ONE_ACCOUNT_ACCEPTANCE_MATRIX_2026-12-05.md).
   Prior Flutter counts remain dated baselines until the Android lane is reviewed
   and the combined tree rerun.
+
+## Latest recovery / next testing gate — 2026-12-06
+
+The Android child is **no longer running** after a provider usage-limit error.
+The coordinator recovered its saved work, repaired failed fixture routes and four
+independently identified action/readback/notification blockers, committed the
+lane as `76048c4` and integrated it as `b87ae4d`. The final combined regression
+passed **707 tests** with clean analysis; a prior partial/failed child run was not
+counted as acceptance.
+
+Hardware tomorrow is not promised: an approved hosted backup/preflight/cutover
+packet and actual cross-device verification remain missing, and the matching
+firmware/source package and real Android SPP driver are separate gates.
+See [Android recovery](ANDROID_RECOVERY_2026-12-06.md) and
+[next test readiness](NEXT_TEST_READINESS_2026-12-06.md). No hosted or occupied-
+incubator operations were inferred from the desired test date.
+
+Final details: [execution report](ONE_ACCOUNT_EXECUTION_REPORT_2026-12-06.md).
 
 ## Pending user choices — request answers, do not select defaults
 
