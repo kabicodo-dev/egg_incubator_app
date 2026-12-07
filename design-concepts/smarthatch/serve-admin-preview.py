@@ -1,6 +1,7 @@
 """Loopback-only website preview with an explicit public-file allowlist."""
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+import json
 import mimetypes
 import os
 import re
@@ -42,6 +43,31 @@ for name in ('smarthatch-overview.mp4', 'smarthatch-overview-poster.jpg',
 CONFIG_OVERLAY_ENV = 'SMARTHATCH_PUBLIC_CONFIG'
 CONFIG_OVERLAY_ROOTS = (Path(tempfile.gettempdir()).resolve(),)
 CONFIG_MARKER = b'const REAL_ACCOUNT_CONFIG='
+# The preview may only ever contact this one Supabase origin. The project ref is
+# a public identifier already pinned in main-account-page.js; pinning it here
+# means an activated preview can never be pointed at a third-party origin.
+EXPECTED_PROJECT_REF = 'suopuhgtwyqkpupzvdng'
+CSP_CLOSED = "connect-src 'none'"
+
+
+def config_origin(config_path):
+    """Validate the overlay's origin and fail closed on anything unexpected."""
+    try:
+        payload = config_path.read_text(encoding='utf-8').split(
+            'Object.freeze(', 1)[1].rsplit(')', 1)[0]
+        settings = json.loads(payload)
+    except (ValueError, IndexError, OSError):
+        raise SystemExit(CONFIG_OVERLAY_ENV
+                         + ' is not a parseable public config: '
+                         + str(config_path))
+    url, ref = settings.get('url'), settings.get('expectedProjectRef')
+    if ref != EXPECTED_PROJECT_REF:
+        raise SystemExit(CONFIG_OVERLAY_ENV + ' must carry expected project ref '
+                         + EXPECTED_PROJECT_REF + '.')
+    if url != 'https://' + EXPECTED_PROJECT_REF + '.supabase.co':
+        raise SystemExit(CONFIG_OVERLAY_ENV + ' must use the pinned origin '
+                         + 'https://' + EXPECTED_PROJECT_REF + '.supabase.co.')
+    return url
 
 
 def config_overlay():
@@ -69,8 +95,12 @@ def config_overlay():
 
 
 EXTERNAL_CONFIG = config_overlay()
+# None keeps today's strict `connect-src 'none'`; an activated overlay may only
+# widen it to the single pinned project origin, never to anything else.
+ACTIVATED_CSP_ORIGIN = None
 if EXTERNAL_CONFIG is not None:
     PUBLIC['/public-config.js'] = EXTERNAL_CONFIG
+    ACTIVATED_CSP_ORIGIN = config_origin(EXTERNAL_CONFIG)
 
 
 class Preview(BaseHTTPRequestHandler):
@@ -92,6 +122,11 @@ class Preview(BaseHTTPRequestHandler):
                                  + f"src:url('fonts/Poppins-{weight}.ttf')"
                                  + " format('truetype')}")
                 text = '\n'.join(faces) + '\n' + text
+            if path.suffix == '.html' and ACTIVATED_CSP_ORIGIN is not None:
+                # Tracked pages keep `connect-src 'none'`; only the bytes served
+                # by an activated preview allow the pinned project origin.
+                text = text.replace(CSP_CLOSED,
+                                    'connect-src ' + ACTIVATED_CSP_ORIGIN)
             data = text.encode('utf-8')
         self.send_response(200)
         self.send_header('Content-Type', mimetypes.guess_type(path.name)[0]
@@ -117,9 +152,11 @@ if __name__ == '__main__':
     print('Local simulator preview: http://127.0.0.1:' + str(bound) + '/preview.html', flush=True)
     if EXTERNAL_CONFIG is None:
         print('Public allowlist only; null real config, no hosted connections.', flush=True)
+        print("Served CSP keeps connect-src 'none'.", flush=True)
     else:
         print('Public allowlist only; external config overlay active: '
               + str(EXTERNAL_CONFIG), flush=True)
         print('Loopback only; allowlist unchanged; no hosted request is made.',
               flush=True)
+        print('Served CSP allows only ' + ACTIVATED_CSP_ORIGIN + '.', flush=True)
     server.serve_forever()

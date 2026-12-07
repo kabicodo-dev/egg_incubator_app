@@ -50,18 +50,38 @@ Remove-Item Env:SMARTHATCH_PUBLIC_CONFIG
 The output path must be inside the system temporary directory (overlay root)
 and outside the checkout; the generator prints "not activated" by design.
 
-## Remaining gate the reviewer must decide (NOT changed here)
+## Remaining gate: CSP activation — now implemented, approval pending
 
-`index.html` still ships `connect-src 'none'`, so even with the overlay active
-the browser blocks requests to the Supabase origin. Enabling tomorrow's live
-account test therefore also needs a separately reviewed activation edit of that
-CSP line to allow only `https://suopuhgtwyqkpupzvdng.supabase.co` (plus hosted
-Auth/email/redirect verification, which remains out of scope per D38/D43).
-This lane deliberately did not touch `index.html`, any hosted setting, or any
-tracked configuration file.
+`index.html` and `preview.html` **still ship `connect-src 'none'`** and a test
+(`main-account-page.test.cjs`) asserts that on the tracked files, so nothing in
+the repository was loosened.
+
+The preview server now widens the policy **only for bytes it serves, and only
+when the overlay is active**:
+
+- `SMARTHATCH_PUBLIC_CONFIG` unset → served pages keep `connect-src 'none'`
+  (unchanged, byte-for-byte behaviour).
+- Overlay active → `connect-src 'none'` becomes
+  `connect-src https://suopuhgtwyqkpupzvdng.supabase.co` and nothing else;
+  `script-src`, `default-src`, `form-action` etc. are untouched.
+- The allowed origin is **pinned** to project ref `suopuhgtwyqkpupzvdng`. If the
+  config's `expectedProjectRef` or `url` does not match that pinned origin the
+  server **aborts at startup** — an activated preview can never contact a
+  third-party origin, and there is no wildcard.
+- The server prints either `Served CSP keeps connect-src 'none'.` or
+  `Served CSP allows only <origin>.` so the active state is visible.
+
+Still **outside this lane** and unchanged: hosted Auth/email/callback/redirect
+choices (D38/D43), and no hosted request has been made.
+
+**What the reviewer is approving:** serving the single pinned project origin
+from an activated loopback preview, so tomorrow's account test can reach
+Supabase at all. Unsetting the env var restores the closed policy instantly.
 
 ## Verification
 
-- `node --test design-concepts/smarthatch/*.test.cjs` (see report for counts)
-- `python -B design-concepts/smarthatch/static-readiness.test.py` — 5/5 passed
+- `node --test design-concepts/smarthatch/*.test.cjs` — **124 passed / 0
+  failed** (121 before, +3 CSP tests: closed by default, pinned origin when
+  activated, foreign project refused).
+- `python -B design-concepts/smarthatch/static-readiness.test.py` — **5/5 OK**.
 - No network request was made by this lane.

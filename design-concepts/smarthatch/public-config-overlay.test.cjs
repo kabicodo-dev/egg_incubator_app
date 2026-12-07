@@ -12,9 +12,13 @@ const SERVER=path.join(SOURCE,'serve-admin-preview.py');
 const GENERATOR=path.join(SOURCE,'generate-public-config.py');
 const TRACKED=path.join(SOURCE,'public-config.js');
 const PYTHON=process.env.SMARTHATCH_PYTHON||'python';
-const FAKE={project:'abcdefghijklmnopqrst',
-  url:'https://abcdefghijklmnopqrst.supabase.co',
+// The project ref is a public identifier already pinned in main-account-page.js
+// and now also by the preview server. Only the key below is fake.
+const PROJECT_REF='suopuhgtwyqkpupzvdng';
+const FAKE={project:PROJECT_REF,
+  url:'https://'+PROJECT_REF+'.supabase.co',
   key:'sb_publishable_local-test-key'};
+const CLOSED_CSP=/connect-src 'none'/;
 
 const probe=spawnSync(PYTHON,['-c','import tempfile;print(tempfile.gettempdir())'],
   {encoding:'utf8'});
@@ -138,4 +142,57 @@ test('the overlay never serves a file from outside the allowed roots',{skip},()=
       assert.doesNotMatch(notConfigRun.stdout,/landing:/);
     }finally{clean(dir);}
   }finally{clean(outsideDir);}
+});
+
+test("without an overlay the served page keeps connect-src 'none'",{skip},async()=>{
+  const server=await startServer();
+  try{
+    const page=await fetch(server.base+'/');
+    assert.equal(page.status,200);
+    assert.match(await page.text(),CLOSED_CSP);
+    assert.match(server.output(),/connect-src 'none'/);
+  }finally{server.stop();}
+});
+
+test('an activated overlay serves only the pinned project origin',{skip},async()=>{
+  const dir=fs.mkdtempSync(path.join(TMP_ROOT,'smarthatch-overlay-csp-'));
+  try{
+    const output=path.join(dir,'public-config.js');
+    const generate=spawnSync(PYTHON,['-B',GENERATOR,'--url',FAKE.url,
+      '--public-key',FAKE.key,'--expected-project',FAKE.project,
+      '--output',output],{encoding:'utf8',timeout:20000});
+    assert.equal(generate.status,0,generate.stderr);
+    const server=await startServer({SMARTHATCH_PUBLIC_CONFIG:output});
+    try{
+      const html=await (await fetch(server.base+'/')).text();
+      assert.doesNotMatch(html,CLOSED_CSP);
+      assert.match(html,/connect-src https:\/\/suopuhgtwyqkpupzvdng\.supabase\.co/);
+      // Only connect-src moved; every other directive stays as strict as before.
+      assert.match(html,/script-src 'self'/);
+      assert.match(html,/form-action 'none'/);
+      assert.match(html,/default-src 'self'/);
+      assert.match(server.output(),
+        /Served CSP allows only https:\/\/suopuhgtwyqkpupzvdng\.supabase\.co\./);
+      // The tracked page on disk still ships the closed policy.
+      assert.match(fs.readFileSync(path.join(SOURCE,'index.html'),'utf8'),CLOSED_CSP);
+      assert.match(fs.readFileSync(path.join(SOURCE,'preview.html'),'utf8'),CLOSED_CSP);
+    }finally{server.stop();}
+  }finally{clean(dir);}
+});
+
+test('an overlay for any other project origin is refused at startup',{skip},()=>{
+  const dir=fs.mkdtempSync(path.join(TMP_ROOT,'smarthatch-overlay-foreign-'));
+  try{
+    const output=path.join(dir,'public-config.js');
+    const foreign='zzzzzzzzzzzzzzzzzzzz';
+    const generate=spawnSync(PYTHON,['-B',GENERATOR,'--url',
+      'https://'+foreign+'.supabase.co','--public-key',FAKE.key,
+      '--expected-project',foreign,'--output',output],
+      {encoding:'utf8',timeout:20000});
+    assert.equal(generate.status,0,generate.stderr);
+    const run=refuse({SMARTHATCH_PUBLIC_CONFIG:output});
+    assert.notEqual(run.status,0);
+    assert.match(run.stderr,/expected project ref/);
+    assert.doesNotMatch(run.stdout,/landing:/);
+  }finally{clean(dir);}
 });
