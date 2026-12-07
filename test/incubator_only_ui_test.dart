@@ -30,6 +30,11 @@ Map<String, dynamic> _active() => {
   'status': 'Active',
 };
 
+bool _isReadOnlyRequest(http.BaseRequest request) =>
+    request.method == 'GET' ||
+    (request.method == 'POST' &&
+        request.url.path.endsWith('/rpc/latest_reading'));
+
 class _ReadOnlyApi extends http.BaseClient {
   List<Map<String, dynamic>> sessions = [];
   final List<http.BaseRequest> requests = [];
@@ -37,6 +42,15 @@ class _ReadOnlyApi extends http.BaseClient {
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
     requests.add(request);
+    if (request.method == 'POST' &&
+        request.url.path.endsWith('/rpc/latest_reading')) {
+      return http.StreamedResponse(
+        Stream.value(utf8.encode('[]')),
+        200,
+        headers: {'content-type': 'application/json'},
+        request: request,
+      );
+    }
     if (request.method != 'GET') {
       throw StateError('This route audit must not write data');
     }
@@ -113,7 +127,7 @@ void main() {
   });
 
   tearDown(() {
-    expect(api.requests.every((request) => request.method == 'GET'), isTrue);
+    expect(api.requests.every(_isReadOnlyRequest), isTrue);
   });
 
   Future<void> settle(WidgetTester tester) async {

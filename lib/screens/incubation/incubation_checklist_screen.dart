@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:egg_incubator_app/theme/app_theme.dart';
 import 'package:egg_incubator_app/constants/incubation_notices.dart';
 import 'package:egg_incubator_app/models/species_data.dart';
+import 'package:egg_incubator_app/services/supabase_service.dart';
 import 'package:egg_incubator_app/widgets/selected_species_preset_card.dart';
 import 'package:egg_incubator_app/models/farmer_notice.dart';
 import 'package:egg_incubator_app/widgets/common/farmer_notice_card.dart';
@@ -14,11 +15,13 @@ class IncubationChecklistScreen extends StatefulWidget {
   final SpeciesData species;
   final int eggCount;
   final VoidCallback? onChangeSpecies;
+  final SupabaseService? service;
   const IncubationChecklistScreen({
     super.key,
     required this.species,
     required this.eggCount,
     this.onChangeSpecies,
+    this.service,
   });
 
   @override
@@ -35,7 +38,71 @@ class _IncubationChecklistScreenState extends State<IncubationChecklistScreen> {
   ];
   final List<bool> _checked = [false, false, false, false];
 
+  bool _hasActiveBatch = false;
+
+  SupabaseService get _service => widget.service ?? SupabaseService();
+
   bool get _allChecked => _checked.every((c) => c);
+
+  String get _primaryReason => _hasActiveBatch
+      ? 'Finish your current batch first'
+      : 'Incubation cannot start from this app yet';
+
+  String get _primaryDetail => _hasActiveBatch
+      ? 'A batch is still open. Finish it before starting a new one. '
+            'Finishing it will not make Start work in this version — this '
+            'version cannot send a Start command to the incubator.'
+      : 'This version cannot send a Start command to the incubator. You can '
+            'review your setup, but checking these items will not start it. '
+            'Do not restart an incubation that is already running.';
+
+  @override
+  void initState() {
+    super.initState();
+    _checkActiveBatch();
+  }
+
+  /// Names the primary reason for the farmer. A failed lookup falls back to
+  /// the honest generic reason; it never invents an active batch or a fixable
+  /// warning.
+  Future<void> _checkActiveBatch() async {
+    try {
+      final active = await _service.getActiveSession();
+      if (!mounted) return;
+      setState(() => _hasActiveBatch = active != null);
+    } catch (_) {
+      // Keep the generic reason.
+    }
+  }
+
+  Future<void> _showWhyCannotStart() async {
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text("Why can't I start?"),
+        content: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                _primaryReason,
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 8),
+              Text(_primaryDetail),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -49,11 +116,10 @@ class _IncubationChecklistScreenState extends State<IncubationChecklistScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const FarmerNoticeCard(
+                FarmerNoticeCard(
                   notice: FarmerNotice(
-                    title: 'Incubation cannot start from this app yet',
-                    message:
-                        'This version cannot send a Start command to the incubator. You can review your setup, but checking these items will not start it. Do not restart an incubation that is already running.',
+                    title: _primaryReason,
+                    message: _primaryDetail,
                     tone: FarmerNoticeTone.warning,
                   ),
                 ),
@@ -189,6 +255,15 @@ class _IncubationChecklistScreenState extends State<IncubationChecklistScreen> {
                         fontWeight: FontWeight.w600,
                       ),
                     ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Center(
+                  child: TextButton.icon(
+                    key: const ValueKey('why-cant-i-start'),
+                    onPressed: _showWhyCannotStart,
+                    icon: const Icon(Icons.help_outline, size: 18),
+                    label: const Text("Why can't I start?"),
                   ),
                 ),
                 const SizedBox(height: 8),
