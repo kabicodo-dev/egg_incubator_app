@@ -398,6 +398,46 @@ class SupabaseService {
       // the reading service or the sensor.
       throw const CloudReadingsSignedOutException();
     }
+
+    try {
+      final response = await _client.rpc(
+        'latest_reading',
+        params: {'p_session_id': sessionId},
+      );
+      if (currentAccountId != account) throw StateError('Account changed.');
+
+      // PostgREST returns a list for a table-returning RPC and a map for a
+      // single-row/JSON return. Accept either shape without inventing a row.
+      if (response is List) {
+        if (response.isEmpty) return null;
+        final first = response.first;
+        return first is Map ? first.cast<String, dynamic>() : null;
+      }
+      if (response is Map) return response.cast<String, dynamic>();
+      return null;
+    } on PostgrestException catch (e) {
+      if (!_isMissingLatestReadingRpc(e)) rethrow;
+      return _getLatestReadingFromTable(
+        sessionId: sessionId,
+        account: account,
+      );
+    }
+  }
+
+  bool _isMissingLatestReadingRpc(PostgrestException error) {
+    final message = error.message.toLowerCase();
+    return error.code == 'PGRST202' ||
+        error.code == '404' ||
+        message.contains('could not find the function');
+  }
+
+  /// Transitional fallback for a database that has not received the
+  /// `latest_reading` RPC yet. It keeps the same batch-scoped table read and
+  /// leaves freshness unknown; it never computes the threshold on the phone.
+  Future<Map<String, dynamic>?> _getLatestReadingFromTable({
+    required int sessionId,
+    required String account,
+  }) async {
     final response = await _client
         .from('incubation_sensor_readings')
         .select(
