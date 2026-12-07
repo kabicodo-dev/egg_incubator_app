@@ -6,6 +6,8 @@ import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:egg_incubator_app/main.dart';
+import 'support/scoped_owner_fixture.dart';
+import 'package:egg_incubator_app/services/supabase_service.dart';
 
 /// The batch that is incubating RIGHT NOW: 12 chicken eggs started two
 /// days ago. Built at call time so the "Day N" maths stays stable.
@@ -62,7 +64,7 @@ class _FakeSupabaseApi extends http.BaseClient {
         rows = rows.where((s) => '${s['status']}' == value).toList();
       }
       final id = row.url.queryParameters['id'];
-      if (id != null) {
+      if (id != null && id.startsWith('eq.')) {
         final value = id.startsWith('eq.') ? id.substring(3) : id;
         rows = rows.where((s) => '${s['id']}' == value).toList();
       }
@@ -114,7 +116,10 @@ void main() {
     await Supabase.initialize(
       url: 'http://localhost:54321',
       publishableKey: 'test-anon-key',
-      httpClient: api,
+      httpClient: ScopedOwnerFixture(
+        api,
+        ownedIds: () => api.sessions.map((s) => s['id'] as int),
+      ),
       authOptions: FlutterAuthClientOptions(
         persistSession: false,
         autoRefreshToken: false,
@@ -123,6 +128,7 @@ void main() {
       ),
       debug: false,
     );
+    await useVerifiedFixtureOwner(Supabase.instance.client);
   });
 
   /// Pumps Home on a phone-sized surface and waits for the batches to load.
@@ -131,7 +137,7 @@ void main() {
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
 
-    await tester.pumpWidget(const MaterialApp(home: HomeScreen()));
+    await tester.pumpWidget(MaterialApp(home: HomeScreen(service: SupabaseService())));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(api.requests, isNotEmpty);
@@ -178,6 +184,7 @@ void main() {
     await tester.tap(find.text('Batch #9 \u00B7 Chicken'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
 
     expect(find.byType(ActiveIncubationScreen), findsOneWidget);
     expect(find.text('Current Incubation'), findsOneWidget);
@@ -229,22 +236,23 @@ void main() {
     );
   });
 
-  testWidgets('with no batches at all Home offers Start and an empty state', (
-    tester,
-  ) async {
-    api.sessions = [];
-    await pumpHome(tester);
+  testWidgets(
+    'without an owner assignment Home fails closed with an empty state',
+    (tester) async {
+      api.sessions = [];
+      await pumpHome(tester);
 
-    expect(find.text('Start a new incubation'), findsOneWidget);
-    expect(find.text('View Active Incubation'), findsNothing);
-    expect(find.text('CURRENT INCUBATION'), findsNothing);
+      expect(find.text('Start a new incubation'), findsNothing);
+      expect(find.text('View Active Incubation'), findsNothing);
+      expect(find.text('CURRENT INCUBATION'), findsNothing);
 
-    await tester.ensureVisible(
-      find.text('No batches yet. Start your first incubation!'),
-    );
-    expect(
-      find.text('No batches yet. Start your first incubation!'),
-      findsOneWidget,
-    );
-  });
+      await tester.ensureVisible(
+        find.text('No batches are assigned to this account yet.'),
+      );
+      expect(
+        find.text('No batches are assigned to this account yet.'),
+        findsOneWidget,
+      );
+    },
+  );
 }

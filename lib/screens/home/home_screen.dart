@@ -1,4 +1,9 @@
 import 'package:flutter/material.dart';
+import '../../models/shared_session_id.dart';
+import '../../navigation/incubation_routes.dart';
+import '../../services/shared_workspace_service.dart';
+import '../../services/shared_workspace_binding.dart';
+import '../shared_access/shared_session_screen.dart';
 import '../../models/farmer_notice.dart';
 import '../../widgets/common/farmer_notice_card.dart';
 import 'package:egg_incubator_app/navigation/main_navigation.dart';
@@ -10,13 +15,13 @@ import 'package:egg_incubator_app/widgets/interruption_inspection_warning.dart';
 import 'package:egg_incubator_app/models/app_derived_schedule.dart';
 import 'package:egg_incubator_app/widgets/app_derived_schedule.dart';
 import 'package:egg_incubator_app/models/batch_data.dart';
-import 'package:egg_incubator_app/navigation/incubation_routes.dart';
 import 'package:egg_incubator_app/screens/history/batch_details_screen.dart';
 import 'package:egg_incubator_app/screens/history/history_screen.dart';
 import 'package:egg_incubator_app/screens/incubation/incubation_setup_screen.dart';
 import 'package:egg_incubator_app/screens/profile/profile_screen.dart';
 import 'package:egg_incubator_app/screens/species/species_screen.dart';
 import 'package:egg_incubator_app/widgets/common/section_label.dart';
+import 'package:egg_incubator_app/widgets/common/warm_background.dart';
 import 'package:egg_incubator_app/widgets/common/status_badge.dart';
 import 'package:egg_incubator_app/widgets/hardware/live_incubator_status_card.dart';
 import 'package:egg_incubator_app/widgets/species_illustration.dart';
@@ -26,7 +31,15 @@ import 'package:egg_incubator_app/widgets/species_illustration.dart';
 // ══════════════════════════════════════════════
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key, this.inspectionController, this.notice});
+  const HomeScreen({
+    super.key,
+    this.inspectionController,
+    this.notice,
+    this.service,
+    this.workspaceReader,
+  });
+  final SupabaseService? service;
+  final SharedWorkspaceReader? workspaceReader;
   final FarmerNotice? notice;
 
   final InterruptionInspectionController? inspectionController;
@@ -41,10 +54,21 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _loading = true;
   bool _tabActive = true;
   FarmerNotice? _loadError;
+  final Map<Object, String> _roles = {};
+  SharedWorkspaceReader? _workspaceReader;
+  bool _initialized = false;
+  int _request = 0;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    if (!_initialized) {
+      _initialized = true;
+      _workspaceReader =
+          widget.workspaceReader ??
+          (widget.service == null ? sharedWorkspaceReaderFor(context) : null);
+      _loadData();
+    }
     final active = TabShell.isActive(context);
     if (active && !_tabActive) _loadData();
     _tabActive = active;
@@ -59,7 +83,6 @@ class _HomeScreenState extends State<HomeScreen> {
         widget.inspectionController ?? InterruptionInspectionController();
     _inspectionController.refresh();
     _arduino.addListener(_onArduinoChanged);
-    _loadData();
   }
 
   void _onArduinoChanged() {
@@ -68,25 +91,49 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   void dispose() {
+    _request++;
+    if (widget.workspaceReader == null) _workspaceReader?.dispose();
     _arduino.removeListener(_onArduinoChanged);
     if (widget.inspectionController == null) _inspectionController.dispose();
     super.dispose();
   }
 
   Future<void> _loadData() async {
+    final request = ++_request;
     try {
-      final sessions = await SupabaseService().getSessions();
-      if (mounted) {
+      final reader = _workspaceReader;
+      final workspace = reader == null ? null : await reader.load();
+      final sessions = workspace == null
+          ? await (widget.service ??
+                    (throw StateError('Account scope required')))
+                .getSessions()
+          : <Map<String, dynamic>>[];
+      if (mounted && request == _request) {
         setState(() {
-          _batches = sessions.map((s) => BatchData.fromSession(s)).toList();
+          _batches = workspace == null
+              ? sessions.map(BatchData.fromSession).toList()
+              : workspace.sessions.map(BatchData.fromShared).toList();
+          _roles
+            ..clear()
+            ..addEntries(
+              workspace != null
+                  ? workspace.sessions.map(
+                      (s) => MapEntry<Object, String>(s.id, s.role),
+                    )
+                  : sessions.map(
+                      (s) => MapEntry(s['id'] as int, '${s['_access_role']}'),
+                    ),
+            );
           _loading = false;
           _loadError = null;
         });
       }
     } catch (_) {
-      if (mounted) {
+      if (mounted && request == _request) {
         setState(() {
           _loading = false;
+          _batches = [];
+          _roles.clear();
           _loadError = const FarmerNotice(
             title: 'Batch records could not be loaded',
             message:
@@ -97,6 +144,15 @@ class _HomeScreenState extends State<HomeScreen> {
       }
     }
   }
+
+  Widget _details(BatchData batch) => batch.id is SharedSessionId
+      ? SharedSessionScreen(
+          id: batch.id as SharedSessionId,
+          reader: _workspaceReader!,
+        )
+      : batch.status == 'Active'
+      ? activeIncubationScreenForBatch(batch, service: widget.service)
+      : BatchDetailsScreen(batch: batch);
 
   /// Home's primary full-width pill in the readable dark orange with white
   /// AA-contrast labels. The label is flexible, so the button can never
@@ -144,6 +200,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final hasOwnedBatch = _roles.values.contains('owner');
     final totalBatches = _batches.length;
     final completedBatches = _batches
         .where((b) => b.status == 'Completed')
@@ -178,173 +235,213 @@ class _HomeScreenState extends State<HomeScreen> {
         ? completedBatches.first
         : null;
 
-    return SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(
-          AppSpacing.lg,
-          AppSpacing.md,
-          AppSpacing.lg,
-          AppSpacing.xl,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _HomeHeader(
-              onProfileTap: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const ProfileScreen()),
-                );
-              },
-            ),
-            const SizedBox(height: 24),
+    return WarmBackground(
+      child: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.lg,
+            AppSpacing.md,
+            AppSpacing.lg,
+            AppSpacing.xl,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _HomeHeader(
+                onProfileTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => ProfileScreen(
+                        workspaceReader: _workspaceReader,
+                        service: widget.service,
+                      ),
+                    ),
+                  );
+                },
+              ),
+              const SizedBox(height: 24),
 
-            if (widget.notice != null) ...[
-              FarmerNoticeCard(notice: widget.notice!),
-              const SizedBox(height: 20),
-            ],
-            if (_loadError != null) ...[
-              FarmerNoticeCard(notice: _loadError!),
-              const SizedBox(height: 20),
-            ],
+              if (widget.notice != null) ...[
+                FarmerNoticeCard(notice: widget.notice!),
+                const SizedBox(height: 20),
+              ],
+              if (_loadError != null) ...[
+                FarmerNoticeCard(notice: _loadError!),
+                const SizedBox(height: 20),
+              ],
 
-            // Primary action: a full-width pill in the readable dark orange
-            // with white AA-contrast labels. The label is flexible, so the
-            // button can never overflow on narrow screens - it shortens with
-            // an ellipsis instead.
-            //
-            // P6.2 - one active batch: while a batch is incubating, Home
-            // offers only "View Active Incubation"; "Start New Incubation"
-            // appears solely when no batch is running.
-            if (activeBatch != null) ...[
-              const SectionLabel(text: 'CURRENT INCUBATION'),
+              // Primary action: a full-width pill in the readable dark orange
+              // with white AA-contrast labels. The label is flexible, so the
+              // button can never overflow on narrow screens - it shortens with
+              // an ellipsis instead.
+              //
+              // P6.2 - one active batch: while a batch is incubating, Home
+              // offers only "View Active Incubation"; "Start New Incubation"
+              // appears solely when no batch is running.
+              if (activeBatch != null) ...[
+                const SectionLabel(text: 'CURRENT INCUBATION'),
+                const SizedBox(height: 10),
+                _CurrentIncubationCard(
+                  batch: activeBatch,
+                  onTap: () async {
+                    await Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => _details(activeBatch)),
+                    );
+                    if (mounted) _loadData();
+                  },
+                ),
+                const SizedBox(height: 16),
+                _primaryPill(
+                  icon: Icons.visibility_outlined,
+                  label: 'View Active Incubation',
+                  onPressed: () async {
+                    await Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => _details(activeBatch)),
+                    );
+                    if (mounted) _loadData();
+                  },
+                ),
+              ] else if (hasOwnedBatch)
+                _primaryPill(
+                  icon: Icons.add,
+                  label: 'Start a new incubation',
+                  onPressed: () async {
+                    await Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const IncubationSetupScreen(),
+                      ),
+                    );
+                    // Returning from setup/starting a batch refreshes Home so
+                    // the Current Incubation card appears immediately.
+                    if (mounted) _loadData();
+                  },
+                ),
+              const SizedBox(height: 24),
+
+              for (final batch in _batches.where(
+                (b) => b.status == 'Active' && b.id != activeBatch?.id,
+              )) ...[
+                _CurrentIncubationCard(
+                  batch: batch,
+                  onTap: () async {
+                    await Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => _details(batch)),
+                    );
+                    if (mounted) _loadData();
+                  },
+                ),
+                const SizedBox(height: 16),
+              ],
+              if (hasOwnedBatch && _workspaceReader == null) ...[
+                InterruptionInspectionWarning(
+                  controller: _inspectionController,
+                ),
+                const SizedBox(height: 16),
+                // Live incubator status (visible on the dashboard, no navigation needed)
+                LiveIncubatorStatusCard(controller: _arduino),
+              ],
+              if (_workspaceReader != null && activeBatch != null)
+                const FarmerNoticeCard(
+                  notice: FarmerNotice(
+                    title: 'Readings unavailable',
+                    message:
+                        'Session-linked readings and turning are unavailable. '
+                        'Saved batch status does not confirm current incubator operation.',
+                    tone: FarmerNoticeTone.information,
+                  ),
+                ),
+              const SizedBox(height: 24),
+
+              const SectionLabel(text: 'OVERVIEW'),
               const SizedBox(height: 10),
-              _CurrentIncubationCard(
-                batch: activeBatch,
-                onTap: () async {
-                  await Navigator.push(
+              _OverviewCards(
+                totalBatches: '$totalBatches',
+                bestSuccess: '${(bestRate * 100).round()}%',
+                topSpecies: topSpecies,
+                onTotalBatchesTap: () {
+                  Navigator.push(
                     context,
                     MaterialPageRoute(
-                      builder: (_) =>
-                          activeIncubationScreenForBatch(activeBatch),
+                      builder: (_) => HistoryScreen(
+                        workspaceReader: _workspaceReader,
+                        service: widget.service,
+                      ),
                     ),
                   );
-                  if (mounted) _loadData();
+                },
+                onBestSuccessTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => HistoryScreen(
+                        workspaceReader: _workspaceReader,
+                        service: widget.service,
+                      ),
+                    ),
+                  );
+                },
+                onTopSpeciesTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const SpeciesScreen()),
+                  );
                 },
               ),
-              const SizedBox(height: 16),
-              _primaryPill(
-                icon: Icons.visibility_outlined,
-                label: 'View Active Incubation',
-                onPressed: () async {
-                  await Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) =>
-                          activeIncubationScreenForBatch(activeBatch),
-                    ),
-                  );
-                  if (mounted) _loadData();
-                },
-              ),
-            ] else
-              _primaryPill(
-                icon: Icons.add,
-                label: 'Start a new incubation',
-                onPressed: () async {
-                  await Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => const IncubationSetupScreen(),
-                    ),
-                  );
-                  // Returning from setup/starting a batch refreshes Home so
-                  // the Current Incubation card appears immediately.
-                  if (mounted) _loadData();
-                },
-              ),
-            const SizedBox(height: 24),
+              const SizedBox(height: 24),
 
-            InterruptionInspectionWarning(controller: _inspectionController),
-            const SizedBox(height: 16),
-            // Live incubator status (visible on the dashboard, no navigation needed)
-            LiveIncubatorStatusCard(controller: _arduino),
-            const SizedBox(height: 24),
-
-            const SectionLabel(text: 'OVERVIEW'),
-            const SizedBox(height: 10),
-            _OverviewCards(
-              totalBatches: '$totalBatches',
-              bestSuccess: '${(bestRate * 100).round()}%',
-              topSpecies: topSpecies,
-              onTotalBatchesTap: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const HistoryScreen()),
-                );
-              },
-              onBestSuccessTap: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const HistoryScreen()),
-                );
-              },
-              onTopSpeciesTap: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const SpeciesScreen()),
-                );
-              },
-            ),
-            const SizedBox(height: 24),
-
-            // P6.2 - only a COMPLETED batch is shown as a finished result;
-            // active batches live in the Current Incubation card above.
-            const SectionLabel(text: 'LAST COMPLETED BATCH'),
-            const SizedBox(height: 10),
-            if (_loading)
-              const Center(child: CircularProgressIndicator())
-            else if (lastCompleted != null)
-              _LastBatchCard(
-                batch: lastCompleted,
-                onTap: () async {
-                  await Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => BatchDetailsScreen(batch: lastCompleted),
+              // P6.2 - only a COMPLETED batch is shown as a finished result;
+              // active batches live in the Current Incubation card above.
+              const SectionLabel(text: 'LAST COMPLETED BATCH'),
+              const SizedBox(height: 10),
+              if (_loading)
+                const Center(child: CircularProgressIndicator())
+              else if (lastCompleted != null)
+                _LastBatchCard(
+                  batch: lastCompleted,
+                  onTap: () async {
+                    await Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => _details(lastCompleted),
+                      ),
+                    );
+                    if (mounted) _loadData();
+                  },
+                )
+              else
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(AppSpacing.xl),
+                  decoration: BoxDecoration(
+                    color: AppColors.card,
+                    borderRadius: BorderRadius.circular(AppRadius.card),
+                    border: Border.all(
+                      color: AppColors.primaryDark.withValues(alpha: 0.12),
                     ),
-                  );
-                  if (mounted) _loadData();
-                },
-              )
-            else
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(AppSpacing.xl),
-                decoration: BoxDecoration(
-                  color: AppColors.card,
-                  borderRadius: BorderRadius.circular(AppRadius.card),
-                  border: Border.all(
-                    color: AppColors.primaryDark.withValues(alpha: 0.12),
                   ),
-                ),
-                child: Center(
-                  child: Text(
-                    _batches.isEmpty
-                        ? 'No batches yet. Start your first incubation!'
-                        : 'No completed batches yet. Your hatch results '
-                              'will appear here.',
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontSize: 14,
-                      height: 1.4,
-                      color: AppColors.textSecondary,
+                  child: Center(
+                    child: Text(
+                      _batches.isEmpty
+                          ? 'No batches are assigned to this account yet.'
+                          : 'No completed batches yet. Your hatch results '
+                                'will appear here.',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        height: 1.4,
+                        color: AppColors.textSecondary,
+                      ),
                     ),
                   ),
                 ),
-              ),
-            const SizedBox(height: 24),
-          ],
+              const SizedBox(height: 24),
+            ],
+          ),
         ),
       ),
     );
@@ -551,7 +648,7 @@ class _HomeHeader extends StatelessWidget {
                       style: TextStyle(
                         fontSize: 24,
                         fontWeight: FontWeight.w700,
-                        color: AppColors.textPrimary,
+                        color: AppColors.primaryDarkPressed,
                         height: 1.2,
                       ),
                     ),
@@ -706,9 +803,7 @@ class _OverviewCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: AppColors.card,
         borderRadius: BorderRadius.circular(AppRadius.card),
-        border: Border.all(
-          color: AppColors.primaryDark.withValues(alpha: 0.10),
-        ),
+        border: Border.all(color: AppColors.borderWarm),
         boxShadow: AppShadows.card,
       ),
       child: Column(
@@ -872,7 +967,7 @@ class _LastBatchCard extends StatelessWidget {
                   ),
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 14),
-                    child: Divider(height: 1, color: const Color(0x14000000)),
+                    child: Divider(height: 1, color: AppColors.borderWarm),
                   ),
                   Row(
                     children: [
@@ -904,7 +999,7 @@ class _LastBatchCard extends StatelessWidget {
                       Container(
                         width: 1,
                         height: 36,
-                        color: const Color(0x1F000000),
+                        color: AppColors.borderWarm,
                       ),
                       const SizedBox(width: 16),
                       Expanded(

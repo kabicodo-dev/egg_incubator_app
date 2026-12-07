@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:egg_incubator_app/theme/app_theme.dart';
 import 'package:egg_incubator_app/models/species_data.dart';
 import 'package:egg_incubator_app/navigation/main_navigation.dart';
-import 'package:egg_incubator_app/screens/incubation/active_incubation_screen.dart';
+import 'package:egg_incubator_app/navigation/incubation_routes.dart';
 import 'package:egg_incubator_app/widgets/common/detail_rows.dart';
 import 'package:egg_incubator_app/widgets/species_illustration.dart';
 
@@ -142,13 +142,8 @@ class IncubationStartedScreen extends StatelessWidget {
                       Navigator.push(
                         context,
                         MaterialPageRoute(
-                          builder: (_) => ActiveIncubationScreen(
-                            species: species,
-                            eggCount: eggCount,
-                            batchId: batchNum,
-                            sessionId: sessionId,
-                            startDate: null,
-                          ),
+                          builder: (_) =>
+                              AccountIncubationRoute(sessionId: sessionId),
                         ),
                       );
                     },

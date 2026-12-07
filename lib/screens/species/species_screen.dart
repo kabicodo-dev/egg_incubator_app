@@ -7,6 +7,7 @@ import 'package:egg_incubator_app/widgets/species_profile_summary.dart';
 import 'package:egg_incubator_app/screens/incubation/incubation_setup_screen.dart';
 import 'package:egg_incubator_app/screens/species/species_details_screen.dart';
 import 'package:egg_incubator_app/widgets/species_illustration.dart';
+import 'package:egg_incubator_app/widgets/common/warm_background.dart';
 
 // ══════════════════════════════════════════════
 // SPECIES SCREEN
@@ -46,6 +47,8 @@ class _SpeciesScreenState extends State<SpeciesScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Egg Species'),
+        backgroundColor: AppColors.cream,
+        foregroundColor: AppColors.primaryDarkPressed,
         // Same as the History tab: no arrow inside the bottom-navigation
         // shell, one when the screen was pushed (e.g. "Top Species" card).
         automaticallyImplyLeading: !TabShell.isTab(context),
@@ -61,50 +64,52 @@ class _SpeciesScreenState extends State<SpeciesScreen> {
                 MainNavigation.openTab(context, index);
               },
             ),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.lg,
-            AppSpacing.md,
-            AppSpacing.lg,
-            AppSpacing.xl,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Short, plain-language intro under the screen heading.
-              const Text(
-                'Choose the type of eggs you want to incubate.',
-                style: TextStyle(
-                  fontSize: 15,
-                  height: 1.4,
-                  color: AppColors.textSecondary,
-                ),
-              ),
-              const SizedBox(height: AppSpacing.lg),
-              ..._species.map(
-                (species) => Padding(
-                  padding: const EdgeInsets.only(bottom: AppSpacing.md),
-                  child: _SpeciesCard(
-                    name: species.name,
-                    description: species.shortDescription.isEmpty
-                        ? species.description
-                        : species.shortDescription,
-                    emoji: species.emoji,
-                    species: species,
-                    onTap: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) =>
-                              SpeciesDetailsScreen(species: species),
-                        ),
-                      );
-                    },
+      body: WarmBackground(
+        child: SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.lg,
+              AppSpacing.md,
+              AppSpacing.lg,
+              AppSpacing.xl,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Short, plain-language intro under the screen heading.
+                const Text(
+                  'Choose the type of eggs you want to incubate.',
+                  style: TextStyle(
+                    fontSize: 15,
+                    height: 1.4,
+                    color: AppColors.textSecondary,
                   ),
                 ),
-              ),
-            ],
+                const SizedBox(height: AppSpacing.lg),
+                ..._species.map(
+                  (species) => Padding(
+                    padding: const EdgeInsets.only(bottom: AppSpacing.md),
+                    child: _SpeciesCard(
+                      name: species.name,
+                      description: species.shortDescription.isEmpty
+                          ? species.description
+                          : species.shortDescription,
+                      emoji: species.emoji,
+                      species: species,
+                      onTap: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) =>
+                                SpeciesDetailsScreen(species: species),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -180,7 +185,7 @@ class _SpeciesCard extends StatelessWidget {
                               style: const TextStyle(
                                 fontSize: 18,
                                 fontWeight: FontWeight.w700,
-                                color: AppColors.textPrimary,
+                                color: AppColors.primaryDarkPressed,
                                 height: 1.2,
                               ),
                             ),
@@ -190,7 +195,7 @@ class _SpeciesCard extends StatelessWidget {
                               style: const TextStyle(
                                 fontSize: 13,
                                 color: AppColors.textSecondary,
-                                height: 1.35,
+                                height: 1.5,
                               ),
                             ),
                           ],
@@ -234,7 +239,7 @@ class _SpeciesCard extends StatelessWidget {
                         foregroundColor: Colors.white,
                         minimumSize: const Size(48, 48),
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
+                          borderRadius: BorderRadius.circular(AppRadius.pill),
                         ),
                       ),
                       child: Text('Use $name preset'),

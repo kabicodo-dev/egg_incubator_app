@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'support/scoped_owner_fixture.dart';
+import 'package:egg_incubator_app/services/supabase_service.dart';
 
 import 'package:egg_incubator_app/controllers/arduino_controller.dart';
 import 'package:egg_incubator_app/models/species_data.dart';
@@ -7,7 +9,6 @@ import 'package:egg_incubator_app/models/egg_turning_progress.dart';
 import 'package:egg_incubator_app/models/farmer_notice.dart';
 import 'package:egg_incubator_app/widgets/current_batch_overview.dart';
 import 'package:egg_incubator_app/widgets/common/farmer_notice_card.dart';
-import 'package:egg_incubator_app/widgets/incubator_readings.dart';
 import 'package:egg_incubator_app/screens/history/history_screen.dart';
 import 'package:egg_incubator_app/screens/incubation/active_incubation_screen.dart';
 import 'package:egg_incubator_app/screens/incubation/incubation_setup_screen.dart';
@@ -94,7 +95,10 @@ void main() {
     await Supabase.initialize(
       url: 'http://localhost:54321',
       publishableKey: 'test-placeholder-not-a-credential',
-      httpClient: api,
+      httpClient: ScopedOwnerFixture(
+        api,
+        ownedIds: () => api.sessions.map((s) => s['id'] as int),
+      ),
       authOptions: FlutterAuthClientOptions(
         persistSession: false,
         autoRefreshToken: false,
@@ -102,6 +106,7 @@ void main() {
         pkceAsyncStorage: _MemoryStorage(),
       ),
     );
+    await useVerifiedFixtureOwner(Supabase.instance.client);
   });
   setUp(() {
     api.sessions = [];
@@ -151,7 +156,7 @@ void main() {
         expect(find.text('INCUBATION CONTROLS'), findsNothing);
         expect(find.text('Open Hardware Console'), findsNothing);
         expect(find.byIcon(Icons.check_circle), findsNothing);
-        expect(find.text('No incubator updates'), findsOneWidget);
+        expect(find.text('No readings received yet'), findsOneWidget);
         expect(find.text('—/21'), findsOneWidget);
         expect(find.textContaining('Day 31'), findsNothing);
         expect(
@@ -165,7 +170,7 @@ void main() {
             of: find.byType(FarmerNoticeCard),
             matching: find.byIcon(Icons.warning_amber_rounded),
           ),
-          findsOneWidget,
+          findsWidgets,
         );
         final finish = find.widgetWithText(ElevatedButton, 'Finish Batch');
         expect(
@@ -222,11 +227,6 @@ void main() {
             confirmedOriginalStartUtc: start,
             trustworthyNowUtc: start.add(const Duration(days: 7)),
           ),
-          readingSnapshot: const ActualReadingSnapshot(
-            state: ActualReadingState.fresh,
-            temperature: 37.4,
-            humidity: 55,
-          ),
           turningProgress: const EggTurningProgress(
             completedTurns: 1,
             plannedTurns: 6,
@@ -244,8 +244,7 @@ void main() {
       expect(find.byType(CurrentBatchOverview), findsOneWidget);
       expect(find.text('8/21'), findsOneWidget);
       expect(find.text('1/6'), findsOneWidget);
-      expect(find.text('37.4 °C'), findsOneWidget);
-      expect(find.text('55.0 %'), findsOneWidget);
+      expect(find.text('No readings received yet'), findsOneWidget);
       expect(find.text('22 Nov 2026 · 8:00 AM'), findsOneWidget);
       expect(find.byType(FarmerNoticeCard), findsOneWidget);
       expect(
@@ -363,7 +362,12 @@ void main() {
     'History expands locally and preserves counts/artwork without writes',
     (tester) async {
       api.sessions = [_active, _completed];
-      await show(tester, const HistoryScreen(), width: 320, scale: 2);
+      await show(
+        tester,
+        HistoryScreen(service: SupabaseService()),
+        width: 320,
+        scale: 2,
+      );
       expect(find.text('6 / 8 eggs hatched'), findsNothing);
       await tester.ensureVisible(find.text('Batch #90'));
       await tester.tap(find.text('Batch #90'));

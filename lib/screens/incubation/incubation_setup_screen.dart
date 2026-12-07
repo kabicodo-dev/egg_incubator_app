@@ -18,7 +18,8 @@ import '../../widgets/common/farmer_notice_card.dart';
 
 class IncubationSetupScreen extends StatefulWidget {
   final SpeciesData? selectedSpecies;
-  const IncubationSetupScreen({super.key, this.selectedSpecies});
+  const IncubationSetupScreen({super.key, this.selectedSpecies, this.service});
+  final SupabaseService? service;
 
   @override
   State<IncubationSetupScreen> createState() => _IncubationSetupScreenState();
@@ -296,7 +297,10 @@ class _IncubationSetupScreenState extends State<IncubationSetupScreen> {
   Future<void> _openCurrentIncubation(Map<String, dynamic> active) async {
     await Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => activeIncubationScreenFor(active)),
+      MaterialPageRoute(
+        builder: (_) =>
+            activeIncubationScreenFor(active, service: widget.service),
+      ),
     );
     if (mounted) await _checkActiveBatch();
   }

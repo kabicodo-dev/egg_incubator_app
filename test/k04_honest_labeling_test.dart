@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'support/scoped_owner_fixture.dart';
 
 import 'package:egg_incubator_app/main.dart';
 import 'package:egg_incubator_app/models/app_derived_schedule.dart';
@@ -65,7 +66,7 @@ void main() {
     await Supabase.initialize(
       url: 'http://localhost:54321',
       publishableKey: 'test-fixture-not-a-credential',
-      httpClient: api,
+      httpClient: ScopedOwnerFixture(api, ownedIds: () => [9]),
       debug: false,
       authOptions: FlutterAuthClientOptions(
         persistSession: false,
@@ -74,6 +75,7 @@ void main() {
         pkceAsyncStorage: _MemoryStorage(),
       ),
     );
+    await useVerifiedFixtureOwner(Supabase.instance.client);
   });
   setUp(() {
     api.writes = 0;
@@ -245,7 +247,7 @@ void main() {
       );
       expect(find.text('—/21'), findsOneWidget);
       expect(find.text('App-derived · Day 1'), findsNothing);
-      expect(find.text('No incubator updates'), findsOneWidget);
+      expect(find.text('No readings received yet'), findsOneWidget);
       expect(find.text('Normal'), findsNothing);
       expect(find.text('Everything looks good'), findsNothing);
       expect(find.byIcon(Icons.check_circle), findsNothing);

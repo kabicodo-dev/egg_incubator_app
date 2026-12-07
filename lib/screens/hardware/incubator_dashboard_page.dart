@@ -16,7 +16,8 @@ import 'package:egg_incubator_app/widgets/species_illustration.dart';
 // IncubatorDashboardPage (merged in from origin/main)
 // ------------------------------------------------------------
 class IncubatorDashboardPage extends StatefulWidget {
-  const IncubatorDashboardPage({super.key});
+  const IncubatorDashboardPage({super.key, this.service});
+  final SupabaseService? service;
 
   @override
   State<IncubatorDashboardPage> createState() => _IncubatorDashboardPageState();
@@ -59,7 +60,8 @@ class _IncubatorDashboardPageState extends State<IncubatorDashboardPage> {
   /// SIMULATION labels still describe the simulator accurately.
   Future<void> _loadRealBatch() async {
     try {
-      final row = await SupabaseService().getActiveSession();
+      final row = await (widget.service ?? SupabaseService())
+          .getActiveSession();
       if (mounted) {
         setState(() {
           _realBatch = row;
@@ -323,7 +325,8 @@ class _IncubatorDashboardPageState extends State<IncubatorDashboardPage> {
               Navigator.push(
                 context,
                 MaterialPageRoute(
-                  builder: (_) => activeIncubationScreenFor(row),
+                  builder: (_) =>
+                      activeIncubationScreenFor(row, service: widget.service),
                 ),
               ).then((_) => _loadRealBatch());
             },

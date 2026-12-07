@@ -6,6 +6,8 @@ import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:egg_incubator_app/main.dart';
+import 'support/scoped_owner_fixture.dart';
+import 'package:egg_incubator_app/services/supabase_service.dart';
 
 /// The batch that is incubating RIGHT NOW: 12 chicken eggs started two
 /// days ago. Built at call time so the "Day N" maths stays stable.
@@ -35,19 +37,28 @@ class _FakeSupabaseApi extends http.BaseClient {
     final row = request as http.Request;
     requests.add(row);
 
-    if (row.method == 'PATCH' && row.url.path.contains('incubator_sessions')) {
-      final id = row.url.queryParameters['id'];
-      final value = id != null && id.startsWith('eq.') ? id.substring(3) : id;
+    if (row.method == 'POST' &&
+        row.url.path.endsWith('/rpc/shared_submit_result')) {
       final body = jsonDecode(row.body) as Map<String, dynamic>;
       for (final s in sessions) {
-        if ('${s['id']}' == value) s.addAll(body);
+        if (s['id'] == body['p_session_id']) {
+          s.addAll({
+            'status': 'Completed',
+            'eggs_hatched': body['p_eggs_hatched'],
+            'end_date': DateTime.now().toIso8601String(),
+          });
+        }
       }
       return http.StreamedResponse(
         Stream.value(
           utf8.encode(
-            jsonEncode(<Map<String, dynamic>>[
-              {'id': int.tryParse(value ?? '')},
-            ]),
+            jsonEncode({
+              'result_id': 'owner-result',
+              'session_id': body['p_session_id'],
+              'submitted_by': fixtureOwnerId,
+              'eggs_hatched': body['p_eggs_hatched'],
+              'status': 'approved',
+            }),
           ),
         ),
         200,
@@ -69,7 +80,7 @@ class _FakeSupabaseApi extends http.BaseClient {
         rows = rows.where((s) => '${s['status']}' == v).toList();
       }
       final id = row.url.queryParameters['id'];
-      if (id != null) {
+      if (id != null && id.startsWith('eq.')) {
         final v = id.startsWith('eq.') ? id.substring(3) : id;
         rows = rows.where((s) => '${s['id']}' == v).toList();
       }
@@ -80,8 +91,6 @@ class _FakeSupabaseApi extends http.BaseClient {
       body = wantsSingle
           ? (rows.isEmpty ? 'null' : jsonEncode(rows.first))
           : jsonEncode(rows);
-    } else if (row.url.path.contains('/auth/v1/token') && row.method == 'POST') {
-      body = jsonEncode(_verifiedSession());
     } else {
       body = wantsSingle ? '{"id": 42}' : '[]';
     }
@@ -94,24 +103,6 @@ class _FakeSupabaseApi extends http.BaseClient {
     );
   }
 }
-
-/// A verified, registered, non-anonymous session for sign-in gate tests.
-Map<String, dynamic> _verifiedSession() => {
-  'access_token': 'fictional-access-token',
-  'refresh_token': 'fictional-test-refresh-token',
-  'token_type': 'bearer',
-  'expires_in': 3600,
-  'user': {
-    'id': '00000000-0000-4000-8000-000000000001',
-    'aud': 'authenticated',
-    'email': 'farmer@example.invalid',
-    'created_at': '2026-11-06T00:00:00Z',
-    'email_confirmed_at': '2026-11-06T00:00:00Z',
-    'is_anonymous': false,
-    'app_metadata': <String, dynamic>{},
-    'user_metadata': <String, dynamic>{},
-  },
-};
 
 /// Keeps Supabase's auth storage in memory: the real one needs
 /// SharedPreferences, which no plugin channel serves inside a test.
@@ -141,7 +132,10 @@ void main() {
     await Supabase.initialize(
       url: 'http://localhost:54321',
       publishableKey: 'test-anon-key',
-      httpClient: api,
+      httpClient: ScopedOwnerFixture(
+        api,
+        ownedIds: () => api.sessions.map((s) => s['id'] as int),
+      ),
       authOptions: FlutterAuthClientOptions(
         persistSession: false,
         autoRefreshToken: false,
@@ -150,14 +144,11 @@ void main() {
       ),
       debug: false,
     );
+    await useVerifiedFixtureOwner(Supabase.instance.client);
   });
 
-  setUp(() async {
+  setUp(() {
     // Each test asserts on the requests made by THAT test only.
-    api.requests.clear();
-    // Sign in as a verified, registered user so completion is authorised.
-    await Supabase.instance.client.auth
-        .setSession('fictional-test-refresh-token');
     api.requests.clear();
   });
 
@@ -176,7 +167,7 @@ void main() {
   testWidgets('the console names the real batch and labels the simulator as '
       'simulation', (tester) async {
     api.sessions = [_activeRow()];
-    await pumpAt(tester, const IncubatorDashboardPage());
+    await pumpAt(tester, IncubatorDashboardPage(service: SupabaseService()));
 
     expect(find.text('Hardware Console'), findsOneWidget);
 
@@ -201,7 +192,7 @@ void main() {
     'with no real batch the console states that progress is simulated',
     (tester) async {
       api.sessions = [];
-      await pumpAt(tester, const IncubatorDashboardPage());
+      await pumpAt(tester, IncubatorDashboardPage(service: SupabaseService()));
 
       expect(
         find.textContaining('No app batch data available'),
@@ -216,7 +207,7 @@ void main() {
   testWidgets('switching the simulator profile never touches the real batch or '
       'the database', (tester) async {
     api.sessions = [_activeRow()];
-    await pumpAt(tester, const IncubatorDashboardPage());
+    await pumpAt(tester, IncubatorDashboardPage(service: SupabaseService()));
 
     // Change the simulated profile to Duck. (The chip label carries the
     // merged Day-7 candling suffix from development's controller work.)
@@ -243,7 +234,7 @@ void main() {
     tester,
   ) async {
     api.sessions = [_activeRow()];
-    await pumpAt(tester, const IncubatorDashboardPage());
+    await pumpAt(tester, IncubatorDashboardPage(service: SupabaseService()));
 
     await tester.ensureVisible(find.textContaining('SAVED APP BATCH'));
     await tester.tap(find.textContaining('SAVED APP BATCH'));
@@ -251,6 +242,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
 
     expect(find.byType(ActiveIncubationScreen), findsOneWidget);
+    await tester.pumpAndSettle();
     expect(find.text('Batch #9'), findsOneWidget);
   });
 
@@ -258,7 +250,7 @@ void main() {
     tester,
   ) async {
     api.sessions = [];
-    await pumpAt(tester, const IncubatorDashboardPage());
+    await pumpAt(tester, IncubatorDashboardPage(service: SupabaseService()));
 
     await tester.tap(find.widgetWithText(TextButton, 'Chicken'));
     await tester.pump();
@@ -272,7 +264,7 @@ void main() {
   testWidgets('a batch finished from History details uses the same validated '
       'completion flow', (tester) async {
     api.sessions = [_activeRow()];
-    await pumpAt(tester, const HistoryScreen());
+    await pumpAt(tester, HistoryScreen(service: SupabaseService()));
 
     // The running batch is clearly identified in History: the amber Active
     // badge plus the in-progress wording, never a fabricated result line.
@@ -308,12 +300,13 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pump(const Duration(milliseconds: 300));
 
-    // Exactly one completion UPDATE reached the database.
-    final patch = api.requests.lastWhere((r) => r.method == 'PATCH');
+    // Exactly one owner result RPC; never the legacy completion PATCH.
+    expect(api.requests.where((r) => r.method == 'PATCH'), isEmpty);
+    final patch = api.requests.singleWhere(
+      (r) => r.url.path.endsWith('/rpc/shared_submit_result'),
+    );
     final body = jsonDecode(patch.body) as Map<String, dynamic>;
-    expect(patch.url.queryParameters['id'], 'eq.9');
-    expect(body['status'], 'Completed');
-    expect(body['eggs_hatched'], 12);
+    expect(body, {'p_session_id': 9, 'p_eggs_hatched': 12});
 
     // Back on History, the reload shows the saved result immediately.
     expect(find.byType(BatchDetailsScreen), findsNothing);

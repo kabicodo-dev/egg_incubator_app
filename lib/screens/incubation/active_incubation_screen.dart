@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:egg_incubator_app/controllers/arduino_controller.dart';
 import 'package:egg_incubator_app/dialogs/finish_batch_dialog.dart';
 import 'package:egg_incubator_app/models/confirmed_incubation_time.dart';
 import 'package:egg_incubator_app/models/species_data.dart';
@@ -7,12 +6,13 @@ import 'package:egg_incubator_app/navigation/main_navigation.dart';
 import 'package:egg_incubator_app/screens/history/history_screen.dart';
 import 'package:egg_incubator_app/services/supabase_service.dart';
 import 'package:egg_incubator_app/theme/app_theme.dart';
-import 'package:egg_incubator_app/utils/actual_readings.dart';
+import 'package:egg_incubator_app/widgets/cloud_monitoring_readings.dart';
 import 'package:egg_incubator_app/widgets/incubator_readings.dart';
 import 'package:egg_incubator_app/models/egg_turning_progress.dart';
 import 'package:egg_incubator_app/models/farmer_notice.dart';
 import 'package:egg_incubator_app/widgets/common/farmer_notice_card.dart';
 import 'package:egg_incubator_app/widgets/current_batch_overview.dart';
+import '../../navigation/incubation_routes.dart';
 
 /// Farmer monitoring and manual record entry only. No actuator/serial controls.
 class ActiveIncubationScreen extends StatefulWidget {
@@ -24,9 +24,10 @@ class ActiveIncubationScreen extends StatefulWidget {
     required this.sessionId,
     required this.startDate,
     this.confirmedTime,
-    this.readingSnapshot,
     this.turningProgress,
     this.notices = const [],
+    this.service,
+    this.now,
   });
 
   final SpeciesData species;
@@ -35,32 +36,33 @@ class ActiveIncubationScreen extends StatefulWidget {
   final int sessionId;
   final DateTime? startDate;
   final ConfirmedIncubationTime? confirmedTime;
-  // Explicit UI snapshots for an eventual approved adapter / isolated fixtures.
-  // No legacy receipt-time or controller fallback is promoted to these inputs.
-  final ActualReadingSnapshot? readingSnapshot;
   final EggTurningProgress? turningProgress;
   final List<FarmerNotice> notices;
+  final SupabaseService? service;
+
+  /// Optional clock seam for deterministic widget tests and age wording.
+  final DateTime Function()? now;
 
   @override
   State<ActiveIncubationScreen> createState() => _ActiveIncubationScreenState();
 }
 
 class _ActiveIncubationScreenState extends State<ActiveIncubationScreen> {
-  final ArduinoController _arduino = ArduinoController.instance;
   Map<String, dynamic>? _session;
   bool _sessionLoading = true;
   bool _sessionMissing = false;
 
+  SupabaseService get _service => widget.service ?? SupabaseService();
+
   @override
   void initState() {
     super.initState();
-    _arduino.addListener(_onArduinoChanged);
     _loadSession();
   }
 
   Future<void> _loadSession() async {
     try {
-      final row = await SupabaseService().getSessionById(widget.sessionId);
+      final row = await _service.getSessionById(widget.sessionId);
       if (!mounted) return;
       setState(() {
         _session = row;
@@ -68,9 +70,14 @@ class _ActiveIncubationScreenState extends State<ActiveIncubationScreen> {
         _sessionLoading = false;
       });
     } catch (_) {
-      // Retain the supplied record for viewing offline. A missing read never
-      // invents a row; result entry remains disabled without a loaded session.
-      if (mounted) setState(() => _sessionLoading = false);
+      // Without a scoped record, do not expose global controller readings or
+      // caller-supplied owner actions as a substitute for this account's data.
+      if (mounted) {
+        setState(() {
+          _sessionLoading = false;
+          _sessionMissing = true;
+        });
+      }
     }
   }
 
@@ -80,13 +87,14 @@ class _ActiveIncubationScreenState extends State<ActiveIncubationScreen> {
 
   Future<void> _confirmFinish() async {
     final session = _session;
-    if (session == null) return;
+    if (session == null || session['_access_role'] != 'owner') return;
     final done = await showFinishBatchDialog(context, session: session);
     if (done && mounted) {
       Navigator.pushAndRemoveUntil(
         context,
         MaterialPageRoute(
           builder: (_) => MainNavigation(
+            service: widget.service,
             notice: FarmerNotice(
               title: 'Hatch results saved',
               message:
@@ -106,22 +114,24 @@ class _ActiveIncubationScreenState extends State<ActiveIncubationScreen> {
     (route) => false,
   );
 
-  void _onArduinoChanged() {
-    if (mounted) setState(() {});
-  }
-
-  @override
-  void dispose() {
-    _arduino.removeListener(_onArduinoChanged);
-    super.dispose();
-  }
-
   @override
   Widget build(BuildContext context) {
     if (_sessionLoading) {
       return Scaffold(
         appBar: AppBar(title: const Text('Current Incubation')),
         body: const Center(child: CircularProgressIndicator()),
+      );
+    }
+    if (_session?['_access_role'] == 'monitor') {
+      return AccountIncubationRoute(
+        sessionId: widget.sessionId,
+        service: SupabaseService(),
+      );
+    }
+    if (_session != null && _session?['_access_role'] != 'owner') {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Incubation')),
+        body: const Center(child: Text('Owner access could not be confirmed.')),
       );
     }
     if (!_isActive) {
@@ -184,16 +194,21 @@ class _ActiveIncubationScreenState extends State<ActiveIncubationScreen> {
     final species = widget.species;
     final speciesName = _session?['egg_type'] as String? ?? species.name;
     final eggs = _session?['egg_quantity'] as int? ?? widget.eggCount;
-    final reading = widget.readingSnapshot ?? actualReadings(_arduino);
     final overview = CurrentBatchOverview(
       species: speciesName == species.name
           ? species
           : speciesDataForName(speciesName),
       batchId: widget.batchId,
       eggCount: eggs,
-      reading: reading,
+      // Readings were rendered below from the batch-scoped cloud row. Local
+      // controller/serial telemetry stays in Hardware diagnostics only.
+      reading: const ActualReadingSnapshot(
+        state: ActualReadingState.unavailable,
+      ),
       time: widget.confirmedTime,
       turning: widget.turningProgress,
+      showReadings: false,
+      includeReadingNotices: false,
     );
     return Scaffold(
       appBar: AppBar(title: const Text('Current Incubation')),
@@ -206,6 +221,12 @@ class _ActiveIncubationScreenState extends State<ActiveIncubationScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 overview,
+                const SizedBox(height: 16),
+                CloudMonitoringSection(
+                  service: _service,
+                  sessionId: widget.sessionId,
+                  now: widget.now,
+                ),
                 for (final notice in [
                   ...overview.notices,
                   ...widget.notices,
@@ -217,7 +238,9 @@ class _ActiveIncubationScreenState extends State<ActiveIncubationScreen> {
                 SizedBox(
                   width: double.infinity,
                   child: ElevatedButton.icon(
-                    onPressed: _session == null ? null : _confirmFinish,
+                    onPressed: _session?['_access_role'] == 'owner'
+                        ? _confirmFinish
+                        : null,
                     icon: const Icon(Icons.assignment_turned_in_outlined),
                     label: const Text('Finish Batch'),
                     style: ElevatedButton.styleFrom(

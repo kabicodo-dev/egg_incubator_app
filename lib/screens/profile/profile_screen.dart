@@ -1,11 +1,22 @@
 import 'package:flutter/material.dart';
+import '../../services/shared_workspace_service.dart';
+import '../../services/shared_workspace_binding.dart';
+import '../shared_access/shared_session_screen.dart';
+import '../shared_access/owned_administration_screen.dart';
+import '../startup/auth_gate.dart';
+import '../shared_access/workspace_invitations_controller.dart';
 import 'package:egg_incubator_app/widgets/common/profile_option.dart';
 import 'package:egg_incubator_app/services/supabase_service.dart';
 import 'package:egg_incubator_app/screens/profile/account_settings_screen.dart';
 import 'package:egg_incubator_app/screens/profile/edit_profile_screen.dart';
+import 'package:egg_incubator_app/screens/shared_access/notifications_screen.dart';
+import 'package:egg_incubator_app/screens/shared_access/shared_access_controller.dart';
+import 'package:egg_incubator_app/services/shared_incubation_access_service.dart';
 import 'package:egg_incubator_app/widgets/common/section_label.dart';
 import '../../models/farmer_notice.dart';
 import '../../widgets/common/farmer_notice_card.dart';
+import '../auth/account_sign_out_button.dart';
+import '../shared_access/invitations_screen.dart';
 
 // ══════════════════════════════════════════════
 // PROFILE SCREEN
@@ -13,9 +24,10 @@ import '../../widgets/common/farmer_notice_card.dart';
 
 class ProfileScreen extends StatefulWidget {
   /// Optional service override, used by widget tests.
-  const ProfileScreen({super.key, this.service});
+  const ProfileScreen({super.key, this.service, this.workspaceReader});
 
   final SupabaseService? service;
+  final SharedWorkspaceReader? workspaceReader;
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
@@ -27,12 +39,26 @@ class _ProfileScreenState extends State<ProfileScreen> {
   late final SupabaseService _service;
   String _displayName = _fallbackName;
   FarmerNotice? _notice;
+  SharedWorkspaceReader? _workspace;
+  bool _bound = false;
+  SharedIncubationAccessService? _sharedService;
+  SharedAccessController? _sharedController;
 
   @override
-  void initState() {
-    super.initState();
-    _service = widget.service ?? SupabaseService();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_bound) return;
+    _bound = true;
+    _workspace = widget.workspaceReader ?? sharedWorkspaceReaderFor(context);
+    _service = widget.service ?? SupabaseService(client: _workspace?.client);
     _displayName = _service.getDisplayName() ?? _fallbackName;
+  }
+
+  @override
+  void dispose() {
+    if (widget.workspaceReader == null) _workspace?.dispose();
+    _sharedService?.dispose();
+    super.dispose();
   }
 
   Future<void> _openEditProfile() async {
@@ -53,6 +79,117 @@ class _ProfileScreenState extends State<ProfileScreen> {
         );
       }
     });
+  }
+
+  /// Shared access needs the signed-in Supabase client. It is created lazily so
+  /// widget tests that never open these screens do not need a provider.
+  SharedAccessController? _sharedAccessApi() {
+    if (_sharedController != null) return _sharedController;
+    try {
+      final reader = _workspace;
+      if (reader == null) return null;
+      _sharedService = SharedIncubationAccessService(
+        reader.client,
+        auth: AccountSessionScope.maybeOf(context),
+      );
+      return _sharedController = SharedAccessController(_sharedService!);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  void _showSharedAccessUnavailable() {
+    setState(
+      () => _notice = const FarmerNotice(
+        title: 'Shared access is unavailable',
+        message:
+            'Sign in to SmartHatch and check your connection, then try again.',
+        tone: FarmerNoticeTone.error,
+      ),
+    );
+  }
+
+  Future<void> _openNotifications() async {
+    final api = _sharedAccessApi();
+    if (api == null) {
+      _showSharedAccessUnavailable();
+      return;
+    }
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => NotificationsScreen(
+          controller: api,
+          onOpenExactSession: (notification) async {
+            final id = notification.exactSessionId;
+            final reader = _workspace;
+            if (id == null ||
+                reader == null ||
+                (notification.isResultNotification &&
+                    notification.matchingResultId == null)) {
+              _showSharedAccessUnavailable();
+              return;
+            }
+            await Navigator.push<void>(
+              context,
+              MaterialPageRoute(
+                builder: (_) => SharedSessionScreen(
+                  id: id,
+                  reader: reader,
+                  selectedResultId: notification.isResultNotification
+                      ? notification.matchingResultId
+                      : null,
+                ),
+              ),
+            );
+          },
+          onOpenIncubation: (_) => _showSharedAccessUnavailable(),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openSharedAccess() async {
+    final reader = _workspace;
+    if (reader != null) {
+      await Navigator.push<void>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => OwnedAdministrationScreen(service: reader),
+        ),
+      );
+      return;
+    }
+    _showSharedAccessUnavailable();
+  }
+
+  Future<void> _openInvitations() async {
+    final api = _sharedAccessApi();
+    final reader = _workspace;
+    if (api == null || reader == null) {
+      _showSharedAccessUnavailable();
+      return;
+    }
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => InvitationsScreen(
+          api: WorkspaceInvitationsController(
+            reader: reader,
+            accept: (id) async {
+              await api.acceptInvitation(id);
+            },
+          ),
+          onOpenExactIncubation: (id) => Navigator.push<void>(
+            context,
+            MaterialPageRoute(
+              builder: (_) => SharedSessionScreen(id: id, reader: reader),
+            ),
+          ),
+          onOpenIncubation: (_) => _showSharedAccessUnavailable(),
+        ),
+      ),
+    );
   }
 
   @override
@@ -104,6 +241,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     const SectionLabel(text: 'ACCOUNT'),
                     const SizedBox(height: 10),
                     ProfileOption(
+                      icon: Icons.mail_outline,
+                      title: 'Invitations',
+                      subtitle: 'Accept and open incubations shared with you',
+                      onTap: _openInvitations,
+                    ),
+                    ProfileOption(
                       icon: Icons.edit_outlined,
                       title: 'Edit Profile',
                       onTap: _openEditProfile,
@@ -121,21 +264,21 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       },
                     ),
                     const SizedBox(height: 16),
+                    const SectionLabel(text: 'SHARED ACCESS'),
+                    const SizedBox(height: 10),
+                    ProfileOption(
+                      icon: Icons.group_outlined,
+                      title: 'Shared access',
+                      subtitle: 'Invite someone to monitor this incubation',
+                      onTap: _openSharedAccess,
+                    ),
+                    const SizedBox(height: 16),
                     const SectionLabel(text: 'SETTINGS'),
                     const SizedBox(height: 10),
                     ProfileOption(
                       icon: Icons.notifications_outlined,
                       title: 'Notifications',
-                      onTap: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => const SettingsPlaceholderScreen(
-                              title: 'Notifications',
-                            ),
-                          ),
-                        );
-                      },
+                      onTap: _openNotifications,
                     ),
                     ProfileOption(
                       icon: Icons.thermostat_outlined,
@@ -226,6 +369,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         );
                       },
                     ),
+                    const SizedBox(height: 24),
+                    const AccountSignOutButton(),
                     const SizedBox(height: 24),
                   ],
                 ),

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'package:egg_incubator_app/services/supabase_service.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -7,7 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:egg_incubator_app/main.dart';
-import 'package:egg_incubator_app/services/supabase_service.dart';
+import 'support/scoped_owner_fixture.dart';
 
 /// The batch that is incubating RIGHT NOW: 8 chicken eggs started [daysAgo]
 /// days ago. Built at call time so the "Day N" maths stays stable.
@@ -25,27 +26,13 @@ Map<String, dynamic> _activeRow({int daysAgo = 0, int quantity = 8}) {
   };
 }
 
-/// A verified, registered, non-anonymous session for sign-in gate tests.
-Map<String, dynamic> _verifiedSession() => {
-  'access_token': 'fictional-access-token',
-  'refresh_token': 'fictional-test-refresh-token',
-  'token_type': 'bearer',
-  'expires_in': 3600,
-  'user': {
-    'id': '00000000-0000-4000-8000-000000000001',
-    'aud': 'authenticated',
-    'email': 'farmer@example.invalid',
-    'created_at': '2026-11-06T00:00:00Z',
-    'email_confirmed_at': '2026-11-06T00:00:00Z',
-    'is_anonymous': false,
-    'app_metadata': <String, dynamic>{},
-    'user_metadata': <String, dynamic>{},
-  },
-};
-
 /// Stands in for the Supabase REST API with a STATEFUL session list: session
 /// queries honour `status=`, `id=` and `limit=` filters, and the completion
-/// PATCH is applied to the stored row exactly like the real database would.
+/// owner result RPC is applied atomically to the stored row.
+bool _resultWrite(http.Request request) =>
+    request.method == 'POST' &&
+    request.url.path.endsWith('/rpc/shared_submit_result');
+
 class _FakeSupabaseApi extends http.BaseClient {
   List<Map<String, dynamic>> sessions = [];
   bool failComplete = false;
@@ -58,10 +45,8 @@ class _FakeSupabaseApi extends http.BaseClient {
     final row = request as http.Request;
     requests.add(row);
 
-    // completeSession: the single completion UPDATE.
-    // Models a conditional UPDATE ... WHERE id = X AND status = 'Active',
-    // returning the affected rows for .select('id').
-    if (row.method == 'PATCH' && row.url.path.contains('incubator_sessions')) {
+    // Existing owner-result RPC: the server owns approval and timestamps.
+    if (_resultWrite(row)) {
       if (completionGate != null) await completionGate!.future;
       if (failComplete) {
         return http.StreamedResponse(
@@ -71,36 +56,28 @@ class _FakeSupabaseApi extends http.BaseClient {
           headers: {'content-type': 'application/json'},
         );
       }
-      final id = row.url.queryParameters['id'];
-      final status = row.url.queryParameters['status'];
-      final idValue =
-          id != null && id.startsWith('eq.') ? id.substring(3) : id;
-      final statusValue = status != null && status.startsWith('eq.')
-          ? status.substring(3)
-          : status;
       final body = jsonDecode(row.body) as Map<String, dynamic>;
-      final affected = <Map<String, dynamic>>[];
       for (final s in sessions) {
-        final idMatch = '${s['id']}' == idValue;
-        final statusMatch =
-            statusValue == null || '${s['status']}' == statusValue;
-        if (idMatch && statusMatch) {
-          if (!ignoreComplete) s.addAll(body);
-          affected.add({'id': s['id']});
+        if (!ignoreComplete && s['id'] == body['p_session_id']) {
+          s.addAll({
+            'status': 'Completed',
+            'eggs_hatched': body['p_eggs_hatched'],
+            'end_date': DateTime.now().toIso8601String(),
+          });
         }
       }
       return http.StreamedResponse(
-        Stream.value(utf8.encode(jsonEncode(affected))),
-        200,
-        request: row,
-        headers: {'content-type': 'application/json'},
-      );
-    }
-
-    // Auth token refresh for verified-user sign-in tests.
-    if (row.url.path.contains('/auth/v1/token') && row.method == 'POST') {
-      return http.StreamedResponse(
-        Stream.value(utf8.encode(jsonEncode(_verifiedSession()))),
+        Stream.value(
+          utf8.encode(
+            jsonEncode({
+              'result_id': 'owner-result',
+              'session_id': body['p_session_id'],
+              'submitted_by': fixtureOwnerId,
+              'eggs_hatched': body['p_eggs_hatched'],
+              'status': 'approved',
+            }),
+          ),
+        ),
         200,
         request: row,
         headers: {'content-type': 'application/json'},
@@ -120,7 +97,7 @@ class _FakeSupabaseApi extends http.BaseClient {
         rows = rows.where((s) => '${s['status']}' == v).toList();
       }
       final id = row.url.queryParameters['id'];
-      if (id != null) {
+      if (id != null && id.startsWith('eq.')) {
         final v = id.startsWith('eq.') ? id.substring(3) : id;
         rows = rows.where((s) => '${s['id']}' == v).toList();
       }
@@ -172,7 +149,10 @@ void main() {
     await Supabase.initialize(
       url: 'http://localhost:54321',
       publishableKey: 'test-anon-key',
-      httpClient: api,
+      httpClient: ScopedOwnerFixture(
+        api,
+        ownedIds: () => api.sessions.map((s) => s['id'] as int),
+      ),
       authOptions: FlutterAuthClientOptions(
         persistSession: false,
         autoRefreshToken: false,
@@ -181,19 +161,23 @@ void main() {
       ),
       debug: false,
     );
+    await useVerifiedFixtureOwner(Supabase.instance.client);
   });
 
-  setUp(() async {
+  setUp(() {
     api.failComplete = false;
     api.ignoreComplete = false;
     api.completionGate = null;
     // Each test asserts on the requests made by THAT test only.
     api.requests.clear();
-    // Sign in as a verified, registered user so completion is authorised.
-    await Supabase.instance.client.auth
-        .setSession('fictional-test-refresh-token');
-    api.requests.clear();
   });
+  tearDown(
+    () => expect(
+      api.requests.where((r) => r.method == 'PATCH'),
+      isEmpty,
+      reason: 'Completion must never use the legacy session UPDATE',
+    ),
+  );
 
   /// Pumps [home] on a phone-sized surface and waits out the loads.
   Future<void> pumpAt(WidgetTester tester, Widget home) async {
@@ -247,7 +231,7 @@ void main() {
         isNull,
       );
       expect(find.text('Confirmation summary'), findsNothing);
-      expect(api.requests.where((r) => r.method == 'PATCH'), isEmpty);
+      expect(api.requests.where(_resultWrite), isEmpty);
     });
   }
 
@@ -262,12 +246,12 @@ void main() {
     await tester.pump();
     expect(find.text('Hatchability: 100.0%'), findsOneWidget);
     expect(find.text('Hatchability: (8 / 8) × 100 = 100.0%'), findsOneWidget);
-    expect(api.requests.where((r) => r.method == 'PATCH'), isEmpty);
+    expect(api.requests.where(_resultWrite), isEmpty);
     await tester.tap(find.widgetWithText(ElevatedButton, 'Finish Batch'));
     await tester.pumpAndSettle();
     expect(api.sessions.single['eggs_hatched'], 8);
     expect(find.text('Finish batch record?'), findsNothing);
-    expect(api.requests.where((r) => r.method == 'PATCH'), hasLength(1));
+    expect(api.requests.where(_resultWrite), hasLength(1));
   });
 
   testWidgets('pending save cannot show success or submit twice', (
@@ -284,7 +268,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.text('Finish batch record?'), findsOneWidget);
     expect(api.sessions.single['status'], 'Active');
-    expect(api.requests.where((r) => r.method == 'PATCH'), hasLength(1));
+    expect(api.requests.where(_resultWrite), hasLength(1));
     expect(
       tester.widget<ElevatedButton>(find.byType(ElevatedButton).last).onPressed,
       isNull,
@@ -325,7 +309,7 @@ void main() {
     await tester.pump();
     await tester.tap(find.widgetWithText(ElevatedButton, 'Finish Batch'));
     await tester.pumpAndSettle();
-    expect(api.requests.where((r) => r.method == 'PATCH'), isEmpty);
+    expect(api.requests.where(_resultWrite), isEmpty);
     expect(find.text('Save not confirmed'), findsOneWidget);
   });
 
@@ -336,7 +320,7 @@ void main() {
     await tester.pump();
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
-    expect(api.requests.where((r) => r.method == 'PATCH'), isEmpty);
+    expect(api.requests.where(_resultWrite), isEmpty);
     expect(api.sessions.single['status'], 'Active');
   });
 
@@ -344,7 +328,10 @@ void main() {
     tester,
   ) async {
     api.sessions = [_activeRow(daysAgo: 3)];
-    await pumpAt(tester, activeIncubationScreenFor(api.sessions.first));
+    await pumpAt(
+      tester,
+      activeIncubationScreenFor(api.sessions.first, service: SupabaseService()),
+    );
 
     expect(find.text('Day 4 of 21'), findsNothing);
     expect(find.text('—/21'), findsOneWidget);
@@ -360,7 +347,13 @@ void main() {
     'finishing saves the exact hatched count and completes the batch',
     (tester) async {
       api.sessions = [_activeRow()];
-      await pumpAt(tester, activeIncubationScreenFor(api.sessions.first));
+      await pumpAt(
+        tester,
+        activeIncubationScreenFor(
+          api.sessions.first,
+          service: SupabaseService(),
+        ),
+      );
 
       await tester.ensureVisible(find.text('Finish Batch'));
       await tester.tap(find.text('Finish Batch'));
@@ -388,13 +381,12 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
       await tester.pump(const Duration(milliseconds: 300));
 
-      // Exactly one UPDATE: the entered count, Completed, a real timestamp.
-      final patch = api.requests.lastWhere((r) => r.method == 'PATCH');
+      // Exactly one owner result RPC, followed by matching persisted readback.
+      final patch = api.requests.singleWhere(_resultWrite);
       final body = jsonDecode(patch.body) as Map<String, dynamic>;
-      expect(patch.url.queryParameters['id'], 'eq.7');
-      expect(body['status'], 'Completed');
-      expect(body['eggs_hatched'], 6);
-      expect(body['end_date'], isNotNull);
+      expect(body, {'p_session_id': 7, 'p_eggs_hatched': 6});
+      expect(api.sessions.single['status'], 'Completed');
+      expect(api.sessions.single['end_date'], isNotNull);
 
       // The farmer lands on a fresh dashboard: the batch is finished, so a
       // new incubation may start.
@@ -417,7 +409,13 @@ void main() {
     'invalid counts are rejected before anything is sent to the database',
     (tester) async {
       api.sessions = [_activeRow()];
-      await pumpAt(tester, activeIncubationScreenFor(api.sessions.first));
+      await pumpAt(
+        tester,
+        activeIncubationScreenFor(
+          api.sessions.first,
+          service: SupabaseService(),
+        ),
+      );
 
       await tester.ensureVisible(find.text('Finish Batch'));
       await tester.tap(find.text('Finish Batch'));
@@ -447,13 +445,16 @@ void main() {
       await check(''); // nothing entered
 
       // Nothing ever reached the database.
-      expect(api.requests.where((r) => r.method == 'PATCH'), isEmpty);
+      expect(api.requests.where(_resultWrite), isEmpty);
     },
   );
 
   testWidgets('zero hatched eggs is a valid, saved result', (tester) async {
     api.sessions = [_activeRow()];
-    await pumpAt(tester, activeIncubationScreenFor(api.sessions.first));
+    await pumpAt(
+      tester,
+      activeIncubationScreenFor(api.sessions.first, service: SupabaseService()),
+    );
 
     await tester.ensureVisible(find.text('Finish Batch'));
     await tester.tap(find.text('Finish Batch'));
@@ -468,10 +469,10 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
 
-    final patch = api.requests.lastWhere((r) => r.method == 'PATCH');
+    final patch = api.requests.singleWhere(_resultWrite);
     final body = jsonDecode(patch.body) as Map<String, dynamic>;
-    expect(body['eggs_hatched'], 0);
-    expect(body['status'], 'Completed');
+    expect(body, {'p_session_id': 7, 'p_eggs_hatched': 0});
+    expect(api.sessions.single['status'], 'Completed');
 
     // Drain the confirmation snackbar's auto-hide timer.
     await tester.pump(const Duration(seconds: 6));
@@ -483,7 +484,10 @@ void main() {
   ) async {
     api.sessions = [_activeRow()];
     api.failComplete = true;
-    await pumpAt(tester, activeIncubationScreenFor(api.sessions.first));
+    await pumpAt(
+      tester,
+      activeIncubationScreenFor(api.sessions.first, service: SupabaseService()),
+    );
 
     await tester.ensureVisible(find.text('Finish Batch'));
     await tester.tap(find.text('Finish Batch'));
@@ -510,11 +514,14 @@ void main() {
     // Started 40 days ago: far beyond the 21-day cycle, yet the record is
     // still Active and nothing completes it by itself.
     api.sessions = [_activeRow(daysAgo: 40)];
-    await pumpAt(tester, activeIncubationScreenFor(api.sessions.first));
+    await pumpAt(
+      tester,
+      activeIncubationScreenFor(api.sessions.first, service: SupabaseService()),
+    );
 
     await tester.ensureVisible(find.text('Finish Batch'));
     expect(find.text('Finish Batch'), findsOneWidget);
-    expect(api.requests.where((r) => r.method == 'PATCH'), isEmpty);
+    expect(api.requests.where(_resultWrite), isEmpty);
     expect(api.sessions.single['status'], 'Active');
   });
 
@@ -527,7 +534,10 @@ void main() {
         'eggs_hatched': 6,
       });
     api.sessions = [row];
-    await pumpAt(tester, activeIncubationScreenFor(row));
+    await pumpAt(
+      tester,
+      activeIncubationScreenFor(row, service: SupabaseService()),
+    );
 
     expect(find.text('This batch record is closed'), findsOneWidget);
     expect(find.text('Finish Batch'), findsNothing);
@@ -538,7 +548,10 @@ void main() {
     tester,
   ) async {
     api.sessions = [_activeRow()];
-    await pumpAt(tester, activeIncubationScreenFor(api.sessions.first));
+    await pumpAt(
+      tester,
+      activeIncubationScreenFor(api.sessions.first, service: SupabaseService()),
+    );
 
     await tester.ensureVisible(find.text('Finish Batch'));
     await tester.tap(find.text('Finish Batch'));
@@ -564,69 +577,5 @@ void main() {
     // With no Active row left, setup opens straight to the form.
     expect(find.text('What are you hatching?'), findsOneWidget);
     expect(find.text('A saved batch already exists'), findsNothing);
-  });
-
-  testWidgets('a Completed session cannot be completed again through the '
-      'dialog', (tester) async {
-    final row = _activeRow()
-      ..addAll({
-        'status': 'Completed',
-        'end_date': DateTime.now().toIso8601String(),
-        'eggs_hatched': 6,
-      });
-    api.sessions = [row];
-    await openCompletion(tester, row);
-    await tester.enterText(find.byType(TextField), '6');
-    await tester.pump();
-    await tester.tap(find.widgetWithText(ElevatedButton, 'Finish Batch'));
-    await tester.pumpAndSettle();
-    expect(find.text('Save not confirmed'), findsOneWidget);
-    expect(find.text('Finish batch record?'), findsOneWidget);
-    expect(api.sessions.single['status'], 'Completed');
-    expect(api.sessions.single['eggs_hatched'], 6);
-  });
-
-  testWidgets('session completed between pre-check and update is rejected '
-      'by the conditional guard', (tester) async {
-    api.sessions = [_activeRow()];
-    api.completionGate = Completer<void>();
-
-    await openCompletion(tester, api.sessions.single);
-    await tester.enterText(find.byType(TextField), '6');
-    await tester.pump();
-    await tester.tap(find.widgetWithText(ElevatedButton, 'Finish Batch'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
-
-    // Pre-check passed while the session was Active; the PATCH is waiting.
-    expect(find.text('Finish batch record?'), findsOneWidget);
-
-    // Another client completes the batch first.
-    api.sessions.single['status'] = 'Completed';
-    api.completionGate!.complete();
-    await tester.pumpAndSettle();
-
-    expect(find.text('Save not confirmed'), findsOneWidget);
-    expect(find.text('Finish batch record?'), findsOneWidget);
-    expect(api.sessions.single['status'], 'Completed');
-  });
-
-  test('completeSession throws SessionNotActiveException for a '
-      'nonexistent session', () async {
-    await expectLater(
-      SupabaseService().completeSession(sessionId: 999, eggsHatched: 5),
-      throwsA(isA<SessionNotActiveException>()),
-    );
-  });
-
-  test('completeSession throws SessionNotActiveException for an already '
-      'Completed session', () async {
-    await expectLater(
-      SupabaseService().completeSession(
-        sessionId: 5,
-        eggsHatched: 10,
-      ),
-      throwsA(isA<SessionNotActiveException>()),
-    );
   });
 }

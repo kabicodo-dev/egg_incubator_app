@@ -28,6 +28,7 @@ class BatchDetailsScreen extends StatefulWidget {
 class _BatchDetailsScreenState extends State<BatchDetailsScreen> {
   Map<String, dynamic>? _reading;
   SpeciesData? _preset;
+  bool _isOwner = false;
 
   @override
   void initState() {
@@ -38,9 +39,16 @@ class _BatchDetailsScreenState extends State<BatchDetailsScreen> {
   /// Loads the latest sensor reading and the preset for this batch's species.
   /// Every step degrades gracefully so the status cards always render.
   Future<void> _loadLiveData() async {
+    // Closed records have no owner actions and need no current-state reads.
+    if (_isCompleted) return;
+    try {
+      final row = await SupabaseService().getSessionById(widget.batch.id as int);
+      if (mounted) setState(() => _isOwner = row?['_access_role'] == 'owner');
+    } catch (_) {
+      if (mounted) setState(() => _isOwner = false);
+    }
     // A completed record is historical: do not query today's sensors or presets
     // and present them as measurements/settings from this finished batch.
-    if (_isCompleted) return;
     Map<String, dynamic>? reading;
     SpeciesData? preset;
 
@@ -96,6 +104,7 @@ class _BatchDetailsScreenState extends State<BatchDetailsScreen> {
   /// (P6.4). On success the dialog performed the database update; popping
   /// back to History reloads it so the batch shows as Completed.
   Future<void> _finishFromDetails() async {
+    if (!_isOwner) return;
     final done = await showFinishBatchDialog(context, session: _sessionRow);
     if (done && mounted) Navigator.pop(context, true);
   }
@@ -234,25 +243,29 @@ class _BatchDetailsScreenState extends State<BatchDetailsScreen> {
                 ),
               ),
               const SizedBox(height: 8),
-              SizedBox(
-                width: double.infinity,
-                height: 50,
-                child: OutlinedButton.icon(
-                  onPressed: _finishFromDetails,
-                  icon: const Icon(Icons.check_circle_outline, size: 20),
-                  label: const Text(
-                    'Finish Batch',
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-                  ),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.primaryDark,
-                    side: BorderSide(color: AppColors.primaryDark),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
+              if (_isOwner)
+                SizedBox(
+                  width: double.infinity,
+                  height: 50,
+                  child: OutlinedButton.icon(
+                    onPressed: _finishFromDetails,
+                    icon: const Icon(Icons.check_circle_outline, size: 20),
+                    label: const Text(
+                      'Finish Batch',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppColors.primaryDark,
+                      side: BorderSide(color: AppColors.primaryDark),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
                     ),
                   ),
                 ),
-              ),
               const SizedBox(height: 16),
             ],
             Container(
