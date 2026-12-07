@@ -439,9 +439,15 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
 
     expect(
-      find.textContaining('Incubation cannot start from this app yet'),
+      find.text('Finish your current batch first'),
       findsOneWidget,
-      reason: 'the refusal reads as a plain sentence',
+      reason: 'the persistent warning names the active-batch reason',
+    );
+    expect(
+      find.textContaining(
+        'Finishing it will not make Start work in this version',
+      ),
+      findsOneWidget,
     );
     expect(
       api.sessionInserts,
