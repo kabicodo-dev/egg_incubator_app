@@ -614,6 +614,7 @@ class _IncubationSetupScreenState extends State<IncubationSetupScreen> {
                           builder: (_) => IncubationChecklistScreen(
                             species: _selectedSpecies!,
                             eggCount: _eggCount,
+                            service: widget.service,
                             onChangeSpecies: () {
                               Navigator.of(context).pop();
                               if (mounted) setState(() => _currentStep = 1);
