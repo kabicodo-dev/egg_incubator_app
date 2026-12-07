@@ -4,6 +4,12 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// Opt in locally with ORG_GRADLE_PROJECT_smarthatchTestBuild=true.
+// Never install a test build over the ordinary application's private data.
+val smarthatchTestBuild = providers.gradleProperty("smarthatchTestBuild")
+    .map { it.toBooleanStrict() }
+    .getOrElse(false)
+
 android {
     namespace = "com.example.egg_incubator_app"
     compileSdk = flutter.compileSdkVersion
@@ -17,6 +23,7 @@ android {
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "com.example.egg_incubator_app"
+        manifestPlaceholders["appLabel"] = "egg_incubator_app"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
@@ -30,6 +37,13 @@ android {
     }
 
     buildTypes {
+        configureEach {
+            if (smarthatchTestBuild) {
+                applicationIdSuffix = ".test"
+                versionNameSuffix = "-TEST"
+                manifestPlaceholders["appLabel"] = "SmartHatch TEST"
+            }
+        }
         release {
             // TODO: Add your own signing config for the release build.
             // Signing with the debug keys for now, so `flutter run --release` works.
