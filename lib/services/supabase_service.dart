@@ -397,10 +397,20 @@ class SupabaseService {
       // the reading service or the sensor.
       throw const CloudReadingsSignedOutException();
     }
-    final response = await _client.rpc(
-      'latest_reading',
-      params: {'p_session_id': sessionId},
-    );
+    final dynamic response;
+    try {
+      response = await _client.rpc(
+        'latest_reading',
+        params: {'p_session_id': sessionId},
+      );
+    } on PostgrestException catch (e) {
+      // A database that has not yet received the reviewed `latest_reading`
+      // RPC is a known transitional state. Fall back to the same batch-scoped
+      // table read and leave freshness unknown. Every other error (permission,
+      // auth, transport, server) must surface unchanged.
+      if (!_isMissingLatestReadingRpc(e)) rethrow;
+      return _getLatestReadingFromTable(sessionId: sessionId, account: account);
+    }
     if (currentAccountId != account) throw StateError('Account changed.');
 
     // PostgREST returns a list for a table-returning RPC and a map for a
@@ -412,6 +422,38 @@ class SupabaseService {
     }
     if (response is Map) return response.cast<String, dynamic>();
     return null;
+  }
+
+  /// True only when the server says the `latest_reading` function does not
+  /// exist yet. Anything else is a real failure and must not be swallowed.
+  bool _isMissingLatestReadingRpc(PostgrestException error) {
+    final message = error.message.toLowerCase();
+    return error.code == 'PGRST202' ||
+        error.code == '404' ||
+        message.contains('could not find the function');
+  }
+
+  /// Transitional fallback for a database that has not received the
+  /// `latest_reading` RPC yet. It keeps the same batch-scoped table read and
+  /// leaves freshness unknown; it never computes the threshold on the phone.
+  Future<Map<String, dynamic>?> _getLatestReadingFromTable({
+    required int sessionId,
+    required String account,
+  }) async {
+    final response = await _client
+        .from('incubation_sensor_readings')
+        .select(
+          'id,session_id,temperature_c,humidity_percent,temperature_status,'
+          'humidity_status,measured_at,clock_status,received_at,firmware_version',
+        )
+        .eq('session_id', sessionId)
+        .order('measured_at', ascending: false, nullsFirst: false)
+        .order('received_at', ascending: false)
+        .order('id', ascending: false)
+        .limit(1);
+    if (currentAccountId != account) throw StateError('Account changed.');
+    if (response.isEmpty) return null;
+    return response.first;
   }
 }
 
