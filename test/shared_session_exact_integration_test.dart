@@ -15,6 +15,7 @@ import 'package:egg_incubator_app/screens/shared_access/access_history_screen.da
 import 'package:egg_incubator_app/screens/shared_access/notifications_screen.dart';
 import 'package:egg_incubator_app/screens/shared_access/shared_access_contract.dart';
 import 'package:egg_incubator_app/services/shared_workspace_service.dart';
+import 'package:egg_incubator_app/services/shared_workspace_request_guard.dart';
 import 'package:egg_incubator_app/services/supabase_service.dart';
 import 'package:egg_incubator_app/screens/shared_access/workspace_invitations_controller.dart';
 import 'package:egg_incubator_app/screens/shared_access/invitations_screen.dart';
@@ -94,6 +95,7 @@ class Reader
   SharedWorkspaceSession current;
   bool failRead = false;
   bool failLoad = false;
+  bool missingLoadRpc = false;
   bool includeSessions = true;
   List<SharedWorkspaceInvitation> invitations = [];
   bool verifyWrite = true;
@@ -116,6 +118,7 @@ class Reader
 
   @override
   Future<SharedWorkspace> load() async {
+    if (missingLoadRpc) throw const WorkspaceRpcMissing();
     if (failLoad) throw StateError('Workspace unavailable');
     return SharedWorkspace(
       accountId: account,
@@ -185,6 +188,30 @@ class NeverLegacyService extends SupabaseService {
     throw StateError('Legacy fallback must not be called');
   }
 }
+
+class OwnedSessionsService extends SupabaseService {
+  OwnedSessionsService(this.rows);
+
+  final List<Map<String, dynamic>> rows;
+  int reads = 0;
+
+  @override
+  Future<List<Map<String, dynamic>>> getSessions() async {
+    reads++;
+    return rows;
+  }
+}
+
+Map<String, dynamic> ownedSessionRow({int id = 7, String role = 'owner'}) => {
+  'id': id,
+  'egg_type': 'Chicken',
+  'start_date': '2026-12-01T00:00:00.000',
+  'egg_quantity': 8,
+  'eggs_hatched': null,
+  'temperature': 37.5,
+  'status': 'Active',
+  '_access_role': role,
+};
 
 class NotificationApi implements SharedAccessApi {
   @override
@@ -366,7 +393,7 @@ void main() {
   );
   for (final home in [true, false]) {
     testWidgets(
-      '${home ? 'Home' : 'History'} never falls back after exact workspace failure',
+      '${home ? 'Home' : 'History'} never falls back after a non-missing workspace failure',
       (tester) async {
         final legacy = NeverLegacyService();
         final reader = Reader(session())..failLoad = true;
@@ -380,6 +407,34 @@ void main() {
         await tester.pumpAndSettle();
         expect(legacy.reads, 0);
         expect(find.textContaining('could not be loaded'), findsOneWidget);
+        expect(find.text('Shared workspace unavailable'), findsNothing);
+      },
+    );
+    testWidgets(
+      '${home ? 'Home' : 'History'} falls back to owned sessions for a missing workspace RPC (PGRST202/404)',
+      (tester) async {
+        final legacy = OwnedSessionsService([
+          ownedSessionRow(),
+          ownedSessionRow(id: 8, role: 'monitor'),
+        ]);
+        final reader = Reader(session())..missingLoadRpc = true;
+        await tester.pumpWidget(
+          MaterialApp(
+            home: home
+                ? HomeScreen(workspaceReader: reader, service: legacy)
+                : HistoryScreen(workspaceReader: reader, service: legacy),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(legacy.reads, 1);
+        expect(find.textContaining('Batch #7'), findsWidgets);
+        expect(find.textContaining('Batch #8'), findsNothing);
+        expect(find.text('Shared workspace unavailable'), findsOneWidget);
+        expect(
+          find.textContaining('Showing only your owned batches'),
+          findsOneWidget,
+        );
+        expect(find.textContaining('could not be loaded'), findsNothing);
       },
     );
   }

@@ -3,6 +3,7 @@ import '../../models/shared_session_id.dart';
 import '../../navigation/incubation_routes.dart';
 import '../../services/shared_workspace_service.dart';
 import '../../services/shared_workspace_binding.dart';
+import '../../services/shared_workspace_request_guard.dart';
 import '../shared_access/shared_session_screen.dart';
 import '../../models/farmer_notice.dart';
 import '../../widgets/common/farmer_notice_card.dart';
@@ -54,6 +55,8 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _loading = true;
   bool _tabActive = true;
   FarmerNotice? _loadError;
+  FarmerNotice? _fallbackNotice;
+  SupabaseService? _fallbackService;
   final Map<Object, String> _roles = {};
   SharedWorkspaceReader? _workspaceReader;
   bool _initialized = false;
@@ -126,14 +129,20 @@ class _HomeScreenState extends State<HomeScreen> {
             );
           _loading = false;
           _loadError = null;
+          _fallbackNotice = null;
+          _fallbackService = null;
         });
       }
+    } on WorkspaceRpcMissing {
+      await _loadOwnedFallback(request);
     } catch (_) {
       if (mounted && request == _request) {
         setState(() {
           _loading = false;
           _batches = [];
           _roles.clear();
+          _fallbackNotice = null;
+          _fallbackService = null;
           _loadError = const FarmerNotice(
             title: 'Batch records could not be loaded',
             message:
@@ -145,14 +154,75 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  Widget _details(BatchData batch) => batch.id is SharedSessionId
-      ? SharedSessionScreen(
-          id: batch.id as SharedSessionId,
-          reader: _workspaceReader!,
-        )
-      : batch.status == 'Active'
-      ? activeIncubationScreenForBatch(batch, service: widget.service)
-      : BatchDetailsScreen(batch: batch);
+  /// Narrow recovery: only an absent shared-workspace RPC reads owned rows
+  /// through the legacy service on the same client. Shared detail still
+  /// requires the missing RPC and is not faked here.
+  Future<void> _loadOwnedFallback(int request) async {
+    try {
+      final reader = _workspaceReader;
+      if (reader == null) throw StateError('Account scope required');
+      // Bind the legacy read to the same client the guarded reader uses.
+      final service = widget.service ?? SupabaseService(client: reader.client);
+      final sessions = await service.getSessions();
+      final owned = sessions
+          .where((s) => (s['_access_role'] as String? ?? 'owner') != 'monitor')
+          .toList();
+      if (mounted && request == _request) {
+        setState(() {
+          _batches = owned.map(BatchData.fromSession).toList();
+          _roles
+            ..clear()
+            ..addEntries(
+              owned.map(
+                (s) => MapEntry<Object, String>(
+                  s['id'] as int,
+                  s['_access_role'] as String? ?? 'owner',
+                ),
+              ),
+            );
+          _loading = false;
+          _loadError = null;
+          _fallbackService = service;
+          _fallbackNotice = const FarmerNotice(
+            title: 'Shared workspace unavailable',
+            message:
+                'Showing only your owned batches. Shared/monitor batches cannot be opened until the backend is updated.',
+            tone: FarmerNoticeTone.information,
+          );
+        });
+      }
+    } catch (_) {
+      if (mounted && request == _request) {
+        setState(() {
+          _loading = false;
+          _batches = [];
+          _roles.clear();
+          _fallbackNotice = null;
+          _fallbackService = null;
+          _loadError = const FarmerNotice(
+            title: 'Batch records could not be loaded',
+            message:
+                'The app could not retrieve your saved batches. Check your internet connection and reopen Home. Incubator operation is not confirmed by this screen.',
+            tone: FarmerNoticeTone.error,
+          );
+        });
+      }
+    }
+  }
+
+  Widget _details(BatchData batch) {
+    // Owned rows reached through the narrow fallback use the legacy route,
+    // bound to the same Supabase client the workspace reader already holds.
+    final service = widget.service ?? _fallbackService;
+    return batch.id is SharedSessionId
+        ? SharedSessionScreen(
+            id: batch.id as SharedSessionId,
+            reader: _workspaceReader!,
+          )
+        : batch.status == 'Active'
+        ? activeIncubationScreenForBatch(batch, service: service)
+        : BatchDetailsScreen(batch: batch);
+  }
 
   /// Home's primary full-width pill in the readable dark orange with white
   /// AA-contrast labels. The label is flexible, so the button can never
@@ -268,6 +338,10 @@ class _HomeScreenState extends State<HomeScreen> {
               ],
               if (_loadError != null) ...[
                 FarmerNoticeCard(notice: _loadError!),
+                const SizedBox(height: 20),
+              ],
+              if (_fallbackNotice != null) ...[
+                FarmerNoticeCard(notice: _fallbackNotice!),
                 const SizedBox(height: 20),
               ],
 
