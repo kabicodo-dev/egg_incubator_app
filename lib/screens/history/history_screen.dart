@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../models/shared_session_id.dart';
 import '../../services/shared_workspace_service.dart';
 import '../../services/shared_workspace_binding.dart';
+import '../../services/shared_workspace_request_guard.dart';
 import '../shared_access/shared_session_screen.dart';
 import 'package:egg_incubator_app/services/supabase_service.dart';
 import 'package:egg_incubator_app/theme/app_theme.dart';
@@ -38,6 +39,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
   bool _tabActive = true;
   bool _loadFailed = false;
   FarmerNotice? _savedNotice;
+  FarmerNotice? _fallbackNotice;
   final Set<Object> _pendingResults = {};
   final Set<Object> _monitorSessions = {};
   SharedWorkspaceReader? _workspaceReader;
@@ -127,6 +129,59 @@ class _HistoryScreenState extends State<HistoryScreen> {
             );
           _loading = false;
           _loadFailed = false;
+          _fallbackNotice = null;
+        });
+      }
+    } on WorkspaceRpcMissing {
+      await _loadOwnedFallback(request);
+    } catch (_) {
+      if (mounted && request == _request) {
+        setState(() {
+          _loading = false;
+          _loadFailed = true;
+          _batches = [];
+          _pendingResults.clear();
+          _monitorSessions.clear();
+          _fallbackNotice = null;
+        });
+      }
+    }
+  }
+
+  /// Narrow recovery: only an absent shared-workspace RPC reads owned rows
+  /// through the legacy service on the same client. Shared detail still
+  /// requires the missing RPC and is not faked here.
+  Future<void> _loadOwnedFallback(int request) async {
+    try {
+      final reader = _workspaceReader;
+      if (reader == null) throw StateError('Account scope required');
+      // Bind the legacy read to the same client the guarded reader uses.
+      final service = widget.service ?? SupabaseService(client: reader.client);
+      final sessions = await service.getSessions();
+      final owned = sessions
+          .where((s) => (s['_access_role'] as String? ?? 'owner') != 'monitor')
+          .toList();
+      if (mounted && request == _request) {
+        setState(() {
+          _batches = owned.map(BatchData.fromSession).toList();
+          _pendingResults
+            ..clear()
+            ..addAll(
+              owned
+                  .where(
+                    (s) => s['_result_status'] == 'pending_owner_confirmation',
+                  )
+                  .map((s) => s['id'] as int),
+            );
+          _monitorSessions.clear();
+          _loading = false;
+          _loadFailed = false;
+          _fallbackNotice = const FarmerNotice(
+            title: 'Shared workspace unavailable',
+            message:
+                'Showing only your owned batches. Shared/monitor batches cannot be opened until the backend is updated.',
+            tone: FarmerNoticeTone.information,
+          );
         });
       }
     } catch (_) {
@@ -137,6 +192,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
           _batches = [];
           _pendingResults.clear();
           _monitorSessions.clear();
+          _fallbackNotice = null;
         });
       }
     }
@@ -436,6 +492,10 @@ class _HistoryScreenState extends State<HistoryScreen> {
                   children: [
                     if (_savedNotice != null) ...[
                       FarmerNoticeCard(notice: _savedNotice!),
+                      const SizedBox(height: 16),
+                    ],
+                    if (_fallbackNotice != null) ...[
+                      FarmerNoticeCard(notice: _fallbackNotice!),
                       const SizedBox(height: 16),
                     ],
                     if (_loadFailed) ...[

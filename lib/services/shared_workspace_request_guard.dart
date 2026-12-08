@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:supabase_flutter/supabase_flutter.dart';
+
 import 'account_auth_service.dart';
 
 /// A safe failure with no provider response, account identity or credentials.
@@ -9,6 +11,20 @@ class SharedWorkspaceUnavailable implements Exception {
   @override
   String toString() =>
       'Your incubation workspace is unavailable. Sign in again.';
+}
+
+/// The shared-workspace RPC is absent from this backend deployment.
+///
+/// This is the only failure that permits Home/History to read owned sessions
+/// through the legacy service. [code] keeps the PostgREST reason classifiable
+/// without exposing any provider payload.
+class WorkspaceRpcMissing implements Exception {
+  const WorkspaceRpcMissing([this.code]);
+
+  final String? code;
+
+  @override
+  String toString() => 'The shared workspace is not available on this server.';
 }
 
 /// Binds asynchronous shared reads to one verified local account session.
@@ -64,10 +80,25 @@ final class SharedWorkspaceRequestGuard {
         throw const SharedWorkspaceUnavailable();
       }
       return response;
-    } catch (_) {
+    } catch (error) {
+      // A session change always wins over any provider/transport detail.
+      if (_account != account || _generation != generation) {
+        throw const SharedWorkspaceUnavailable();
+      }
+      if (error is PostgrestException && _isMissingRpc(error)) {
+        throw WorkspaceRpcMissing(error.code);
+      }
       // Never surface stale-account/provider payloads through error messages.
       throw const SharedWorkspaceUnavailable();
     }
+  }
+
+  /// Only a genuinely absent RPC is recoverable by the narrow owned-batch read.
+  /// Network, auth and every other provider failure stay unavailable.
+  static bool _isMissingRpc(PostgrestException error) {
+    final code = error.code?.trim();
+    if (code == 'PGRST202' || code == '404') return true;
+    return error.message.toLowerCase().contains('could not find the function');
   }
 
   void _invalidate() {
