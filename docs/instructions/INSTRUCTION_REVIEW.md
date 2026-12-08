@@ -17,10 +17,11 @@ Historical reports retain their bodies and dated claims.
 
 ```text
 Please review the shared SmartHatch instruction layer, focusing on
-docs/instructions/ARDUINO.md, docs/instructions/ARCHITECTURE.md and D01/D05/D06 in docs/instructions/DECISIONS.md.
+docs/instructions/ARDUINO.md, docs/instructions/ARCHITECTURE.md and D01/D05/D06/D41 in docs/instructions/DECISIONS.md.
 These are source-grounded drafts, not a claim of your approval.
 
-Check autonomous Uno authority, the selected HC-05/Android route, selected versus
+Check autonomous Uno authority, the selected D41 Uno/ESP32/Wi-Fi route (D01's
+HC-05/Android route is historical), selected versus
 legacy sketch/source status, clock/recovery evidence, wire-contract boundaries,
 safety prerequisites and appropriate local validation commands.
 

@@ -21,10 +21,6 @@ All maintained shared instructions are in this folder. There is no combined
 Start with GLOBAL, PROJECT_CONTEXT and DECISIONS, then your role and applicable
 guides. These documents share responsibilities, not duplicate authorities.
 
-Current execution status is maintained in the
-[consolidated backlog](../planning/CONSOLIDATED_BACKLOG.md), not inferred from
-dated task counts or preserved PR titles.
-
 ## Why four AGENTS.md pointers remain outside this folder
 
 The root, `lib/`, `arduino/` and `supabase/` `AGENTS.md` files are short discovery
@@ -37,9 +33,7 @@ Edit the files above, not the pointers, when updating project guidance.
 is a generated snapshot of the separate files and supporting records, not another
 maintained instruction source. It contains no combined instructions document.
 Review differences before applying to another checkout; do not overwrite others'
-work. This dated ZIP predates the 2026-12-02 corrections and is not current
-guidance. A refreshed shareable package needs a reviewed manifest; this audit
-does not rewrite the historical snapshot.
+work. Regenerate the package after the sources change.
 
 The earlier duplicated reading exports and old-location ZIP were removed. Old
 document paths can be resolved through [FILE_LOCATIONS.json](../FILE_LOCATIONS.json).

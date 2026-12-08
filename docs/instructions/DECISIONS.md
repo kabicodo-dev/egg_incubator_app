@@ -1,6 +1,6 @@
 # SmartHatch decision register — shared reading entry point
 
-Updated: 2026-12-02. This consolidates existing records; it is not the missing
+Updated: 2026-11-01. This consolidates existing records; it is not the missing
 formal team adoption register and does not replace an exact selected contract.
 An entry summarizes only its stated scope. Approval, implementation and test
 status must be recorded separately.
@@ -404,155 +404,27 @@ assignments, role changes and monitor submissions need attributable records.
 Invitation delivery depends on the still-undecided email sender. No production
 Auth, schema, RLS or account provisioning is authorized by this record.
 
-### D33 — main database transfer direction, received 2026-12-02
+### D41 — supplied Uno/ESP32 selected firmware direction, received 2026-12-03
 
-Kath directed that SmartHatch move from the test backend toward the separate main
-Supabase database and that the test database be treated as historical rather than
-the continuing development target. Accounts, records and owner/monitor access are
-included in the intended transfer. This supersedes the test-first destination in
-SHARE-01, D31, D32 and ENV-01 for planning only.
+Kath supplied `Downloads/arduino.ino`, `Downloads/esp32-fixed.ino` and
+`Downloads/action-summary.md`, stating these are the current Uno/ESP32 hardware
+codes intended to be final, with servo motor code to follow.
+For this supplied implementation, Uno -> UART -> ESP32 -> Wi-Fi -> Supabase
+supersedes D01's HC-05/Android bridge selection. Do not continue describing
+Bluetooth as a requirement for this selected telemetry path.
 
-The initial transfer direction did not identify the main project. Later on
-2026-12-02 Kath supplied `suopuhgtwyqkpupzvdng`, standard API URL
-`https://suopuhgtwyqkpupzvdng.supabase.co`. Identity is now answered; do not ask
-again. Disregard the test database as transfer target, but preserve the old
-isolated test launcher until deliberate retirement. Conflict/backup handling and
-exact transfer order remain unresolved. Do not fall back to an existing `.env`,
-silently repoint configuration, or claim data moved. No hosted write, schema
-deployment, account migration or production deployment is authorized here.
+The Uno performs local sensor/relay control; ESP32 forwards readings and sends
+RTC messages to Uno. The supplied code has no app-to-controller Start/settings
+interface. Selection is not safety acceptance, exact flashed-image matching,
+compile verification, or proof of real sensor delivery to the database.
+The November-23 summary explicitly says real sensor delivery was not verified.
+Servo attach/home exists; automatic turning does not.
 
-### D34 — hosted inventory boundary, received 2026-12-02
-
-Source: Kath's current conversation directions and supplied read-only inventory,
-relayed to the documentation lane by the coordinating session. Only read-only
-hosted inventory was approved. **No more hosted activity now**, including further
-read-only DB/Auth checks. This documentation lane made no hosted request.
-
-Received inventory: four public tables; sessions 1 (Completed), readings 0,
-settings 1, presets 3; no public functions/triggers; migration ledger 0 rows.
-A single-active **UNIQUE INDEX EXISTS**. Do not repeat a missing-trigger claim
-or infer hand-built schema solely from the empty ledger. Open permissive policies
-are a security finding, not approved access. Session 4 is unowned; no arbitrary
-assignment to an account is allowed. Inventory is a dated snapshot, not ongoing
-verification or evidence of deployed shared-access migrations. No private
-account fields are recorded.
-
-### D35 — anonymous deletion and Auth recommendations, received 2026-12-02
-
-Same conversation source as D34. Inventory reports 65 anonymous accounts and
-1 confirmed account (66 total). Kath approved anonymous-account deletion, but it
-is **deferred** while hosted activity is stopped. The earlier DELETE attempt
-failed with a syntax error; no rows were removed. Approval is not completion.
-The separate Auth-setting recommendation has **not** been approved. Do not
-change settings, delete accounts, or turn a recommendation into consent.
-
-### D36 — parallel local work and publication boundaries, received 2026-12-02
-
-Kath authorized parallel backlog work; unresolved choices must be asked, not
-decided by an agent. Preserve the original dirty `C:\egg_incubator_app` checkout;
-use isolated worktrees. Current lanes: backend SQL security/alignment, Flutter
-auth entry, Flutter shared routing/scoping, website account adapter/sync readiness,
-and consolidated documentation/release audit. Owners retain their product roles.
-Local commits are permitted for this work; no push, merge, deployment, package/CLI
-installation, hosted activity or hardware operations follow. Production is
-untouched by these local lanes. Ally's requested current firmware file remains
-missing; do not substitute another candidate or disturb the occupied controller.
-Omitted concepts and paper/presentation/media require an approved publication
-manifest before copying/publishing large assets. The
-[backlog](../planning/CONSOLIDATED_BACKLOG.md) tracks execution separately.
-
-### D37 — invitation slots and batch-specific settings, received 2026-12-02
-
-Source: explicit user answers relayed by the coordinating session on 2026-12-02.
-A pending invitation reserves a monitor slot. The maximum is **five unexpired
-pending invitations plus accepted active monitors combined**, not five accepted
-monitors with unlimited pending invitations. This clarifies SHARE-01 capacity;
-the seven-day invitation expiry and verified-email requirement remain unchanged.
-Saved settings are **batch-specific**. Choices for a new batch remain a separate
-draft until that batch is established; they must not overwrite an existing
-batch's saved settings. Backend implementation is being prepared as local drafts,
-not executed SQL or hosted verification.
-
-SHARE-01's owner approval of a provisional result means **cloud Completed**.
-That design choice is settled, not an unanswered lifecycle question. Cloud
-completion does not imply a physical Stop. The distinct manual-result 0.2 review
-retains its own result-only scope; do not rewrite it as SHARE-01 evidence.
-
-### D38 — self-hosted SDK and deferred email-return page, received 2026-12-02
-
-Same explicit-answer source as D37. Self-hosting **Supabase JS 2.120.0** is
-approved for the local/mock implementation. Website commits `6a2b113` and
-`eea4ed1` are reported to provide isolated adapter preparation plus vendored SDK
-licenses/integrity records. This is not approval of real page wiring, cloud
-sync, live administrator access, deployment or hosted activity.
-
-The email-return-page choice is **DEFERRED**. Callback/recovery page behavior and
-hosted redirect configuration are not approved; do not select or configure them.
-This narrow SDK approval does not approve the separate Auth-setting
-recommendation in D35 or supersede the hosted freeze.
-
-### D39 — real website entry and separate local preview, received 2026-12-02
-
-Kath selected **Separate preview page**: the public main landing uses the real
-account entry, and the existing browser-local workspace remains accessible on a
-separate clearly labeled page. Implemented locally in website `9a0768f`
-(`preview.html`), integrated as `c0b9235`. Preserve the same-origin local storage
-keys and existing accounts/history; do not upload or reinterpret local records.
-Verified Auth alone does not unlock real records, sync or administration.
-Missing public configuration fails closed. This does not choose an email-return
-URL or override D38's callback/recovery deferral, nor authorize deployment.
-
-### D40 — isolated local SQL runtime, received 2026-12-02
-
-Kath approved preparing an isolated local PostgreSQL test runtime, including
-reviewed tooling downloads and temporary synthetic database storage. Ask again
-if administrator privileges or a system-wide installation are necessary.
-Use only disposable local clusters: no connection to either hosted Supabase
-project, production account changes, migration or hardware access follows.
-Runtime provisioning and executed SQL/RLS/concurrency results must be reported
-separately; approval or a downloaded archive does not establish a test PASS.
-
-On 2026-12-03 Kath renewed parallel backlog coding and emphasized quality.
-Continue independent lanes in isolated worktrees; usage/network failures do not
-make unfinished work complete or permit weakening verification.
-
-### D41 — one cross-platform account system, clarified 2026-12-03
-
-Kath explicitly confirmed one real account across the website and Android app:
-both use the main Supabase project and the same authorized records/roles.
-Everyone uses ordinary login; server-enforced owner/admin capabilities determine
-which administration tools appear after login. There is no second production
-account system and no public self-assignment of administration.
-
-Kath approved resuming quality-first parallel local implementation on this
-clarified goal. Finish the account-and-data flow before unrelated UI/release work.
-Keep the historical simulator only as a labeled testing tool, outside the normal
-user journey, with its existing local data preserved and never uploaded or
-converted into genuine records. This supersedes D39's visible local-preview
-entry in the main user journey, not preservation of the separate test artifact.
-
-This approval does not apply migrations, change hosted Auth/redirect settings,
-assign accounts/records, provision administrators, delete accounts, merge or
-deploy. Exact hosted execution still requires a reviewed plan and separate
-approval. D38's email-return/callback deferral remains until explicitly resolved.
-
-### D42 — separate Admin sign in, same accounts, own scope, received 2026-12-03
-
-Kath explicitly requested a visible **Admin sign in** entry/form using the same
-Supabase account system, not a second administrator account store. After login,
-administrators retain normal farmer screens plus administration for **their own
-incubations**: invite/remove farmer monitors, review results and inspect access
-history. Asked about system-wide scope, Kath selected **Their own incubations**.
-
-"Admin" in this scope is the own-incubation owner-management UI, not authority
-over other owners or all farmers. The server must derive authority from verified
-ownership bindings. Choosing the admin entry is navigation intent, never a role
-grant. A monitor-only or unassigned account cannot obtain owner tools via that
-entry, metadata, browser storage or public signup. No ownership assignment,
-legacy claim, provisioning, hosted change or deployment was authorized.
-
-This refines D41's normal-login presentation: a separate admin entry is wanted,
-while the shared identity/record system and server authorization remain unchanged.
+Exact SHA-256 identifiers and source findings are in
+[`../hardware/2026-12-03-uno-esp32-source-review.md`](../hardware/2026-12-03-uno-esp32-source-review.md).
+Original attachments remain external because the ESP32 source contains
+credentials. No copying of credentials, hosted operation, wiring, flashing or
+powered test is authorized or performed by this review.
 
 ## Current operating context — not a new contract approval
 
@@ -573,6 +445,16 @@ live access or native/hardware verification. See the
 | C01 | Kath reports eggs already incubating autonomously on the Arduino; **Ally programmed it**. S8. | Do not ask the programmer's identity again. Exact uploaded firmware version is not yet matched to the reviewed candidate. Review NOT FLASHED/no-upload-record statements do not negate the prior programming. |
 | C02 | App not connected; RTC/Bluetooth not physically tested, per Kath. S8. | Autonomous temperature/humidity/turning are reported, not a newly independently verified physical PASS. Do not claim connected monitoring or use this record's date as incubation Start. |
 | C03 | Preserve the same already-running batch; no second Start/duplicate registration or disruptive development experiment. S8/Cha's response. | Existing-batch registration is proposed, not implemented/adopted. Preserve reported facts and uncertainty separately from original controller-confirmed Start/identity. Missing app connection alone proves neither absence nor presence of device batch evidence. |
+| C04 | Owner-reported batch record, received 2026-12-07: start **2026-10-26**, completed **2026-11-18**, **4 of 6 eggs hatched** (Kath
+corrected the count on 2026-12-07: 6 eggs incubated, not 10; production row
+id 5 corrected to 6/4 the same day via Kath-run dashboard SQL after the app's
+database user was refused (Completed rows are frozen for anon by design —
+REST PATCH matched 0 rows, upsert/delete returned 42501); the pre-existing
+31-October production test-artifact row id 4 (6 eggs, 5 hatched, ~4 h
+duration) was removed in the same owner-run statement; both read-back
+verified 2026-12-07);
+the incubator is now **off** after batch completion. | Operator-reported dates, not controller-confirmed; not independently verified. Recorded in production `incubator_sessions` as row **id 5** on 2026-12-07 via Kath-approved single REST insert (read-back verified; pre-existing test row id 4 untouched; no schema/migration change). Running-batch physical protections are historical for this batch; C01–C03 record-integrity rules and outstanding hardware safety prerequisites (independent overtemperature protection, power-arrangement review) remain unchanged. |
+| C05 | Production Auth cleanup, Kath-approved and run 2026-12-07: 65 anonymous guest accounts (`is_anonymous`) deleted from `auth.users` via dashboard SQL; before **69 users / 65 guests** (oldest 2026-09-14), after **4 users / 0 guests** (verified with the same count query). No app table has a foreign key to `auth.users` — only Supabase auth-internal tables (identities, sessions, MFA, OAuth, WebAuthn, SCIM), handled by Supabase — so no batch/settings/reading rows belonged to guests. Guests came from the base checkout's startup `signInAnonymously()` in `lib/main.dart`; the integration/APK startup **never calls anonymous sign-in** and discards non-signed-in sessions (verified 2026-12-07 in the APK worktree's `main.dart` lines 41–50). | Owner-approved hosted Auth deletion (data cleanup, not a schema/migration change). Not a security certification: legacy production policies remain permissive; running the base checkout's debug startup could still create guests, and full login-gate wiring in that checkout remains open work. |
 
 ## Scoped reviews — do not promote to adoption or implementation
 

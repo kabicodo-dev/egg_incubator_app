@@ -1,10 +1,5 @@
 # Documentation index
 
-## Current execution and release status
-
-- [Consolidated backlog — statuses, owners, dependencies and pending choices](planning/CONSOLIDATED_BACKLOG.md)
-- [2026-12-02 local release/preservation audit](planning/RELEASE_AUDIT_2026-12-02.md)
-
 ## Shared project instructions — read first
 
 - **[All instructions and shareable ZIP — one folder](instructions/README.md)**

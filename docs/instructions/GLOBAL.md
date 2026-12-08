@@ -27,30 +27,35 @@ firmware image or physical test. Keep this file short; consult the linked source
 
 ## Project boundaries
 
-- On 2026-12-02 Kath directed that accounts, records and owner/monitor access move
-  toward the main project `suopuhgtwyqkpupzvdng`
-  (`https://suopuhgtwyqkpupzvdng.supabase.co`), not the old test database.
-  See D33–D36 in `DECISIONS.md`. Keep the old isolated test launcher until
-  deliberate retirement; never silently repoint it or fall back to `.env`.
-  Only read-only hosted inventory was approved; **no more hosted activity now**.
-  Anonymous-account deletion is approved but deferred, not executed; Auth-setting
-  recommendations are not approved. No migration, transfer or deployment follows.
+- Backend targets confirmed by Kath: testing = `smarthatch-test`, reference
+  `zbwntspdecngnicllwlw`; final/production = **egg incubator** project,
+  reference `suopuhgtwyqkpupzvdng` (supplied 2026-12-07). The local `.env`
+  points at production, so normal app builds talk to production; `.env.test`
+  holds the test URL. Never assume an existing .env belongs to the test project.
+  Target identification is not blanket permission for hosted writes/migrations.
 
-- Live-batch context: Kath reports eggs already incubating on the standalone
-  Arduino, **programmed by Ally**; the app is not connected and RTC/Bluetooth
+- Batch context: Kath reports the standalone Arduino batch **completed
+  2026-11-18, hatching 4 of 6 eggs** (owner-reported, received 2026-12-07),
+  **programmed by Ally**; the app was never connected and RTC/Bluetooth
   physical tests are pending. Read `docs/handoff/2026-11-01/running-batch/README.md`.
   Do not ask who programmed it again. A review's NOT FLASHED status does not
   negate Ally's prior programming; exact uploaded-version matching is separate.
-- Protect that existing batch: no development-driven connection, reset, reflash,
-  power-cycle, module attachment or command experiment. Do not replay Start or
-  create a duplicate app/cloud batch. Reconciliation remains proposed; preserve
-  reported facts separately from controller-confirmed evidence. Existing operation
-  is neither a safety certification nor permission for additional interventions.
+- The batch is no longer running: running-batch physical protections are
+  historical for it, but its record stays protected — no replayed Start,
+  duplicate app/cloud batch or invented evidence. Physical connection, reset,
+  reflash, power-cycle or module experiment needs separately authorized scope
+  and the outstanding safety prerequisites (independent overtemperature
+  protection, power-arrangement review). Reconciliation remains proposed;
+  preserve reported facts separately from controller-confirmed evidence.
+  Existing operation is neither a safety certification nor permission for
+  additional interventions.
 
-- Selected design direction: autonomous Uno -> HC-05 Classic SPP -> Android
-  Flutter bridge -> authorized Supabase. Existing USB code is not proof of an
-  implemented Android Bluetooth bridge. Do not restore an older ESP8266-first
-  proposal as the selected route.
+- Selected design direction (D41, 2026-12-03): supplied Uno -> UART -> ESP32 ->
+  Wi-Fi -> authorized Supabase. This supersedes D01's HC-05/Android bridge for
+  this implementation; Bluetooth is not a requirement for this telemetry path.
+  Existing USB/serial code is not proof of an implemented bridge. Do not restore
+  an older ESP8266-first proposal as the selected route. The supplied firmware
+  has no app-to-controller Start/settings interface.
 - Fresh, fertile eggs only for new batches; preserve existing SmartHatch History.
 - Chicken-first physical pilot. Duck/Quail software content approval does not
   authorize physical trials. Quail duration is confirmed as 18 days.
@@ -76,16 +81,6 @@ firmware image or physical test. Keep this file short; consult the linked source
   functional changes separate; update references when moving files.
 - Run relevant local checks; report exact commands and results. Say NOT RUN or
   BLOCKED when appropriate. A prior report's PASS is not a new test result.
-- Use `docs/planning/CONSOLIDATED_BACKLOG.md` for current execution status and
-  dependencies; dated task packets remain evidence, not competing live backlogs.
-  Ask unresolved user choices rather than deciding them. Do not publish omitted
-  concepts, paper or media assets without an approved file manifest.
-- Apply D37–D38: pending invitations reserve slots (unexpired pending + accepted
-  active maximum five); saved settings are batch-specific, new-batch choices a
-  separate draft until establishment. SHARE-01 owner approval means cloud
-  Completed, never physical Stop. Self-hosted Supabase JS 2.120.0 is approved
-  for local/mock work only; email-return page is deferred, not callback/recovery
-  or hosted-redirect approval.
 - Update the decision register when an explicit answer changes a decision:
   record source, scope, status and supersession. Never invent signatures or votes.
 - Owner-specific guidance below is a source-grounded review draft until the

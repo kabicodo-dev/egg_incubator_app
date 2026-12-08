@@ -1,46 +1,43 @@
 # SmartHatch project context
 
-Updated: 2026-12-02. Source-grounded orientation, not a new contract/adoption record.
+Updated: 2026-12-07. Source-grounded orientation, not a new contract/adoption record.
 
 ## Backend environments
 
 Kath confirmed **smarthatch-test** is testing only and the separate **egg
 incubator** project is final/production. She supplied test reference
 `zbwntspdecngnicllwlw` (standard API URL
-`https://zbwntspdecngnicllwlw.supabase.co`). This is the historical test target.
+`https://zbwntspdecngnicllwlw.supabase.co`). On 2026-12-07 she supplied the
+final/production reference: **`suopuhgtwyqkpupzvdng`** (standard API URL
+`https://suopuhgtwyqkpupzvdng.supabase.co`), named *egg incubator* in her
+Supabase dashboard. The local `.env` points at this production project, so
+normal `main.dart` app builds talk to production; `.env.test` and the separate
+`lib/backend_test.dart` launcher are locked to the test project.
 See the [dated execution record](../handoff/2026-11-06/hardware-readiness/README.md).
-
-**Update 2026-12-02:** Kath directed that accounts, records and owner/monitor
-access move toward the separate main production project and that the test database
-become historical. She subsequently supplied main reference
-`suopuhgtwyqkpupzvdng`, URL `https://suopuhgtwyqkpupzvdng.supabase.co`.
-Disregard the test database as transfer target, but keep its isolated launcher
-until deliberate retirement. Backup/conflict handling, schema/data procedures and
-execution authorization remain gates. Only read-only hosted inventory was
-approved; no more hosted activity now. No transfer or production mutation is
-claimed. See D33–D36 and the [consolidated backlog](../planning/CONSOLIDATED_BACKLOG.md).
 
 The separate `lib/backend_test.dart` launcher is restricted to that test URL and
 has no .env/global-session fallback. It reuses the existing account form with a
 standalone memory-only client; login does not enter record/admin/hardware routes.
-That launcher's isolation does not describe normal startup. Local tests do not establish hosted
+Normal startup/frontend remain unchanged. Local tests do not establish hosted
 email/Auth/RLS behavior or hardware readiness. Test client key setup, actual
 hosted test scope, environment-asset migration and native prerequisites remain
 separate gates; no test data or accounts have been created by this execution.
 
 ## Current operating situation — read before planning
 
-Kath reports an **existing standalone incubation batch** on the Arduino and
-clarifies that **Ally programmed the controller**. The app has not been connected;
-RTC and Bluetooth modules have not been physically tested. Automatic temperature,
-humidity and turning are reported by Kath based on Ally's assurance, not newly
-independently verified by this documentation task.
+Kath reports the standalone incubation batch on the Arduino **completed on
+18 November 2026, hatching 4 of 6 eggs** (owner-reported, received
+2026-12-07), and clarifies that **Ally programmed the controller**. The app
+was never connected; RTC and Bluetooth modules have not been physically tested.
+Automatic temperature, humidity and turning were reported by Kath based on
+Ally's assurance, not newly independently verified by this documentation task.
 
 Read the [dated context correction and received responses](../handoff/2026-11-01/running-batch/README.md).
-Do not confuse a candidate review's "not flashed" with a claim that the running
-board was never programmed. Which uploaded version is running remains to be
-matched from existing records; do not ask who programmed it again or disturb the
-occupied controller to obtain the answer.
+Do not confuse a candidate review's "not flashed" with a claim that the board
+was never programmed. Which uploaded version ran remains to be matched from
+existing records; do not ask who programmed it again. The batch is no longer
+running, but physical intervention on the controller still requires separately
+authorized scope and the outstanding safety prerequisites.
 
 Continue app work separately. Do not send a second Start or create a duplicate
 batch to make the app catch up. Cha's existing-batch reconciliation proposal does
@@ -79,18 +76,18 @@ Cha review their [instruction sections](INSTRUCTION_REVIEW.md).
 
 ## Selected design versus this checkout
 
-The selected direction is **autonomous Uno -> HC-05 Classic SPP -> Android
-Flutter -> authorized Supabase**. Older ESP8266/Windows-first proposals are
+The selected direction (D41, 2026-12-03) is **supplied Uno -> UART -> ESP32 ->
+Wi-Fi -> authorized Supabase**. This supersedes D01's HC-05/Android bridge
+selection; the Bluetooth bridge and older ESP8266/Windows-first proposals are
 historical alternatives, not the current selection. See
-[architecture](ARCHITECTURE.md) for evidence and implementation differences.
+[architecture](ARCHITECTURE.md) for evidence and implementation differences and
+[`../hardware/`](../hardware/) for the current hardware/telemetry reviews.
 
 In the inspected checkout:
 
-- At locally recorded `origin/development` `7469fec`, `lib/main.dart` uses build-time
-  Supabase settings (not a bundled `.env`) but still signs in anonymously if no
-  session exists. PR 66 merged a tested login-gate component, not complete
-  production startup wiring. The auth-entry lane is in progress; no merged fix
-  or hosted Auth verification is claimed.
+- `lib/main.dart` initializes Flutter/environment/Supabase, anonymously signs in
+  if no session exists, then starts the app. This is observed code, not proof of
+  approved provisioning or least-privilege authorization.
 - Screens are split under `lib/screens/`; controllers, services and presentation
   models/widgets are separate. Use the [code lookup](PROJECT_STRUCTURE.md).
 - Serial code and protocol parsing exist. `ClassicSppByteTransport` explicitly
@@ -102,17 +99,6 @@ In the inspected checkout:
 
 These observations must be rechecked after merges; they are not assertions about
 Ally's or Cha's separate checkout.
-
-**Later 2026-12-02 coordinator handoff:** auth source `28a4498` is locally
-implemented (154 targeted tests passed, clean analysis reported); shared source
-`49dc779` has 66 targeted passes but full-suite **557 passed / 68 failed**.
-Regression repair is in progress on integrated `ad556fd`; no integrated full
-PASS is claimed. Backend `03df097` quarantines unsafe SQL; execution remains
-blocked without Docker/Postgres. Website `6a2b113` + `eea4ed1` prepares an
-isolated adapter and approved self-hosted SDK, not real page wiring/sync/admin.
-These are coordinator-reported lane results, not tests rerun by this docs lane.
-D37–D38 record the newly answered capacity/settings/SDK scope and deferred
-email-return page; the backlog holds current verification gates.
 
 ## Read in this order
 

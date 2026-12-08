@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SmartHatch viewport harness</title>
+<style>
+  html, body { margin: 0; background: #d9d2c8; }
+  #frame { display: block; border: 0; background: #fff; }
+</style>
+</head>
+<body>
+<iframe id="frame" src="/index.html" title="SmartHatch at the requested viewport"></iframe>
+<script>
+  const params = new URLSearchParams(location.search);
+  const w = Number(params.get('w')) || 1366;
+  const h = Number(params.get('h')) || 768;
+  const frame = document.getElementById('frame');
+  frame.style.width = w + 'px';
+  frame.style.height = h + 'px';
+
+  window.__ready = new Promise((resolve) => {
+    frame.addEventListener('load', () => setTimeout(resolve, 700), { once: true });
+  });
+
+  window.measure = () => {
+    const d = frame.contentDocument;
+    const win = frame.contentWindow;
+    const px = (v) => Math.round(v * 10) / 10;
+    const rect = (el) => {
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return { x: px(r.x), y: px(r.y), w: px(r.width), h: px(r.height) };
+    };
+    const cs = (el, pseudo) => win.getComputedStyle(el, pseudo);
+
+    const install = d.querySelector('.install-section');
+    const copy = d.querySelector('.install-section > .story-copy');
+    const steps = d.querySelector('.install-steps');
+    const firstLi = steps && steps.querySelector('li');
+    const firstP = firstLi && firstLi.querySelector('p');
+    const firstStrong = firstLi && firstLi.querySelector('strong');
+    const art = d.querySelector('.install-art');
+    const showcase = d.querySelector('.phone-showcase');
+
+    const farmer = d.querySelector('.farmer-steps');
+    const cards = farmer ? [...farmer.querySelectorAll(':scope > li')] : [];
+    const rows = [];
+    for (const c of cards) {
+      const top = Math.round(c.getBoundingClientRect().top);
+      const row = rows.find((r) => Math.abs(r.top - top) <= 2);
+      if (row) row.cards.push(px(c.getBoundingClientRect().width));
+      else rows.push({ top, cards: [px(c.getBoundingClientRect().width)] });
+    }
+
+    return {
+      viewport: { w: win.innerWidth, h: win.innerHeight },
+      horizontalOverflow: d.documentElement.scrollWidth > d.documentElement.clientWidth,
+      scrollWidth: d.documentElement.scrollWidth,
+      clientWidth: d.documentElement.clientWidth,
+      install: {
+        display: install ? cs(install).display : null,
+        columns: install ? cs(install).gridTemplateColumns : null,
+        gap: install ? cs(install).gap : null,
+        rect: rect(install),
+        copy: rect(copy),
+        copyMinWidth: copy ? cs(copy).minWidth : null,
+        steps: rect(steps),
+        firstLi: rect(firstLi),
+        firstLiColumns: firstLi ? cs(firstLi).gridTemplateColumns : null,
+        firstP: rect(firstP),
+        firstStrong: rect(firstStrong),
+        art: rect(art),
+        showcase: rect(showcase),
+        showcaseTransform: showcase ? cs(showcase).transform : null,
+        downloadVisible: !!d.querySelector('.install-download'),
+      },
+      farmer: {
+        columns: farmer ? cs(farmer).gridTemplateColumns : null,
+        rect: rect(farmer),
+        cardCount: cards.length,
+        cardRects: cards.map(rect),
+        rows,
+        icons: cards.map((c) => ({
+          after: cs(c, '::after').backgroundImage !== 'none',
+          before: cs(c, '::before').content,
+        })),
+      },
+      snap: {
+        type: cs(d.documentElement).scrollSnapType,
+        paddingTop: cs(d.documentElement).scrollPaddingTop,
+        sections: [...d.querySelectorAll('#landing .story-section')].map((s) => ({
+          minHeight: cs(s).minHeight,
+          snapAlign: cs(s).scrollSnapAlign,
+        })),
+      },
+    };
+  };
+</script>
+</body>
+</html>
