@@ -59,7 +59,8 @@ where table_schema = 'public'
   and table_name in ('device_commands', 'batch_stop_state', 'batch_events')
 order by table_name, ordinal_position;
 
--- 2.2 Functions installed by 01.
+-- 2.2 Functions installed by 01. Scoped by the in-body marker so a post-Stage-C
+--     catalog (which has many other incubation_* functions) does not pollute it.
 select p.oid::regprocedure::text          as signature,
        p.prosecdef                        as security_definer,
        pg_get_userbyid(p.proowner)        as owner,
@@ -67,10 +68,7 @@ select p.oid::regprocedure::text          as signature,
        coalesce(p.proacl::text, '')       as acl
 from pg_proc p
 where p.pronamespace = 'public'::regnamespace
-  and (p.proname like 'incubation_%'
-       or p.proname in ('device_commands_enforce_transition',
-                        'batch_stop_state_enforce_transition',
-                        'batch_events_reject_mutation'))
+  and p.prosrc like '%STARTSTOP-FOUNDATION%'
 order by signature;
 
 -- ----------------------------------------------------------------------------
@@ -107,10 +105,7 @@ select p.oid::regprocedure::text as signature,
        has_function_privilege('service_role',  p.oid, 'EXECUTE') as service_role_can_execute
 from pg_proc p
 where p.pronamespace = 'public'::regnamespace
-  and (p.proname like 'incubation_%'
-       or p.proname in ('device_commands_enforce_transition',
-                        'batch_stop_state_enforce_transition',
-                        'batch_events_reject_mutation'))
+  and p.prosrc like '%STARTSTOP-FOUNDATION%'
 order by signature;
 
 -- 5.1 Client table ACLs. Expect zero rows.
@@ -256,11 +251,13 @@ select 'at most one Start per batch (partial unique index)', exists (
     and indexdef like '%command_type = ''start''%'
 ), null
 union all
-select 'all nine callable RPCs are SECURITY DEFINER', (
-  select count(*) = 9 and bool_and(p.prosecdef)
+select 'all eight callable RPCs are SECURITY DEFINER', (
+  select count(*) = 8 and bool_and(p.prosecdef)
   from pg_proc p
   where p.pronamespace = 'public'::regnamespace
+    and p.prosrc like '%STARTSTOP-FOUNDATION%'
     and p.proname like 'incubation_%'
+    and p.proname <> 'incubation_start_stop_write_event'
 ), null
 union all
 select 'the three trigger functions are internal-only', (
@@ -278,10 +275,7 @@ union all
 select 'no anon/authenticated EXECUTE on any new function', not exists (
   select 1 from pg_proc p
   where p.pronamespace = 'public'::regnamespace
-    and (p.proname like 'incubation_%'
-         or p.proname in ('device_commands_enforce_transition',
-                          'batch_stop_state_enforce_transition',
-                          'batch_events_reject_mutation'))
+    and p.prosrc like '%STARTSTOP-FOUNDATION%'
     and (has_function_privilege('anon', p.oid, 'EXECUTE')
          or has_function_privilege('authenticated', p.oid, 'EXECUTE'))
 ), null
@@ -290,6 +284,7 @@ select 'every callable RPC is executable by service_role only', (
   select count(*) = 8 and bool_and(has_function_privilege('service_role', p.oid, 'EXECUTE'))
   from pg_proc p
   where p.pronamespace = 'public'::regnamespace
+    and p.prosrc like '%STARTSTOP-FOUNDATION%'
     and p.proname like 'incubation_%'
     and p.proname <> 'incubation_start_stop_write_event'
 ), null
@@ -382,9 +377,11 @@ from (
     where schemaname='public' and indexname='device_commands_one_start_uidx'
       and indexdef like '%UNIQUE%')
   union all select (
-    select count(*) = 9 and bool_and(prosecdef) from pg_proc p
+    select count(*) = 8 and bool_and(prosecdef) from pg_proc p
     where p.pronamespace='public'::regnamespace
-      and p.proname like 'incubation_%')
+      and p.prosrc like '%STARTSTOP-FOUNDATION%'
+      and p.proname like 'incubation_%'
+      and p.proname <> 'incubation_start_stop_write_event')
   union all select (
     select count(*) = 3
        and bool_and(not has_function_privilege('service_role', p.oid, 'EXECUTE'))
@@ -396,10 +393,7 @@ from (
   union all select not exists (
     select 1 from pg_proc p
     where p.pronamespace='public'::regnamespace
-      and (p.proname like 'incubation_%'
-           or p.proname in ('device_commands_enforce_transition',
-                            'batch_stop_state_enforce_transition',
-                            'batch_events_reject_mutation'))
+      and p.prosrc like '%STARTSTOP-FOUNDATION%'
       and (has_function_privilege('anon', p.oid, 'EXECUTE')
            or has_function_privilege('authenticated', p.oid, 'EXECUTE')))
   union all select (

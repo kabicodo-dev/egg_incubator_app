@@ -13,6 +13,13 @@
 > an operator has explicitly set
 > `smarthatch.start_stop_foundation_approved = 'yes'`. The gate is not an
 > approval record.
+>
+> **Revision 2026-12-08:** Stage C was applied to MAIN before this foundation, so
+> the gate now has a second, reviewed path. A catalog that already carries the
+> Stage C objects is accepted **only** with
+> `smarthatch.start_stop_foundation_post_stage_c = 'yes'`, and on that path the
+> file proves it is MAIN (not TEST) from the protected batch-5 identity and
+> requires the Stage C shape. D-01 is resolved. See section 3.
 
 Target: **MAIN / production database** `suopuhgtwyqkpupzvdng` ("egg incubator").
 Never: `smarthatch-test` (`zbwntspdecngnicllwlw`), any local review database, or
@@ -78,8 +85,8 @@ Target-bound hashes (SHA-256 over the UTF-8 text with CRLF normalized to LF):
 
 | Artifact | Bytes | SHA-256 |
 | --- | --- | --- |
-| `01_START_STOP_FOUNDATION.sql` | 70,710 | `a08ecf6a4cf573135ba334816a9559e271736bfbe517fb340aaee70623630f73` |
-| `02_VERIFY_READONLY.sql` | 20,169 | `dfd8b89555efcf3c2659b8dd0e8df1ebdfd2ef36b4a74be8ca90970755ee2b73` |
+| `01_START_STOP_FOUNDATION.sql` | 78,466 | `55ae875ace5cea6ce97957373ce1ed4895297407854c0be4caee5aeeb67fb6bc` |
+| `02_VERIFY_READONLY.sql` | 19,844 | `9b6902966c16c31631362c0fc14aabe5736f42e671569d91d21d5c1402bffd7d` |
 
 Any edit invalidates these hashes and requires a fresh review. A hash match
 proves byte identity only — not correctness for a target whose catalog has
@@ -107,18 +114,66 @@ start_stop_foundation_not_approved: set smarthatch.start_stop_foundation_approve
 only after the owner go-ahead and the README prerequisites exist
 ```
 
-and two structural checks that catch "wrong database even if the ref variable was
-set to something plausible":
+Then there are **two apply paths**.
 
-```text
-catalog_looks_like_test_or_stage_c: public.incubation_ownership exists; ...
-catalog_looks_like_test_or_stage_c: incubator_sessions.owner_user_id exists; ...
+### 3.1 Default path — pre-Stage-C MAIN
+
+If `public.incubation_ownership` and `incubator_sessions.owner_user_id` are both
+absent, the file applies unchanged. Nothing else is required.
+
+### 3.2 Post-Stage-C path — reviewed override (D-01, 2026-12-08)
+
+If either object exists, the file refuses unless the operator explicitly sets:
+
+```sql
+select set_config('smarthatch.start_stop_foundation_post_stage_c','yes',false);
 ```
 
-MAIN today has neither object (verified in the 2026-12-07 read-only snapshot:
-8 public tables, no `incubation_ownership`, no `owner_user_id`). `smarthatch-test`
-has the SHARE-01 baseline. The structural check therefore rejects TEST even if
-someone sets the ref variable to the MAIN value.
+Without it, the refusal is the original text plus a hint naming that setting:
+
+```text
+catalog_looks_like_test_or_stage_c: public.incubation_ownership exists; this foundation
+must apply to MAIN before Stage C, not to TEST and not after Stage C
+HINT: If Stage C is confirmed applied to MAIN, set
+smarthatch.start_stop_foundation_post_stage_c = 'yes' and re-run.
+Do not set it to reach smarthatch-test.
+```
+
+```text
+catalog_looks_like_test_or_stage_c: incubator_sessions.owner_user_id exists; wrong target for this draft
+HINT: (same)
+```
+
+The override relaxes **only** the pre-Stage-C ordering rule. The target-ref check,
+the approval check, the additivity rules and the service-role-only grant surface
+are unchanged, and the override does **not** bypass the target ref (verified:
+setting it while `smarthatch.target_ref` is the TEST ref still fails
+`wrong_target`).
+
+With the override set, the file must additionally prove this is MAIN and not TEST:
+
+1. **Protected batch identity** from recorded evidence — exactly one
+   `incubator_sessions` row with `id = 5`, and that row must be
+   `status = 'Completed'`, `egg_type = 'Chicken'`, `egg_quantity = 6`,
+   `eggs_hatched = 4`, `start_date::date = '2026-10-26'`,
+   `end_date` (UTC date) `= '2026-11-18'`. Any mismatch stops with
+   `protected_batch_identity_failed` and lists every differing field.
+2. **No id 4** — any row with `id = 4` stops with
+   `protected_batch_artefact_present`.
+3. **Stage C in its expected minimal shape** — `incubation_ownership`,
+   `incubation_memberships`, `incubator_sessions.owner_user_id`, the required
+   columns, and a unique index on `incubation_ownership (session_id)`. A partial
+   migration stops with `stage_c_shape_incomplete` and names the missing piece.
+
+`end_date` is compared as a UTC date rather than with a bare `::date` so a
+session-timezone offset cannot produce a false mismatch for the same recorded
+instant.
+
+MAIN before Stage C had neither object (2026-12-07 snapshot: 8 public tables, no
+`incubation_ownership`, no `owner_user_id`). MAIN now has Stage C, and
+`smarthatch-test` also has the SHARE-01 baseline — which is exactly why the
+override path checks the batch-5 facts instead of trusting the presence of the
+tables.
 
 ---
 
@@ -336,9 +391,17 @@ command with a new key, and it is not implemented automatically.
 ## 9. Exact sequence for the controlled MAIN run
 
 > This is the sequence for the authorized run. It is **database-only**: no
-> listener, no dispatch, no device, no app. Doing it in this order means a
-> failure cannot leave a half-installed foundation (the whole file is one
-> transaction and self-verifies before `COMMIT`).
+> listener, no dispatch, no device, no app. The whole file is one transaction and
+> self-verifies before `COMMIT`, so a failure cannot leave a half-installed
+> foundation.
+
+### 9.0 Which path applies now
+
+Stage C has already been applied to MAIN (2026-12-08, owner-run). So the
+**post-Stage-C path** is the current one: the override line is required, and the
+file will prove the batch-5 identity before writing anything. The default
+pre-Stage-C path is documented for a future clean environment only; do not try to
+"get back" to it.
 
 **Prerequisites (all must exist before step 1):**
 
@@ -352,19 +415,23 @@ command with a new key, and it is not implemented automatically.
    dashboard project name against the ref).
 4. Ally informed that no device will be contacted and no command will be sent.
 
-**Steps:**
+**Steps (post-Stage-C path):**
 
-1. In the MAIN SQL editor, set the gate and apply section 0–12 of `01`:
+1. In the MAIN SQL editor, set **all three** gate values and run the whole file
+   including its `begin;` / `commit;`:
    ```sql
    set smarthatch.target_ref = 'suopuhgtwyqkpupzvdng';
    set smarthatch.start_stop_foundation_approved = 'yes';
+   set smarthatch.start_stop_foundation_post_stage_c = 'yes';
    ```
-   then run the whole file **including its `begin;` / `commit;`**.
+   (or paste `RUN_1_START_STOP.sql`, which already contains the three
+   `set_config` lines — section 14.)
    Expected: success, no rows. A gate or postcondition failure aborts the entire
    transaction — nothing is left applied. Do not "fix forward" inside the same
    session; stop and report.
 2. Run `02_VERIFY_READONLY.sql` unchanged. Expected: `checks_failed = 0`,
-   verdict `GO - foundation present and closed to client roles`.
+   verdict `GO - foundation present and closed to client roles`. Verification is
+   scoped by an in-body marker, so the extra Stage C functions do not pollute it.
 3. Record evidence (screenshot or copy): the `02` output, `\df`-style function
    list, index list, and the two hashes from section 2.
 4. Read-only sanity calls (these write nothing):
@@ -374,12 +441,16 @@ command with a new key, and it is not implemented automatically.
    ```
 5. Re-read batch 5 and confirm it is byte-identical to the pre-change values
    (`Chicken`, 6 eggs, 4 hatched, start `2026-10-26`, end `2026-11-18`,
-   `Completed`). Any difference is a NO-GO.
+   `Completed`) and still owned by Kath's account. Any difference is a NO-GO.
 6. Confirm `select count(*) from public.trusted_devices` and
    `... device_batch_links` are still `0`. If they are not, stop: this draft
    assumed an empty device set.
 7. Only then record the completion in the project decision register (source,
    date, scope, target ref, hashes, `02` result).
+
+**Steps (default pre-Stage-C path, not current):** identical, minus the third
+`set` line. The file proves the absence of the Stage C objects instead of the
+batch identity.
 
 **Stop conditions:** any nonzero `checks_failed`; any batch-5 difference; any
 non-empty device table; any error opening the transaction; any drift between the
@@ -421,7 +492,7 @@ Re-list with:
 
 | ID | Decision | Owner | Draft's safe default |
 | --- | --- | --- | --- |
-| D-01 | Relax the MAIN-shape assertion so `01` can be re-run after Stage C? | Kath | No: `01` fails closed after Stage C; use `02` only |
+| D-01 | **RESOLVED 2026-12-08.** Relax the MAIN-shape assertion so `01` can be applied after Stage C? | Kath (directive) | Implemented as the reviewed override `smarthatch.start_stop_foundation_post_stage_c = 'yes'`, which additionally proves MAIN via the batch-5 identity and requires the Stage C shape. It does not bypass the target ref. |
 | D-02 | Is "previous batch stop unresolved" global or per physical incubator? | Kath + Ally | **Global** (one unit; D1 unresolved) |
 | D-03 | Must Start require a pre-existing non-revoked `device_batch_links` row, or should Start create it? | Kath + Ally | Require it; no implicit write |
 | D-04 | Command lease expiry / re-dispatch after a claim (same `command_id`) | Kath + Ally | No lease; claim stays until explicit result/timeout |
@@ -459,8 +530,9 @@ convention from `v2-group-testing`.
   `device_batch_links`; Cha's physical `incubator_id` model (plan D1) is still
   open.
 - **No per-device credential work**, no firmware, no wiring, no powered test.
-- **No Stage C ownership/shared-access/RLS reconciliation** and no dependency on
-  it.
+- **No Stage C ownership/shared-access/RLS reconciliation.** This file does not
+  modify Stage C objects; on the post-Stage-C path it only reads them to prove
+  the target and the migration shape.
 - **No ACK semantics.** Nothing here reads an ACK as "running" or "stopped"; the
   only accepted stop evidence is an attributable report passed to
   `incubation_record_stop_result`.
@@ -472,11 +544,60 @@ convention from `v2-group-testing`.
 | Check | Result |
 | --- | --- |
 | Statement count + SHA-256 (Node 22) | Ran; numbers in section 2 |
-| PGlite apply rehearsal against a synthetic MAIN-shaped fixture | **RAN** — 70/70 checks passed, `02` verdict GO. Details, limits and the exact command are in `REHEARSAL.md` |
+| PGlite apply rehearsal — **Path A** pre-Stage-C MAIN | **RAN** — 70/70 checks |
+| PGlite apply rehearsal — **Path B** post-Stage-C MAIN (override required) | **RAN** — 71/71 checks, including refusal without the override and `02` GO |
+| PGlite apply rehearsal — **Path C** TEST-like / half-migrated catalogs | **RAN** — 8/8 refusal checks |
+| PGlite apply rehearsal — **Path D** generated owner files | **RAN** — 5/5 checks |
 | Hosted MAIN read-only catalog check of this draft's object assumptions | Not performed by this lane; relies on the coordinator's 2026-12-07 read-only snapshot |
 | Real MAIN apply | **NOT RUN** |
 | App / Android behaviour | **NOT RUN** (and not enabled) |
 | Device, firmware, listener, physical Stop | **NOT RUN** (no listener exists yet) |
 
-A draft that has not been applied to the real target is not a tested change.
-PGlite is not PostgreSQL 17.11 and is not MAIN.
+Totals and limits are in `REHEARSAL.md` (154/154 checks across A–D; PGlite is not
+PostgreSQL 17.11 and is not MAIN).
+
+---
+
+## 14. Owner-facing apply files (generated, not hand-edited)
+
+`C:\Users\ACER\Downloads\SmartHatch-DB-Apply\`
+
+| File | Contents |
+| --- | --- |
+| `RUN_1_START_STOP.sql` | the reviewed `01` with the three `set_config` lines prepended |
+| `RUN_1a_START_STOP_part1.sql` | lines 1–754 of `RUN_1` |
+| `RUN_1b_START_STOP_part2.sql` | lines 755–1370 of `RUN_1` |
+
+**Transformation applied (identical to the previous release, verified
+byte-for-byte against it):**
+
+1. Full-line comments removed: every line whose trimmed text starts with `--`.
+2. Blank lines removed: every line whose trimmed text is empty.
+3. Everything else kept verbatim (indentation, string literals, dollar-quoted
+   bodies, `begin;`/`commit;`).
+4. Three `select set_config(..., false);` lines prepended:
+   `smarthatch.target_ref` = `suopuhgtwyqkpupzvdng`,
+   `smarthatch.start_stop_foundation_approved` = `yes`,
+   `smarthatch.start_stop_foundation_post_stage_c` = `yes`.
+5. LF line endings, UTF-8 without BOM, no trailing newline.
+6. Split at line **754** (55.0 % of 1,370 lines), on a line boundary. Part 1 ends
+   with `declare`; part 2 starts with `  v_existing  public.device_commands%rowtype;`.
+   **Part 1 alone is intentionally invalid.** Paste part 1 and part 2 into the
+   same SQL editor buffer (or paste `RUN_1`) and run once.
+
+**The stripped hashes differ from the pristine hashes** — comments and blank
+lines are removed, so the bytes are not the reviewed file:
+
+| Artifact | Bytes | SHA-256 |
+| --- | --- | --- |
+| `01` pristine (reviewed) | 78,466 | `55ae875ace5cea6ce97957373ce1ed4895297407854c0be4caee5aeeb67fb6bc` |
+| `RUN_1_START_STOP.sql` (stripped) | 53,911 | `bd519280f8b9f889e372c42230114fa2e47e5f4bc9b9736ea321be6b6d77c07d` |
+| `RUN_1a` part 1 | 31,110 | `a6e894d1c0a27a1518d5ff60fc1b0c908c18706179c6aeb09c355acd17497bf5` |
+| `RUN_1b` part 2 | 22,800 | `61ee034717f0f243e71a515ae374def14f8a5442e4d3e5506facf5cd6512ecf5` |
+
+A stripped-hash match proves the file is the reviewed draft minus comments; it
+does not prove the draft is correct for the target. The generated `RUN_1` was
+also executed by the rehearsal harness on both catalog shapes (Path D).
+
+Regenerate with `gen-run-files.mjs` in the rehearsal scratch directory; it
+re-derives the same bytes and prints these numbers.

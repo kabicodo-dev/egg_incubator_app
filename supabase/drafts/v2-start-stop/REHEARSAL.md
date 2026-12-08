@@ -1,6 +1,7 @@
 # Rehearsal — local PGlite apply of `01` + `02`
 
-**Status: RAN locally on 2026-12-07. Nothing was sent to any hosted project.**
+**Status: RAN locally on 2026-12-07 and re-run on 2026-12-08 (D-01 override).
+Nothing was sent to any hosted project.**
 
 This file records what was actually executed, against what, with which limits.
 It is not a substitute for applying to MAIN.
@@ -11,12 +12,19 @@ It is not a substitute for applying to MAIN.
 
 | Item | Value |
 | --- | --- |
-| Draft applied | `01_START_STOP_FOUNDATION.sql` (SHA-256 `a08ecf6a4cf573135ba334816a9559e271736bfbe517fb340aaee70623630f73`) |
-| Verification run | `02_VERIFY_READONLY.sql` (SHA-256 `dfd8b89555efcf3c2659b8dd0e8df1ebdfd2ef36b4a74be8ca90970755ee2b73`) |
+| Draft applied | `01_START_STOP_FOUNDATION.sql` (SHA-256 `55ae875ace5cea6ce97957373ce1ed4895297407854c0be4caee5aeeb67fb6bc`) |
+| Verification run | `02_VERIFY_READONLY.sql` (SHA-256 `9b6902966c16c31631362c0fc14aabe5736f42e671569d91d21d5c1402bffd7d`) |
 | Engine | `@electric-sql/pglite` **0.6.2**, reporting `PostgreSQL 19.0 (PGlite 0.6.2) on wasm32-unknown-emscripten` |
 | Host | Windows, Node **v22.19.0** |
 | Network | none; no Supabase URL, key or hosted connection was used |
-| Result | **70 / 70 checks passed**; `02` detailed assertions 13/13 pass; `02` verdict `GO - foundation present and closed to client roles` |
+| Result | **154 / 154 checks passed** across four scenarios; `02` verdict `GO` on both applied catalogs |
+
+| Scenario | Catalog | Result |
+| --- | --- | --- |
+| **A** | pre-Stage-C MAIN shape | 70/70 — applies unchanged |
+| **B** | post-Stage-C MAIN shape | 71/71 — refuses without the override, applies with it |
+| **C** | TEST-like / half-migrated | 8/8 — all refused with specific messages |
+| **D** | generated owner files | 5/5 — `RUN_1` applies on both shapes |
 
 Engine note: PGlite 0.6.2 is a WASM build that reports PostgreSQL 19-devel, not
 the PG **17.11** that MAIN runs. Everything used here is PG 15-compatible
@@ -46,6 +54,14 @@ except the recorded batch-5 identity that the snapshot itself records.
 - Rehearsal-only additions made by the harness (never by `01`): batches 90/91/92,
   one synthetic `trusted_devices` row (`device_id = 'synthetic-uno-esp32-01'`,
   fake hash) and `device_batch_links` rows.
+- **Scenario B/C only — synthetic Stage C shape:** `incubator_sessions.owner_user_id`,
+  `incubation_ownership`, `incubation_memberships` with their real column/check
+  shapes, RLS enabled, and an ownership row for batch 5. This mirrors
+  `20261107120000_shared_incubation_access.sql`; it is a local fixture, not a
+  copy of MAIN.
+- **Scenario C drift variants:** `eggs_hatched = 5` on batch 5 (TEST-like facts),
+  batch 5 deleted, `owner_user_id` added without the tables, and
+  `incubation_ownership` created without `owner_user_id` (partial Stage C).
 
 The harness never inserts a batch, a device or a link through the draft's SQL;
 those are fixture rows created by the harness itself to exercise the guards.
@@ -59,8 +75,9 @@ those are fixture rows created by the harness itself to exercise the guards.
 | File | Purpose |
 | --- | --- |
 | `main-fixture.mjs` | copy of the existing MAIN-shaped fixture |
-| `rehearse.mjs` | applies `01`, diffs the catalog, exercises the state machines, runs `02` |
+| `rehearse.mjs` | scenarios A/B/C/D: applies `01`, diffs the catalog, exercises the state machines, runs `02` |
 | `count.mjs` | statement counter + SHA-256 (repository convention) |
+| `gen-run-files.mjs` | regenerates the owner-facing `RUN_1`/`RUN_1a`/`RUN_1b` files and their hashes |
 | `err.log` | captured stderr from the last run |
 | `node_modules` | junction to the existing offline install (no download) |
 
@@ -79,21 +96,42 @@ PASS  02_VERIFY_READONLY executes read-only
 PASS  02 detailed assertions all pass
 PASS  02 verdict is GO with zero failures  :: {"checks_passed":11,"checks_failed":0,"checks_total":11,"verdict":"GO - foundation present and closed to client roles"}
 
-70/70 checks passed
-01 SHA-256 (LF-normalized): a08ecf6a4cf573135ba334816a9559e271736bfbe517fb340aaee70623630f73
+Per-scenario:
+  A-pre-Stage-C: 70/70
+  B-post-Stage-C: 71/71
+  C-refusals: 8/8
+  D-run-files: 5/5
+
+154/154 checks passed
+01 SHA-256 (LF-normalized): 55ae875ace5cea6ce97957373ce1ed4895297407854c0be4caee5aeeb67fb6bc
 ```
 
 ---
 
 ## 4. What the rehearsal actually proves
 
-### 4.1 Target gate
+### 4.1 Target gate and the two apply paths
 
 - Applying with `smarthatch.target_ref = 'zbwntspdecngnicllwlw'` (TEST) aborts
-  with `wrong_target`.
+  with `wrong_target` — including when the post-Stage-C override is set.
 - Applying with the MAIN ref but without the approval setting aborts with
   `start_stop_foundation_not_approved`.
-- Only after both are set does the file apply, in **one** transaction.
+- **Path A** (no Stage C objects): applies without the override, in one
+  transaction.
+- **Path B** (Stage C objects present): refuses with
+  `catalog_looks_like_test_or_stage_c` and a hint naming
+  `smarthatch.start_stop_foundation_post_stage_c`; installs nothing; applies once
+  the override is set.
+- **Path B proof of target**: the applied catalog keeps batch 5 identical and
+  still owned by the seeded owner; the Stage C tables survive the catalog diff
+  unchanged.
+- **Path C refusals** (override set): batch 5 with `eggs_hatched = 5` →
+  `protected_batch_identity_failed` naming that field; batch 5 absent → same
+  code; `owner_user_id` without the tables, or `incubation_ownership` without
+  `owner_user_id` → `stage_c_shape_incomplete`.
+- **Path D**: the generated `RUN_1_START_STOP.sql` (stripped + three
+  `set_config` lines) parses and applies on both catalog shapes, and
+  `part1 + "\n" + part2` is byte-identical to `RUN_1`.
 
 ### 4.2 Strict additivity (catalog diff)
 
@@ -202,6 +240,14 @@ summary verdict is `GO` with `checks_failed = 0` (11 summary checks).
 - **Roles are local stubs.** `anon`, `authenticated`, `service_role` were created
   with `nologin` and no inherited Supabase grants; function ownership is the
   local superuser.
+- **The Stage C shape is a synthetic fixture.** Scenario B/C use a hand-built
+  minimal SHARE-01 shape, not the real Stage C bytes and not the hosted catalog.
+  A green Path B means "the guard behaves correctly given that shape", not "the
+  hosted Stage C matches it". The hosted side is still only verified by reading
+  the catalog after apply (README section 9).
+- **Only the batch-5 identity is evidence of MAIN.** If the real MAIN batch 5
+  differed from the recorded facts, the override path would (correctly) refuse;
+  that is a property of the guard, not proof that the hosted row is that value.
 
 ---
 
@@ -211,10 +257,11 @@ summary verdict is `GO` with `checks_failed = 0` (11 summary checks).
    `main-fixture.mjs` with the draft.
 2. `node_modules` must contain `@electric-sql/pglite`; the junction reuses the
    existing offline install. No network install is needed.
-3. Re-run the two commands in section 3. If `01` changes, the SHA-256 line at the
-   end will differ from the README — that is the signal to re-review, not to
-   update the hash blindly.
-4. If the rehearsal is moved, update `SQL_PATH` and `verifyPath` at the top of
-   `rehearse.mjs`.
+3. `node rehearse.mjs` runs A/B/C/D. `node count.mjs` prints statement counts and
+   pristine hashes.
+4. `node gen-run-files.mjs` regenerates `RUN_1`, `RUN_1a`, `RUN_1b` and prints
+   the stripped hashes and the split line. Add `--check-old` with `OLD01`
+   pointing at a previous `01` to prove the transformation is unchanged.
+5. If the rehearsal is moved, update `DRAFT_DIR` in `rehearse.mjs` and `gen-run-files.mjs`.
 
 A rehearsal pass is necessary evidence and is still not a MAIN apply.

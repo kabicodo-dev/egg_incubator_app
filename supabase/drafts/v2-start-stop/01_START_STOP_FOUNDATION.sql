@@ -15,6 +15,18 @@
 --   The file refuses to run unless `smarthatch.target_ref` is exactly the MAIN
 --   ref (section 0). A wrong value is a hard stop, not a warning.
 --
+-- TWO APPLY PATHS (section 0.2)
+--   Default: a MAIN catalog WITHOUT Stage C objects applies unchanged.
+--   Post-Stage-C: if public.incubation_ownership or
+--   incubator_sessions.owner_user_id exists, the reviewed override
+--   `smarthatch.start_stop_foundation_post_stage_c = 'yes'` is required. Without
+--   it the file still refuses. On that path it additionally proves the target is
+--   MAIN (not TEST) by asserting the protected batch-5 identity from recorded
+--   evidence and the absence of id 4, and it requires the Stage C objects in
+--   their expected minimal shape so a half-migrated catalog cannot slip through.
+--   The override relaxes ONLY the pre-Stage-C ordering rule. It does not relax
+--   the target gate, the additivity rules or the service-role-only grant surface.
+--
 -- CHANGE CLASS: STRICTLY ADDITIVE
 --   Creates three new tables, their indexes, constraints and triggers, and eight
 --   new functions. It does NOT alter, drop, rename, rewrite or re-grant any
@@ -77,7 +89,8 @@ begin;
 
 -- ============================================================================
 -- DECISION REQUIRED INDEX (each marker also appears at its code site below)
---   D-01  Relax the MAIN-shape assertion after Stage C?
+--   D-01  (RESOLVED 2026-12-08) Post-Stage-C apply path via the reviewed
+--         smarthatch.start_stop_foundation_post_stage_c override.
 --   D-02  Is "previous batch stop unresolved" global or per-device?
 --   D-03  Must a Start require a pre-existing non-revoked device_batch_links row?
 --   D-04  Command lease expiry / re-dispatch after a claim
@@ -106,8 +119,14 @@ do $guard$
 declare
   v_target    text := current_setting('smarthatch.target_ref', true);
   v_approved  text := current_setting('smarthatch.start_stop_foundation_approved', true);
+  v_post_stage_c text := current_setting('smarthatch.start_stop_foundation_post_stage_c', true);
+  v_stage_c   boolean;
   v_sig       text;
   v_tbl       text;
+  v_col       text;
+  v_batch5    public.incubator_sessions%rowtype;
+  v_batch5_count integer;
+  v_mismatch  text[];
 begin
   if current_setting('server_version_num')::integer < 150000 then
     raise exception 'unexpected_server_version: %', current_version();
@@ -126,29 +145,173 @@ begin
       'start_stop_foundation_not_approved: set smarthatch.start_stop_foundation_approved = ''yes'' only after the owner go-ahead and the README prerequisites exist';
   end if;
 
-  -- 0.2 Structural target check. MAIN today has NO SHARE-01 baseline (no
-  --     incubation_ownership, no incubator_sessions.owner_user_id). If those
-  --     exist, this catalog is either smarthatch-test or a Stage-C-applied
-  --     MAIN. Both are the wrong place for this draft: it must apply BEFORE
-  --     Stage C so that no dependency on ownership exists.
-  -- DECISION REQUIRED (D-01): should a later re-run on a Stage-C-applied MAIN
-  --   be allowed through an explicit override setting, or must 01 never be
-  --   re-run and 02_VERIFY_READONLY.sql be the only post-Stage-C check?
-  --   The draft implements "never re-run": it fails closed.
-  if to_regclass('public.incubation_ownership') is not null then
-    raise exception
-      'catalog_looks_like_test_or_stage_c: public.incubation_ownership exists; this foundation must apply to MAIN before Stage C, not to TEST and not after Stage C';
+  -- 0.2 Structural target check - TWO PATHS.
+  --
+  --   Default (pre-Stage-C MAIN): no incubation_ownership, no
+  --   incubator_sessions.owner_user_id. Apply unchanged.
+  --
+  --   Post-Stage-C MAIN: Stage C (SHARE-01) is already applied, so those objects
+  --   exist. Applying after Stage C is allowed ONLY through the reviewed
+  --   override `smarthatch.start_stop_foundation_post_stage_c = 'yes'`.
+  --   D-01 is resolved by this override (2026-12-08).
+  --
+  --   The override does NOT weaken the target binding. On that path the file must
+  --   still prove it is MAIN and not TEST, from recorded evidence:
+  --     * exactly one incubator_sessions row id = 5 with the protected facts
+  --       (Completed / Chicken / 6 eggs / 4 hatched / 2026-10-26 -> 2026-11-18),
+  --     * zero rows with id = 4,
+  --     * the Stage C objects present in their expected minimal shape, so a
+  --       half-migrated catalog cannot be mistaken for a finished one.
+  v_stage_c := (to_regclass('public.incubation_ownership') is not null)
+    or exists (
+      select 1
+      from information_schema.columns
+      where table_schema = 'public'
+        and table_name = 'incubator_sessions'
+        and column_name = 'owner_user_id'
+    );
+
+  if v_stage_c and v_post_stage_c is distinct from 'yes' then
+    if to_regclass('public.incubation_ownership') is not null then
+      raise exception using
+        message = 'catalog_looks_like_test_or_stage_c: public.incubation_ownership exists; this foundation must apply to MAIN before Stage C, not to TEST and not after Stage C',
+        hint    = 'If Stage C is confirmed applied to MAIN, set smarthatch.start_stop_foundation_post_stage_c = ''yes'' and re-run. Do not set it to reach smarthatch-test.';
+    else
+      raise exception using
+        message = 'catalog_looks_like_test_or_stage_c: incubator_sessions.owner_user_id exists; wrong target for this draft',
+        hint    = 'If Stage C is confirmed applied to MAIN, set smarthatch.start_stop_foundation_post_stage_c = ''yes'' and re-run. Do not set it to reach smarthatch-test.';
+    end if;
   end if;
 
-  if exists (
-    select 1
-    from information_schema.columns
-    where table_schema = 'public'
-      and table_name = 'incubator_sessions'
-      and column_name = 'owner_user_id'
-  ) then
-    raise exception
-      'catalog_looks_like_test_or_stage_c: incubator_sessions.owner_user_id exists; wrong target for this draft';
+  if v_stage_c then
+    -- 0.2a Stage C must be present in its expected minimal shape. A partial
+    --      migration is a hard stop: this foundation must not be installed on a
+    --      catalog that only looks post-Stage-C.
+    if to_regclass('public.incubation_ownership') is null
+       or to_regclass('public.incubation_memberships') is null
+       or not exists (
+         select 1 from information_schema.columns
+         where table_schema = 'public'
+           and table_name = 'incubator_sessions'
+           and column_name = 'owner_user_id'
+       ) then
+      raise exception using
+        message = 'stage_c_shape_incomplete: post-Stage-C override was set but the Stage C objects are only partly present',
+        detail  = format(
+          'incubation_ownership=%s incubation_memberships=%s incubator_sessions.owner_user_id=%s',
+          (to_regclass('public.incubation_ownership') is not null),
+          (to_regclass('public.incubation_memberships') is not null),
+          exists (
+            select 1 from information_schema.columns
+            where table_schema = 'public'
+              and table_name = 'incubator_sessions'
+              and column_name = 'owner_user_id'
+          )
+        ),
+        hint    = 'Finish or restore Stage C first. Do not apply this foundation to a half-migrated catalog.';
+    end if;
+
+    foreach v_col in array array[
+      'incubation_ownership.session_id',
+      'incubation_ownership.owner_user_id',
+      'incubation_memberships.session_id',
+      'incubation_memberships.user_id',
+      'incubation_memberships.role',
+      'incubation_memberships.status'
+    ] loop
+      if not exists (
+        select 1
+        from information_schema.columns
+        where table_schema = 'public'
+          and table_name = split_part(v_col, '.', 1)
+          and column_name = split_part(v_col, '.', 2)
+      ) then
+        raise exception using
+          message = 'stage_c_shape_incomplete: expected column is missing',
+          detail  = v_col,
+          hint    = 'Finish or restore Stage C first.';
+      end if;
+    end loop;
+
+    -- One owner row per batch is part of the Stage C contract this path relies
+    -- on. A unique index on (session_id) must exist.
+    if not exists (
+      select 1
+      from pg_index ix
+      join pg_class ic on ic.oid = ix.indexrelid
+      where ix.indrelid = 'public.incubation_ownership'::regclass
+        and ix.indisunique
+        and (
+          select array_agg(a.attname::text order by k.ord)
+          from unnest(ix.indkey) with ordinality as k(attnum, ord)
+          join pg_attribute a
+            on a.attrelid = ix.indrelid and a.attnum = k.attnum
+        ) = array['session_id']
+    ) then
+      raise exception using
+        message = 'stage_c_shape_incomplete: incubation_ownership lacks a unique index on (session_id)',
+        hint    = 'Finish or restore Stage C first.';
+    end if;
+
+    -- 0.2b Protected MAIN identity from recorded evidence. This is what proves
+    --      the catalog is MAIN and not smarthatch-test, even when someone sets
+    --      the ref variable and the override.
+    if exists (select 1 from public.incubator_sessions where id = 4) then
+      raise exception using
+        message = 'protected_batch_artefact_present: incubator_sessions id = 4 must be absent on MAIN',
+        detail  = 'id 4 was a removed production test artefact. Its presence means this is not the reviewed MAIN state.',
+        hint    = 'Stop. Do not run this file on this catalog.';
+    end if;
+
+    select count(*) into v_batch5_count
+    from public.incubator_sessions
+    where id = 5;
+
+    if v_batch5_count <> 1 then
+      raise exception using
+        message = 'protected_batch_identity_failed: expected exactly one incubator_sessions row with id = 5',
+        detail  = format('found %s row(s)', v_batch5_count),
+        hint    = 'This catalog does not carry the protected MAIN batch. Stop; it may be smarthatch-test.';
+    end if;
+
+    select * into v_batch5
+    from public.incubator_sessions
+    where id = 5;
+
+    v_mismatch := array[]::text[];
+
+    if v_batch5.status is distinct from 'Completed' then
+      v_mismatch := v_mismatch || format('status=%s (expected Completed)', coalesce(v_batch5.status, '<null>'));
+    end if;
+
+    if v_batch5.egg_type is distinct from 'Chicken' then
+      v_mismatch := v_mismatch || format('egg_type=%s (expected Chicken)', coalesce(v_batch5.egg_type, '<null>'));
+    end if;
+
+    if v_batch5.egg_quantity is distinct from 6 then
+      v_mismatch := v_mismatch || format('egg_quantity=%s (expected 6)', coalesce(v_batch5.egg_quantity::text, '<null>'));
+    end if;
+
+    if v_batch5.eggs_hatched is distinct from 4 then
+      v_mismatch := v_mismatch || format('eggs_hatched=%s (expected 4)', coalesce(v_batch5.eggs_hatched::text, '<null>'));
+    end if;
+
+    if v_batch5.start_date::date is distinct from date '2026-10-26' then
+      v_mismatch := v_mismatch || format('start_date=%s (expected 2026-10-26)', coalesce(v_batch5.start_date::text, '<null>'));
+    end if;
+
+    -- end_date is timestamptz. Compare the UTC date so a session timezone
+    -- offset cannot produce a false mismatch for the same recorded instant.
+    if (v_batch5.end_date at time zone 'UTC')::date is distinct from date '2026-11-18' then
+      v_mismatch := v_mismatch || format('end_date(UTC)=%s (expected 2026-11-18)', coalesce(v_batch5.end_date::text, '<null>'));
+    end if;
+
+    if array_length(v_mismatch, 1) is not null then
+      raise exception using
+        message = 'protected_batch_identity_failed: batch 5 does not match the recorded MAIN facts',
+        detail  = array_to_string(v_mismatch, '; '),
+        hint    = 'Stop. Do not run this file on this catalog; it may be smarthatch-test or a drifted MAIN.';
+    end if;
   end if;
 
   -- 0.3 Baseline objects this draft reuses. They must already exist and are
