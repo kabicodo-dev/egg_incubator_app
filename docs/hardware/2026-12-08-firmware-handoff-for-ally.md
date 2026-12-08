@@ -40,16 +40,20 @@ files are actually flashed, plus board selections and build logs.
    fault path on occupied eggs. Independent over-temperature protection remains
    outstanding.
 
-## Wait for the interface spec (coming from the consolidated session)
+## Interface spec (merged — use this)
 
-The backend now has a draft Start/Stop command model (device claims pending
-commands, then reports the result). Ally needs the device-facing contract:
-exact endpoint, headers/auth and JSON for claim + report. That page will be
-saved as `docs/hardware/2026-12-08-ally-device-interface.md`.
+The device-facing contract is **merged** in
+`docs/hardware/2026-12-08-ally-device-interface.md` (PR #76). Use it as the
+reference. Its §9 open decisions (DR-1…DR-14) still apply, including the
+credential scheme and the missing Start-result routine.
 
-Until it arrives, do **not** invent the upload/command protocol. The current
-ESP32 posts `{"current_temperature","current_humidity"}` to the legacy
-`sensor_readings` table — that is not the final path.
+The `START,<batch_id>` frame in item 2 above is **illustrative only — not the
+agreed contract**. PR #76 F4/DR-10 requires the full settings envelope with
+CRC/hash and atomic apply; DR-7 records that no Start-result routine exists yet.
+Do not implement the simple frame as final.
+
+The current ESP32 posts `{"current_temperature","current_humidity"}` to the
+legacy `sensor_readings` table — that is not the final path.
 
 ## After the spec (expected work, not final)
 

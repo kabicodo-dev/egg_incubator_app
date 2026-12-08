@@ -14,7 +14,7 @@ is fine; the database ID stays 5.
 
 | # | Task | Done when |
 |---|---|---|
-| C1 | Keep PR #78 as the active app PR | No more app changes unless review/build finds a defect |
+| C1 | Keep PR #79 as the active app PR | No more app changes unless review/build finds a defect |
 | C2 | Read-only verify batch 5 ownership and History visibility | Exact owner account and batch fields reported; no writes |
 | C3 | Keep PR #77 as draft | No apply, no deploy |
 | C4 | Prepare the exact MAIN apply plan | Backup + restore gate, migration order, ACL/RLS checks, rollback |

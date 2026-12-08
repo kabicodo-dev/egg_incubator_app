@@ -33,7 +33,7 @@ So the current device cannot feed the new app path.
 |---|---|---|
 | A1 | Confirm firmware branch/commit and what is actually flashed | File names, SHA-256 and flash state reported |
 | A2 | Post to the new `sensor-ingest` endpoint, not legacy `sensor_readings` | New URL implemented |
-| A3 | Send `X-Device-Token` and the agreed payload fields | Endpoint accepts one real reading |
+| A3 | Send a per-device token and the agreed payload fields (**proposed in PR #77; not deployed or decided — see #76 DR-1/DR-2**) | Endpoint accepts one real reading |
 | A4 | Enable TLS verification; remove `setInsecure()` | Verified build |
 | A5 | Add durable retry/queue | No silent overwrite or loss |
 | A6 | Start/Stop listener and acknowledgement | Only after contract and safety review |
@@ -69,7 +69,8 @@ Current gap:
 
 Needed for real telemetry:
 1. Post to the new sensor-ingest endpoint.
-2. Send X-Device-Token (per-device token, never the global key).
+2. Send a per-device token (proposed in PR #77; the final header/credential
+   scheme is still undecided per #76 DR-1/DR-2 — never the global key).
 3. Send device_id, batch_id, sample_id, measured_at, clock_status, temperature
    and humidity statuses.
 4. Enable TLS verification; remove setInsecure().
