@@ -121,7 +121,7 @@ void main() {
       find.text('View and search your previous batches.'),
       findsOneWidget,
     );
-    expect(find.text('Batch #7'), findsOneWidget);
+    expect(find.text('Batch #1'), findsOneWidget);
     expect(find.textContaining('Chicken ·'), findsOneWidget);
     expect(find.text('Batch open \u00B7 8 eggs set'), findsOneWidget);
     expect(find.text('0 / 8 eggs hatched'), findsNothing);

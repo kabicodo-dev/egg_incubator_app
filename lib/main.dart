@@ -31,8 +31,13 @@ Future<void> main() async {
   }
 
   try {
-    if (!isMainAccountProject(config.normalizedUrl)) {
-      throw StateError('Main account project required');
+    // MAIN only, unless this APK was deliberately built for the test project
+    // with SMARTHATCH_ALLOW_TEST_TARGET=true. No URL or key is rendered.
+    if (!isAllowedAccountProject(
+      config.normalizedUrl,
+      allowTestTarget: allowTestAccountTarget,
+    )) {
+      throw StateError('Account project not allowed for this build');
     }
     await Supabase.initialize(
       url: config.normalizedUrl,

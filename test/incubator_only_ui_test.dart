@@ -231,9 +231,11 @@ void main() {
     tester,
   ) async {
     await open(tester, HistoryScreen(service: SupabaseService()));
-    expect(find.text('Batch #41'), findsOneWidget);
-    await tester.ensureVisible(find.text('Batch #41'));
-    await tester.tap(find.text('Batch #41'));
+    // Oldest first: the January completed batch is #1 (row id 41 is not shown).
+    expect(find.text('Batch #1'), findsOneWidget);
+    expect(find.text('Batch #41'), findsNothing);
+    await tester.ensureVisible(find.text('Batch #1'));
+    await tester.tap(find.text('Batch #1'));
     await settle(tester);
     expect(find.text('5 / 8 eggs hatched'), findsOneWidget);
     final details = find.text('View details').last;

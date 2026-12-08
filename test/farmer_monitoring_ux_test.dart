@@ -383,8 +383,9 @@ void main() {
         scale: 2,
       );
       expect(find.text('6 / 8 eggs hatched'), findsNothing);
-      await tester.ensureVisible(find.text('Batch #90'));
-      await tester.tap(find.text('Batch #90'));
+      // Oldest first: the August completed batch is #1.
+      await tester.ensureVisible(find.text('Batch #1'));
+      await tester.tap(find.text('Batch #1'));
       await tester.pumpAndSettle();
       expect(find.text('6 / 8 eggs hatched'), findsOneWidget);
       expect(find.text('Hatchability: 75.0%'), findsOneWidget);

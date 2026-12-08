@@ -104,7 +104,9 @@ void main() {
     tester,
   ) async {
     await pumpHistory(tester);
-    expect(find.text('Batch #7'), findsOneWidget);
+    // The account's only batch reads "Batch #1"; the row id (7) is not shown.
+    expect(find.text('Batch #1'), findsOneWidget);
+    expect(find.text('Batch #7'), findsNothing);
 
     // Status: Active matches the saved batch, Completed does not.
     // (.last: the card behind the sheet shows the same words.)
@@ -115,7 +117,7 @@ void main() {
     expect(find.text('Show 1 batch'), findsOneWidget);
     await tester.tap(find.text('Show 1 batch'));
     await tester.pumpAndSettle();
-    expect(find.text('Batch #7'), findsOneWidget);
+    expect(find.text('Batch #1'), findsOneWidget);
 
     await tester.tap(_filtersButton());
     await tester.pumpAndSettle();
@@ -132,7 +134,7 @@ void main() {
     // Species: reset, then keep only a species that has no batches.
     await tester.tap(find.text('Reset filters'));
     await tester.pumpAndSettle();
-    expect(find.text('Batch #7'), findsOneWidget);
+    expect(find.text('Batch #1'), findsOneWidget);
 
     await tester.tap(_filtersButton());
     await tester.pumpAndSettle();
@@ -148,7 +150,7 @@ void main() {
     // Reset restores the list; the matching species keeps it visible.
     await tester.tap(find.text('Reset filters'));
     await tester.pumpAndSettle();
-    expect(find.text('Batch #7'), findsOneWidget);
+    expect(find.text('Batch #1'), findsOneWidget);
 
     await tester.tap(_filtersButton());
     await tester.pumpAndSettle();
@@ -157,7 +159,7 @@ void main() {
     expect(find.text('Show 1 batch'), findsOneWidget);
     await tester.tap(find.text('Show 1 batch'));
     await tester.pumpAndSettle();
-    expect(find.text('Batch #7'), findsOneWidget);
+    expect(find.text('Batch #1'), findsOneWidget);
 
     // A search that matches nothing shows the same smart empty state.
     await tester.enterText(find.byType(TextField), 'zzz');
@@ -182,7 +184,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(
-      find.text('Batch #7'),
+      find.text('Batch #1'),
       findsOneWidget,
       reason: 'staged selections are discarded on close',
     );

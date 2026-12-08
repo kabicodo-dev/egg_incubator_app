@@ -113,9 +113,13 @@ class _HomeScreenState extends State<HomeScreen> {
           : <Map<String, dynamic>>[];
       if (mounted && request == _request) {
         setState(() {
-          _batches = workspace == null
-              ? sessions.map(BatchData.fromSession).toList()
-              : workspace.sessions.map(BatchData.fromShared).toList();
+          // Display only: "Batch #1" for this account's oldest batch, derived
+          // from the list loaded here. The stored id is never changed.
+          _batches = BatchData.numberedForDisplay(
+            workspace == null
+                ? sessions.map(BatchData.fromSession).toList()
+                : workspace.sessions.map(BatchData.fromShared).toList(),
+          );
           _roles
             ..clear()
             ..addEntries(
@@ -169,7 +173,9 @@ class _HomeScreenState extends State<HomeScreen> {
           .toList();
       if (mounted && request == _request) {
         setState(() {
-          _batches = owned.map(BatchData.fromSession).toList();
+          _batches = BatchData.numberedForDisplay(
+            owned.map(BatchData.fromSession).toList(),
+          );
           _roles
             ..clear()
             ..addEntries(

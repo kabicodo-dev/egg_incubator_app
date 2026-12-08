@@ -135,8 +135,78 @@ void main() {
         findsOneWidget,
       );
       expect(find.byKey(const Key('account-switch-mode')), findsNothing);
+      // Same form, plus a small way back to the ordinary wording.
+      expect(find.text('Not an admin? Sign in normally'), findsOneWidget);
+      expect(find.byKey(const Key('account-submit')), findsOneWidget);
     },
   );
+
+  testWidgets('small Admin link swaps this one form into admin wording', (
+    tester,
+  ) async {
+    await _pump(tester, _FakeAuthenticator());
+    final adminLink = find.byKey(const Key('account-admin-toggle'));
+    final switchMode = find.byKey(const Key('account-switch-mode'));
+    // Ordinary mode: one login column, no toolbar, no admin copy yet.
+    expect(find.byType(AppBar), findsNothing);
+    expect(find.text('Admin'), findsOneWidget);
+    expect(find.text('Not an admin? Sign in normally'), findsNothing);
+    expect(find.textContaining('Administration is limited'), findsNothing);
+    expect(find.byKey(const Key('account-submit')), findsOneWidget);
+    expect(find.byType(TextField), findsNWidgets(2));
+    // The link sits below the account actions and above the reset action.
+    expect(
+      tester.getTopLeft(adminLink).dy,
+      greaterThan(tester.getTopLeft(switchMode).dy),
+    );
+    expect(
+      tester.getTopLeft(adminLink).dy,
+      lessThan(
+        tester
+            .getTopLeft(
+              find.widgetWithText(
+                TextButton,
+                'Reset sign-in on this device',
+              ),
+            )
+            .dy,
+      ),
+    );
+
+    await tester.ensureVisible(adminLink);
+    await tester.pumpAndSettle();
+    await tester.tap(adminLink);
+    await tester.pumpAndSettle();
+
+    // Admin wording in the same form: same screen, same submit, one form.
+    expect(find.byType(AccountAccessScreen), findsOneWidget);
+    expect(find.byType(AppBar), findsNothing);
+    expect(find.text('Admin sign in'), findsNothing);
+    expect(
+      find.textContaining(
+        'Administration is limited to incubations assigned to you as owner',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Not an admin? Sign in normally'), findsOneWidget);
+    expect(find.byKey(const Key('account-switch-mode')), findsNothing);
+    expect(find.byKey(const Key('account-submit')), findsOneWidget);
+    expect(find.byKey(const Key('account-email')), findsOneWidget);
+    expect(find.byType(TextField), findsNWidgets(2));
+
+    await tester.ensureVisible(find.byKey(const Key('account-admin-toggle')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('account-admin-toggle')));
+    await tester.pumpAndSettle();
+
+    // Back to the ordinary wording, still one form.
+    expect(find.text('Admin'), findsOneWidget);
+    expect(find.text('Not an admin? Sign in normally'), findsNothing);
+    expect(find.textContaining('Administration is limited'), findsNothing);
+    expect(find.byKey(const Key('account-switch-mode')), findsOneWidget);
+    expect(find.byKey(const Key('account-email')), findsOneWidget);
+    expect(find.byType(TextField), findsNWidgets(2));
+  });
 
   testWidgets(
     'compact back stays safe and usable at 320px / 2x with keyboard',

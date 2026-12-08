@@ -427,7 +427,9 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(legacy.reads, 1);
-        expect(find.textContaining('Batch #7'), findsWidgets);
+        // Owned fallback still numbers the account's batch per account: the
+        // owned row (id 7) is #1, and the monitor row (id 8) stays hidden.
+        expect(find.textContaining('Batch #1'), findsWidgets);
         expect(find.textContaining('Batch #8'), findsNothing);
         expect(find.text('Shared workspace unavailable'), findsOneWidget);
         expect(
