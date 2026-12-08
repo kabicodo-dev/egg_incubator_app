@@ -27,6 +27,23 @@ So the current device cannot feed the new app path.
 
 ---
 
+## Status reported by Ally (2026-12-08)
+
+- **A1 partial:** supplied files identified and hashed; actual flashed versions
+  not confirmed.
+- **A8 partial (source level):** `arduino-fixed.ino` corrects heater-on-sensor-
+  fault and implements humidity-feedback humidifier control; **not physically
+  verified**.
+- **A2–A7, A9:** not started.
+- **Reported flashed pair:** Uno `arduino (1).ino` (`3f954086…`), ESP32
+  `esp32.ino` (`c86cbc61…`). `arduino-fixed.ino` (`f52a5000…`) and
+  `esp32-fixed` (`c361f409…`) are **not confirmed flashed**.
+- **Open contract detail:** this sheet says `X-Device-Token`; merged PR #76
+  proposes `X-Hardware-Key` + `X-Device-Id` (DR-1/DR-2 undecided). Do not
+  implement either until the decision is recorded.
+- Ally will not flash, power-test, rewire or operate boards without separate
+  authorization; Start/Stop and turning stay separate until approved.
+
 ## 2. Do these
 
 | # | Task | Done when |
