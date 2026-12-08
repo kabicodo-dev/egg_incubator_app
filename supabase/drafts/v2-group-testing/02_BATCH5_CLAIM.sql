@@ -19,10 +19,14 @@
 --   invented setpoints and its preserved `temperature` value is untouched.
 --
 -- OWNER IDENTITY
---   The account is resolved at execution time from the recorded verified email.
---   The UUID is never written into this file or into shared documents: the
---   script selects it, checks uniqueness and verification, uses it, and prints
---   only a redacted confirmation.
+--   The account is resolved at execution time from the owner email supplied in
+--   the session variable `smarthatch.owner_email`. No address or UUID is stored
+--   in this file or in shared documents: the script reads the variable, checks
+--   uniqueness and verification, uses the id, and prints only a redacted
+--   confirmation. The email is a personal identifier, so it is supplied by the
+--   operator from the owner record rather than committed here; changing the
+--   owner does not require editing reviewed bytes.
+--   If the variable is unset or empty, the script refuses before any write.
 --
 -- ROLLBACK REALITY (corrected)
 --   There is NO owner-lock trigger on MAIN after 01_STAGE_C_SCHEMA.sql.
@@ -61,7 +65,7 @@ do $preflight$
 declare
   v_target      text := current_setting('smarthatch.target_ref', true);
   v_approved    text := current_setting('smarthatch.batch5_claim_approved', true);
-  v_email       text := 'bicodokatherineanne@gmail.com';
+  v_email       text := lower(btrim(coalesce(current_setting('smarthatch.owner_email', true), '')));
   v_matches     integer;
   v_uid         uuid;
   v_confirmed   timestamptz;
@@ -71,6 +75,15 @@ declare
 begin
   if v_target is distinct from 'suopuhgtwyqkpupzvdng' then
     raise exception 'wrong_target: expected suopuhgtwyqkpupzvdng';
+  end if;
+
+  if v_email = '' then
+    raise exception
+      'owner_email_not_set: set smarthatch.owner_email to the recorded owner address before running this claim';
+  end if;
+
+  if v_email !~ '^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$' then
+    raise exception 'owner_email_invalid: smarthatch.owner_email is not a single plain email address';
   end if;
 
   if v_approved is distinct from 'yes' then
@@ -164,7 +177,7 @@ begin
   end if;
 
   -- Redacted evidence only; never print the UUID or the email.
-  raise notice 'preflight_ok: one verified non-anonymous owner candidate matches the recorded email (id digest: %)',
+  raise notice 'preflight_ok: one verified non-anonymous account matches smarthatch.owner_email (id digest: %)',
     substr(md5(v_uid::text), 1, 8);
 end
 $preflight$;
@@ -182,10 +195,14 @@ for update;
 -- ----------------------------------------------------------------------------
 do $claim$
 declare
-  v_email     text := 'bicodokatherineanne@gmail.com';
+  v_email     text := lower(btrim(coalesce(current_setting('smarthatch.owner_email', true), '')));
   v_uid       uuid;
   v_rows      integer;
 begin
+  if v_email = '' then
+    raise exception 'owner_email_not_set';
+  end if;
+
   select u.id into v_uid
   from auth.users u
   where lower(btrim(u.email)) = v_email;
@@ -218,15 +235,24 @@ $claim$;
 -- ----------------------------------------------------------------------------
 do $postflight$
 declare
+  v_email    text := lower(btrim(coalesce(current_setting('smarthatch.owner_email', true), '')));
   v_uid      uuid;
   v_batch    public.incubator_sessions%rowtype;
   v_owners   integer;
   v_sessions integer;
   v_settings integer;
 begin
+  if v_email = '' then
+    raise exception 'owner_email_not_set';
+  end if;
+
   select u.id into v_uid
   from auth.users u
-  where lower(btrim(u.email)) = 'bicodokatherineanne@gmail.com';
+  where lower(btrim(u.email)) = v_email;
+
+  if v_uid is null then
+    raise exception 'postflight_failed: the resolved owner account disappeared';
+  end if;
 
   select * into v_batch from public.incubator_sessions where id = 5;
 

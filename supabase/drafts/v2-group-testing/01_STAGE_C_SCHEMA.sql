@@ -215,6 +215,33 @@ begin
       raise exception 'baseline_drift: active_settings.session_id already exists';
     end if;
 
+    -- D1: the read-only evidence never captured the sequence catalog or column
+    -- defaults, so the existence of a sequence behind
+    -- incubation_sensor_readings.id is an inference from the reviewed SEC-06
+    -- bytes, not a measurement. Accept either state explicitly instead of
+    -- discovering it 110 statements later:
+    --   * a serial/identity sequence resolvable by pg_get_serial_sequence, or
+    --   * no sequence at all, which is only safe while the table is empty
+    --     (future ingest must then supply ids explicitly).
+    -- Anything else is refused here, before any DDL runs.
+    if not exists (
+      select 1 from information_schema.columns
+      where table_schema = 'public' and table_name = 'incubation_sensor_readings'
+        and column_name = 'id'
+    ) then
+      raise exception 'missing_expected_column: public.incubation_sensor_readings.id';
+    end if;
+
+    if pg_get_serial_sequence('public.incubation_sensor_readings', 'id') is null then
+      if exists (select 1 from public.incubation_sensor_readings) then
+        raise exception
+          'readings_id_sequence_unresolved: incubation_sensor_readings has rows but no resolvable id sequence; future ingest cannot allocate ids — capture pg_sequences and column defaults before proceeding';
+      end if;
+      raise notice 'readings id sequence absent and table empty: the sequence grant will be skipped';
+    else
+      raise notice 'readings id sequence resolved: %', pg_get_serial_sequence('public.incubation_sensor_readings', 'id');
+    end if;
+
     -- Exact policy inventory on the eight tables (names, commands, roles).
     select array_agg(format('%s|%s|%s|%s', tablename, policyname, cmd, array_to_string(roles, ','))
                      order by tablename, policyname)
@@ -267,7 +294,53 @@ create unique index if not exists incubator_sessions_single_active
 -- 2. OWNER COLUMN (SHARE-01 §0, additive/nullable, no backfill)
 -- ----------------------------------------------------------------------------
 alter table public.incubator_sessions
-  add column if not exists owner_user_id uuid references auth.users (id);
+  add column if not exists owner_user_id uuid;
+
+-- D2 — delete behaviour of the auth.users link. The reviewed SHARE-01 shape used
+-- the default NO ACTION, which (measured in rehearsal) makes `delete from
+-- auth.users` fail once a batch is owned. This draft states the rule instead of
+-- inheriting it: ownership attribution and result provenance are RESTRICT —
+-- deleting an account that owns a batch or submitted a result is refused by
+-- design, and must be preceded by a reviewed transfer/close procedure. Losing
+-- that link silently would turn a protected batch into an unowned row with no
+-- attribution, which is worse than a refused delete.
+--
+-- -- DECISION REQUIRED (D2): confirm the account-deletion policy before Stage C.
+--   Consequence of the implemented choice (RESTRICT on ownership/provenance,
+--   SET NULL on invitation/audit links):
+--     * deleting an account that owns a batch, or that submitted a result,
+--       fails with a foreign-key error until ownership is transferred or the
+--       record is anonymised through a reviewed procedure;
+--     * deleting a monitor succeeds; their invitations lose `invited_by` and
+--       audit rows keep the event but lose the actor/target ids (see the table
+--       definitions in section 3);
+--     * no batch, result, invitation or audit event is ever deleted implicitly.
+--   Alternative (full SET NULL / cascade): account deletion always succeeds, but
+--   batches can become permanently unowned and result provenance is lost. That
+--   is a data-integrity decision, not a schema detail; do not switch silently.
+do $owner_fk$
+begin
+  if exists (
+    select 1 from pg_constraint
+    where conrelid = 'public.incubator_sessions'::regclass
+      and conname = 'incubator_sessions_owner_user_id_fkey'
+      and confdeltype <> 'r'
+  ) then
+    alter table public.incubator_sessions
+      drop constraint incubator_sessions_owner_user_id_fkey;
+  end if;
+
+  if not exists (
+    select 1 from pg_constraint
+    where conrelid = 'public.incubator_sessions'::regclass
+      and conname = 'incubator_sessions_owner_user_id_fkey'
+  ) then
+    alter table public.incubator_sessions
+      add constraint incubator_sessions_owner_user_id_fkey
+      foreign key (owner_user_id) references auth.users (id) on delete restrict;
+  end if;
+end
+$owner_fk$;
 
 create index if not exists incubator_sessions_owner_idx
   on public.incubator_sessions (owner_user_id);
@@ -292,7 +365,8 @@ create unique index if not exists incubator_sessions_one_active_per_owner
 create table if not exists public.incubation_ownership (
   session_id    bigint primary key
                 references public.incubator_sessions (id) on delete cascade,
-  owner_user_id uuid not null references auth.users (id),
+  -- D2: authority row — blocks account deletion by design (see section 2).
+  owner_user_id uuid not null references auth.users (id) on delete restrict,
   created_at    timestamptz not null default now()
 );
 
@@ -308,11 +382,14 @@ create table if not exists public.incubation_memberships (
   status        text not null default 'pending'
                 constraint incubation_memberships_status_check
                 check (status in ('pending', 'active', 'revoked', 'declined', 'expired')),
-  invited_by    uuid not null references auth.users (id),
+  -- D2: the invitation record survives account deletion; only the inviter link
+  -- is released. The RPCs always supply invited_by, so dropping NOT NULL does
+  -- not create a client path.
+  invited_by    uuid references auth.users (id) on delete set null,
   invited_at    timestamptz not null default now(),
   accepted_at   timestamptz,
   revoked_at    timestamptz,
-  revoked_by    uuid references auth.users (id),
+  revoked_by    uuid references auth.users (id) on delete set null,
   expires_at    timestamptz not null default (now() + interval '7 days')
 );
 
@@ -320,7 +397,8 @@ create table if not exists public.incubation_results (
   id           uuid primary key default gen_random_uuid(),
   session_id   bigint not null
                references public.incubator_sessions (id) on delete cascade,
-  submitted_by uuid not null references auth.users (id),
+  -- D2: hatch-result provenance blocks account deletion by design.
+  submitted_by uuid not null references auth.users (id) on delete restrict,
   submitted_at timestamptz not null default now(),
   eggs_hatched integer not null
                constraint incubation_results_eggs_hatched_check
@@ -328,7 +406,7 @@ create table if not exists public.incubation_results (
   status       text not null default 'pending_owner_confirmation'
                constraint incubation_results_status_check
                check (status in ('pending_owner_confirmation', 'approved', 'returned')),
-  reviewed_by  uuid references auth.users (id),
+  reviewed_by  uuid references auth.users (id) on delete set null,
   reviewed_at  timestamptz,
   review_note  text
 );
@@ -349,9 +427,11 @@ create table if not exists public.incubation_notifications (
 create table if not exists public.incubation_access_audit (
   id             bigserial primary key,
   session_id     bigint references public.incubator_sessions (id) on delete cascade,
-  actor_user_id  uuid references auth.users (id),
+  -- D2: the audit event is append-only evidence and survives account deletion;
+  -- the identity links are released rather than blocking the delete forever.
+  actor_user_id  uuid references auth.users (id) on delete set null,
   action         text not null,
-  target_user_id uuid references auth.users (id),
+  target_user_id uuid references auth.users (id) on delete set null,
   detail         jsonb not null default '{}'::jsonb,
   created_at     timestamptz not null default now()
 );
@@ -1012,6 +1092,17 @@ create unique index if not exists device_batch_links_one_active_per_device
   on public.device_batch_links (device_id)
   where revoked_at is null;
 
+-- -- DECISION REQUIRED (rehearsal observation, not a defect): this index is
+--   STRICTER than the reviewed SEC-06 index it complements
+--   (`device_batch_links_active_uniq` on (device_id, session_id) WHERE
+--   revoked_at IS NULL). With this index a device cannot hold active links to
+--   two different batches at the same time; the reviewed pair allowed that as
+--   long as the (device, session) pair was unique. The stricter rule is the
+--   intended single-controller/single-batch behaviour for this project, but it
+--   changes a reviewed contract, so confirm it (or drop this statement and keep
+--   only the reviewed pair) before Stage C. No code in this draft depends on
+--   the outcome beyond the index's existence check in section 13.
+
 -- Column-level grants only: hardware_key_hash and the admin UUID columns stay
 -- backend-only. No client write on any of the four tables.
 grant select (id, device_id, enabled, firmware_version, created_at, disabled_at)
@@ -1024,7 +1115,23 @@ grant all on public.trusted_devices to service_role;
 grant all on public.device_batch_links to service_role;
 grant all on public.incubation_sensor_readings to service_role;
 grant all on public.ingest_nonces to service_role;
-grant usage, select on sequence public.incubation_sensor_readings_id_seq to service_role;
+
+-- D1: never name the readings sequence literally. The evidence never captured
+-- it, so resolve whatever sequence (if any) actually backs the id column. When
+-- absent, the table is empty (asserted in section 0) and future ingest must
+-- supply ids explicitly; that is reported, not guessed.
+do $seq$
+declare
+  v_seq text := pg_get_serial_sequence('public.incubation_sensor_readings', 'id');
+begin
+  if v_seq is not null then
+    execute format('grant usage, select on sequence %s to service_role', v_seq);
+    raise notice 'granted usage, select on % to service_role', v_seq;
+  else
+    raise notice 'no id sequence on incubation_sensor_readings: sequence grant skipped';
+  end if;
+end
+$seq$;
 
 -- Erratum recorded, not re-implemented here: the reviewed SEC-06 comment calling
 -- nonce dedup "exactly-once delivery" is inaccurate for the current non-atomic
@@ -1359,7 +1466,15 @@ begin
     'monitor_count',        v_active_count + v_pending_count,
     'active_monitor_count', v_active_count,
     'pending_invite_count', v_pending_count,
-    'owner_user_id',        v_owner_id,
+    -- D6: a monitor must not receive the owner's auth UUID. The id is only
+    -- emitted to the owner; everyone else gets null plus an explicit redaction
+    -- flag so a client can tell "not permitted" from "absent".
+    -- Cross-component note: lib/services/shared_incubation_access_service.dart
+    -- (~line 542) currently throws when owner_user_id is empty, so the monitor
+    -- access list needs that parser relaxed to accept a redacted owner id before
+    -- the APK depends on this response.
+    'owner_user_id',        case when v_owner then v_owner_id end,
+    'owner_user_id_redacted', not v_owner,
     'members',              v_members
   );
 end;
@@ -1866,6 +1981,7 @@ declare
   v_batch    public.incubator_sessions%rowtype;
   v_missing  text;
   v_leaks    text;
+  v_policies text[];
   v_sessions integer;
   v_settings integer;
 begin
@@ -1951,20 +2067,72 @@ begin
     end if;
   end loop;
 
-  -- No permissive read-all policy may remain on the touched tables.
-  select string_agg(format('%s.%s', tablename, policyname), ', ')
-  into v_leaks
+  -- D7: a read-all policy can be re-added later in an equivalent spelling
+  -- (`(1 = 1)`, `(true OR false)`, `x IS NOT NULL OR true`), so testing the
+  -- literal string 'true' is not enough. Two checks:
+  --   1. the exact post-change policy inventory on the 13 tables
+  --      (name | command | role) must match, so any added/renamed policy fails;
+  --   2. every predicate on the 11 scoped tables is normalised (lower-case,
+  --      casts and whitespace/parentheses removed) and rejected if it reduces to
+  --      a trivially-true form. This is a detector for known spellings, not a
+  --      theorem prover; the inventory check is the primary guard.
+  select array_agg(format('%s|%s|%s|%s', tablename, policyname, cmd, array_to_string(roles, ','))
+                   order by tablename, policyname)
+  into v_policies
   from pg_policies
   where schemaname = 'public'
-    and cmd = 'SELECT'
-    and qual = 'true'
     and tablename in (
-      'incubator_sessions', 'active_settings', 'trusted_devices',
-      'device_batch_links', 'incubation_sensor_readings', 'ingest_nonces',
-      'incubation_ownership', 'incubation_memberships', 'incubation_results',
-      'incubation_notifications', 'incubation_access_audit');
+      'active_settings', 'incubator_presets', 'incubator_sessions',
+      'sensor_readings', 'trusted_devices', 'device_batch_links',
+      'incubation_sensor_readings', 'ingest_nonces', 'incubation_ownership',
+      'incubation_memberships', 'incubation_results', 'incubation_notifications',
+      'incubation_access_audit');
+
+  if v_policies is distinct from array[
+    'active_settings|active_settings_select_batch|SELECT|authenticated',
+    'device_batch_links|device_batch_links_select_owner_or_monitor|SELECT|authenticated',
+    'incubation_memberships|incubation_memberships_select_owner_or_member|SELECT|authenticated',
+    'incubation_notifications|incubation_notifications_select_recipient|SELECT|authenticated',
+    'incubation_ownership|incubation_ownership_select_owner|SELECT|authenticated',
+    'incubation_results|incubation_results_select_owner_or_monitor|SELECT|authenticated',
+    'incubation_sensor_readings|incubation_sensor_readings_select_owner_or_monitor|SELECT|authenticated',
+    'incubator_presets|Anyone can read presets|SELECT|public',
+    'incubator_sessions|incubator_sessions_select_owner_or_monitor|SELECT|authenticated',
+    'incubator_sessions|incubator_sessions_update_owner_completion|UPDATE|authenticated',
+    'ingest_nonces|ingest_nonces_select_none|SELECT|authenticated',
+    'sensor_readings|Anyone can read sensor readings|SELECT|public',
+    'trusted_devices|trusted_devices_select_owner_or_monitor|SELECT|authenticated'
+  ]::text[] then
+    raise exception 'postcondition_failed: unexpected policy inventory: %',
+      coalesce(array_to_string(v_policies, ' ; '), '(none)');
+  end if;
+
+  select string_agg(format('%s.%s', p.tablename, p.policyname), ', ')
+  into v_leaks
+  from (
+    select tablename,
+           policyname,
+           regexp_replace(regexp_replace(lower(coalesce(qual, '')), '::(text|boolean|bool)', '', 'g'),
+                          '[[:space:]()]', '', 'g') as q,
+           regexp_replace(regexp_replace(lower(coalesce(with_check, '')), '::(text|boolean|bool)', '', 'g'),
+                          '[[:space:]()]', '', 'g') as w
+    from pg_policies
+    where schemaname = 'public'
+      and tablename in (
+        'incubator_sessions', 'active_settings', 'trusted_devices',
+        'device_batch_links', 'incubation_sensor_readings', 'ingest_nonces',
+        'incubation_ownership', 'incubation_memberships', 'incubation_results',
+        'incubation_notifications', 'incubation_access_audit')
+  ) p
+  where p.q in ('true', 't', '1=1', 'trueorfalse', 'falseortrue')
+     or p.q like '%ortrue'
+     or p.q like 'trueor%'
+     or p.w in ('true', 't', '1=1', 'trueorfalse', 'falseortrue')
+     or p.w like '%ortrue'
+     or p.w like 'trueor%';
+
   if v_leaks is not null then
-    raise exception 'postcondition_failed: USING (true) read policy remains: %', v_leaks;
+    raise exception 'postcondition_failed: permissive predicate remains on: %', v_leaks;
   end if;
 
   -- Protected batch facts unchanged, id 4 still absent, no batch created.

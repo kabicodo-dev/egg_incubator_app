@@ -37,7 +37,9 @@ where n.nspname = 'public'
   and c.relkind in ('r', 'p')
 order by c.relname;
 
--- 2.2 Expected columns on the reconciled tables (16 rows expected).
+-- 2.2 Expected columns on the reconciled tables: 15 rows
+--     (incubator_sessions 8 legacy + owner_user_id = 9;
+--      active_settings 5 legacy + session_id = 6).
 select table_name, column_name, data_type, is_nullable, column_default
 from information_schema.columns
 where table_schema = 'public'
@@ -83,17 +85,38 @@ where schemaname = 'public'
                     'incubation_notifications', 'incubation_access_audit')
 order by tablename, policyname;
 
--- 3.1 Any read-all policy left on a batch-scoped table is a defect.
-select tablename, policyname, cmd, qual
+-- 3.1 Any permissive read-all predicate left on a batch-scoped table is a
+-- defect. D7: PostgreSQL stores the predicate as written, so `(1 = 1)`,
+-- `(true OR false)` and `x IS NOT NULL OR true` do not equal the string
+-- 'true'. Normalise (lower-case, strip casts, whitespace and parentheses)
+-- before testing for trivially-true forms. This is a spelling detector; the
+-- authoritative guard is the exact inventory in section 6 check 26.
+select tablename, policyname, cmd, qual, with_check,
+       regexp_replace(regexp_replace(lower(coalesce(qual, '')), '::(text|boolean|bool)', '', 'g'),
+                      '[[:space:]()]', '', 'g') as normalised_qual
 from pg_policies
 where schemaname = 'public'
-  and cmd = 'SELECT'
-  and qual = 'true'
   and tablename in ('incubator_sessions', 'active_settings', 'trusted_devices',
                     'device_batch_links', 'incubation_sensor_readings',
                     'ingest_nonces', 'incubation_ownership',
                     'incubation_memberships', 'incubation_results',
                     'incubation_notifications', 'incubation_access_audit')
+  and (
+    regexp_replace(regexp_replace(lower(coalesce(qual, '')), '::(text|boolean|bool)', '', 'g'),
+                   '[[:space:]()]', '', 'g')
+      in ('true', 't', '1=1', 'trueorfalse', 'falseortrue')
+    or regexp_replace(regexp_replace(lower(coalesce(qual, '')), '::(text|boolean|bool)', '', 'g'),
+                      '[[:space:]()]', '', 'g') like '%ortrue'
+    or regexp_replace(regexp_replace(lower(coalesce(qual, '')), '::(text|boolean|bool)', '', 'g'),
+                      '[[:space:]()]', '', 'g') like 'trueor%'
+    or regexp_replace(regexp_replace(lower(coalesce(with_check, '')), '::(text|boolean|bool)', '', 'g'),
+                      '[[:space:]()]', '', 'g')
+      in ('true', 't', '1=1', 'trueorfalse', 'falseortrue')
+    or regexp_replace(regexp_replace(lower(coalesce(with_check, '')), '::(text|boolean|bool)', '', 'g'),
+                      '[[:space:]()]', '', 'g') like '%ortrue'
+    or regexp_replace(regexp_replace(lower(coalesce(with_check, '')), '::(text|boolean|bool)', '', 'g'),
+                      '[[:space:]()]', '', 'g') like 'trueor%'
+  )
 order by tablename, policyname;
 
 -- 3.2 The three production policy names specifically.
@@ -216,15 +239,29 @@ from (
          'all permissive production policy names absent'
   union all
   select 6, 'no_read_all_policy',
-         not exists (select 1 from pg_policies
-                     where schemaname = 'public' and cmd = 'SELECT' and qual = 'true'
-                       and tablename in ('incubator_sessions', 'active_settings',
-                                         'trusted_devices', 'device_batch_links',
-                                         'incubation_sensor_readings', 'ingest_nonces',
-                                         'incubation_ownership', 'incubation_memberships',
-                                         'incubation_results', 'incubation_notifications',
-                                         'incubation_access_audit')),
-         'no USING (true) SELECT policy on batch-scoped tables'
+         not exists (
+           select 1
+           from (
+             select tablename, policyname,
+                    regexp_replace(regexp_replace(lower(coalesce(qual, '')), '::(text|boolean|bool)', '', 'g'),
+                                   '[[:space:]()]', '', 'g') as q,
+                    regexp_replace(regexp_replace(lower(coalesce(with_check, '')), '::(text|boolean|bool)', '', 'g'),
+                                   '[[:space:]()]', '', 'g') as w
+             from pg_policies
+             where schemaname = 'public'
+               and tablename in ('incubator_sessions', 'active_settings',
+                                 'trusted_devices', 'device_batch_links',
+                                 'incubation_sensor_readings', 'ingest_nonces',
+                                 'incubation_ownership', 'incubation_memberships',
+                                 'incubation_results', 'incubation_notifications',
+                                 'incubation_access_audit')
+           ) p
+           where p.q in ('true', 't', '1=1', 'trueorfalse', 'falseortrue')
+              or p.q like '%ortrue' or p.q like 'trueor%'
+              or p.w in ('true', 't', '1=1', 'trueorfalse', 'falseortrue')
+              or p.w like '%ortrue' or p.w like 'trueor%'
+         ),
+         'no trivially-true predicate on batch-scoped tables (normalised spellings)'
   union all
   select 7, 'session_scope_policy_is_owner_or_monitor',
          exists (select 1 from pg_policies
@@ -355,6 +392,42 @@ from (
          and exists (select 1 from public.incubator_sessions s
                      where s.id = 5 and s.owner_user_id is not null),
          'Stage D result; expected false before 02 runs'
+  union all
+  select 26, 'policy_inventory_matches_expected',
+         (select array_agg(format('%s|%s|%s|%s', tablename, policyname, cmd,
+                                  array_to_string(roles, ','))
+                           order by tablename, policyname)
+          from pg_policies
+          where schemaname = 'public'
+            and tablename in ('active_settings', 'incubator_presets', 'incubator_sessions',
+                              'sensor_readings', 'trusted_devices', 'device_batch_links',
+                              'incubation_sensor_readings', 'ingest_nonces',
+                              'incubation_ownership', 'incubation_memberships',
+                              'incubation_results', 'incubation_notifications',
+                              'incubation_access_audit'))
+         is not distinct from array[
+           'active_settings|active_settings_select_batch|SELECT|authenticated',
+           'device_batch_links|device_batch_links_select_owner_or_monitor|SELECT|authenticated',
+           'incubation_memberships|incubation_memberships_select_owner_or_member|SELECT|authenticated',
+           'incubation_notifications|incubation_notifications_select_recipient|SELECT|authenticated',
+           'incubation_ownership|incubation_ownership_select_owner|SELECT|authenticated',
+           'incubation_results|incubation_results_select_owner_or_monitor|SELECT|authenticated',
+           'incubation_sensor_readings|incubation_sensor_readings_select_owner_or_monitor|SELECT|authenticated',
+           'incubator_presets|Anyone can read presets|SELECT|public',
+           'incubator_sessions|incubator_sessions_select_owner_or_monitor|SELECT|authenticated',
+           'incubator_sessions|incubator_sessions_update_owner_completion|UPDATE|authenticated',
+           'ingest_nonces|ingest_nonces_select_none|SELECT|authenticated',
+           'sensor_readings|Anyone can read sensor readings|SELECT|public',
+           'trusted_devices|trusted_devices_select_owner_or_monitor|SELECT|authenticated'
+         ]::text[],
+         'exact post-change inventory (name|cmd|role); any extra or renamed policy fails'
+  union all
+  select 27, 'access_list_owner_id_redacted',
+         pg_get_functiondef('public.shared_list_access(bigint)'::regprocedure)
+           ilike '%owner_user_id_redacted%'
+         and pg_get_functiondef('public.shared_list_access(bigint)'::regprocedure)
+           ilike '%case when v_owner then v_owner_id%',
+         'D6: source-level guard; behavioural proof needs a live monitor session'
 ) checks
 order by ord;
 

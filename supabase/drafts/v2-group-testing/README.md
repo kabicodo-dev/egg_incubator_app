@@ -21,13 +21,13 @@ other project.
 
 | File | Purpose | Statements |
 | --- | --- | --- |
-| `01_STAGE_C_SCHEMA.sql` | One reconciled schema change: guards, owner column, SHARE-01 tables/helpers/triggers/RPCs, per-batch settings, RLS + ACL reconciliation, SEC-05 revocation, SEC-06 policy reconciliation, completion bound, postconditions | **133** |
+| `01_STAGE_C_SCHEMA.sql` | One reconciled schema change: guards, owner column, SHARE-01 tables/helpers/triggers/RPCs, per-batch settings, RLS + ACL reconciliation, SEC-05 revocation, SEC-06 policy reconciliation, completion bound, postconditions | **134** |
 | `02_BATCH5_CLAIM.sql` | One-time attribution of completed batch 5 to the resolved verified owner account | **8** |
 | `03_VERIFY_READONLY.sql` | Post-change read-only verification; single go/no-go result set | **17** |
 | `04_BACKUP_RESTORE_PLAN.md` | New-backup gate, restore rehearsal (HARD GATE), custody/retention, restore-based rollback | — |
 | `README.md` | This file | — |
 
-**Total SQL statements: 158** (01 + 02 + 03).
+**Total SQL statements: 159** (01 + 02 + 03).
 
 Counting method: remove `--` line comments, remove dollar-quoted bodies
 (`$fn$ … $fn$`, `$guard$ … $guard$`, etc.) and string literals, then count each
@@ -38,6 +38,12 @@ top-level `;` once. A `DO` block or a function body is therefore one statement.
 
 ## 2. Target-bound hashes
 
+> **These hashes supersede every earlier hash published for this directory.**
+> The previous set (`01` `6433e6f0…`, `02` `1c609d46…`, `03` `c67cc0e1…`, bundle
+> `77ac9e53…`) describes the revision that the 2026-12-07 rehearsal executed and
+> found D1–D7 in. Do not approve, quote or execute those bytes; they are kept
+> only as the rehearsal's input record.
+
 Method (repo convention, reused from
 `supabase/drafts/main-rollout-review/assemble.mjs`): SHA-256 over the file's UTF-8
 text with CRLF normalized to LF. The bundle is the three normalized files joined
@@ -45,10 +51,10 @@ with a single `\n`, in the order 01, 02, 03.
 
 | Artifact | Bytes | SHA-256 |
 | --- | --- | --- |
-| `01_STAGE_C_SCHEMA.sql` | 76,159 | `6433e6f0c7995c1dfa875326e4d9331a7e13f70274ad3f521ddc343b2e21e14d` |
-| `02_BATCH5_CLAIM.sql` | 12,477 | `1c609d46f60b5bc3bb69c7be4dfcdf3e9a31bfe32989a49ab74ed6ab04e91fc0` |
-| `03_VERIFY_READONLY.sql` | 18,476 | `c67cc0e17573ec873f3e8b809391747ec4b098d360cc44495c7667a60c188f40` |
-| **Bundle 01+02+03** | 107,114 | `77ac9e533d810f00f73978c6feb49e0b1bf5090eae1e92385138978899c22b74` |
+| `01_STAGE_C_SCHEMA.sql` | 85,576 | `d58bcbce5559026c8ea01a8f9d68424111b9e450d9cd0d55b0e029367df18883` |
+| `02_BATCH5_CLAIM.sql` | 13,586 | `f66615316e653d1502978f8c024602df786accc70189a98deb268e569b9595d1` |
+| `03_VERIFY_READONLY.sql` | 23,379 | `f84eb724bb5d5f2d6331e49c8b03e84b8fbb389fb063d031a4bdc28896ede44d` |
+| **Bundle 01+02+03** | 122,543 | `459861a7f4fdd76339f531614b3005cdf7d295b34a557523ce16769c20e90ae1` |
 
 Reproduce (from this directory):
 
@@ -76,6 +82,22 @@ correctness for a target whose catalog has drifted.
 
 Stages C and D are separate transactions on purpose: if the claim fails, the
 schema change is not re-run and vice versa.
+
+### Execution gates (mechanical interlocks, not approvals)
+
+Both SQL stages refuse to run unless the operator sets these session settings in
+the executing session, in addition to the target check:
+
+| Setting | Used by | Meaning |
+| --- | --- | --- |
+| `smarthatch.target_ref` | 01, 02 | must equal `suopuhgtwyqkpupzvdng` |
+| `smarthatch.stage_c_execution_approved` | 01 | must equal `yes` |
+| `smarthatch.batch5_claim_approved` | 02 | must equal `yes` |
+| `smarthatch.owner_email` | 02 | the recorded owner address, supplied by the operator (D5: no address is stored in the file) |
+
+Setting them is not an approval and confers no authority. `02` refuses with
+`owner_email_not_set` if the address is missing, and with
+`owner_email_invalid` if it is not a single plain address.
 
 ---
 
@@ -129,10 +151,24 @@ Stage C is a security and access-scope change, not a working Start path. After i
    rejects non-Active batches for monitors, and the count trigger rejects a result
    on a non-Active batch). That E2E needs an Active batch on TEST or a separately
    approved Active batch on MAIN — this stage creates neither.
-6. **Owner settings are read-only.** `active_settings` rows are batch-scoped and
-   readable, but no client write path and no settings UI call exists.
+6. **Owner settings are read-only and the legacy global row is not readable.**
+   `active_settings` gains `session_id` and a unique per-batch index, and the only
+   SELECT policy requires `session_id is not null AND incubation_can_read(...)`.
+   The single legacy row has `session_id = NULL` and is deliberately never linked
+   to batch 5, so after Stage C **no client role can read it** — it is retained
+   in place as an archived operator/service-role record, not a readable settings
+   source. Consequence: the legacy reader that does
+   `.from('active_settings').select('id').limit(1)` returns nothing and its
+   INSERT fallback is denied, so the settings screen shows defaults/unavailable
+   until a batch-scoped settings path exists. Batch 5's preserved
+   `incubator_sessions.temperature` value is untouched. (Rehearsal D3.)
 7. **Owner's result on a completed batch is rejected**, not silently stored: the
    reviewed approval trigger raises `invalid_state`.
+8. **The monitor access list no longer carries the owner's UUID.** `D6`: the
+   projection returns `owner_user_id` only to the owner and adds
+   `owner_user_id_redacted`. `lib/services/shared_incubation_access_service.dart`
+   currently throws when `owner_user_id` is empty, so that parser must accept the
+   redacted form before the monitor screen is released against this schema.
 
 ---
 
@@ -189,24 +225,28 @@ Current set:
 
 `01_STAGE_C_SCHEMA.sql`
 1. §1 — confirm the reconstructed per-owner index name/definition matches TEST.
-2. §6 — whether to add `active_settings.owner_user_id` (SEC-01) later.
-3. §7.1 — confirm no released APK build starts a batch by inserting a session
+2. §2 — **D2** account-deletion policy (`RESTRICT` on ownership/result provenance
+   vs. full `SET NULL`/cascade). Consequences of both are stated in the marker.
+3. §6 — whether to add `active_settings.owner_user_id` (SEC-01) later.
+4. §7.1 — confirm no released APK build starts a batch by inserting a session
    directly (basis for revoking client INSERT). If one does, retire it first.
-4. §7.1 — confirm no released build writes `active_settings` global targets.
-5. §7.5 — whether to close anon/public SELECT on the 40-row legacy archive now.
-6. §8 — Cha D13: accept that SEC-05 stops the supplied ESP32 upload now.
-7. §11 — whether an unaccepted invitee may see batch species/status/dates.
-8. §12 — whether stage C installs the per-batch Start/settings RPC pair at all.
+5. §7.1 — confirm no released build writes `active_settings` global targets.
+6. §7.5 — whether to close anon/public SELECT on the 40-row legacy archive now.
+7. §8 — Cha D13: accept that SEC-05 stops the supplied ESP32 upload now.
+8. §9 — the one-active-device index is stricter than the reviewed SEC-06 pair;
+   confirm the contract change.
+9. §11 — whether an unaccepted invitee may see batch species/status/dates.
+10. §12 — whether stage C installs the per-batch Start/settings RPC pair at all.
 
 `02_BATCH5_CLAIM.sql`
-9. §Header — which correction path applies if the wrong owner is claimed
-   (restore vs. a reviewed forward correction).
+11. §Header — which correction path applies if the wrong owner is claimed
+    (restore vs. a reviewed forward correction).
 
 `04_BACKUP_RESTORE_PLAN.md`
-10. §2.2 — authorized backup mechanism and actual availability (PITR vs. dump).
-11. §2.2 — custodian identity and storage/access policy.
-12. §2.2 — retention period for the new backup / catalog snapshot.
-13. §3.2 — accepted RTO/RPO.
+12. §2.2 — authorized backup mechanism and actual availability (PITR vs. dump).
+13. §2.2 — custodian identity and storage/access policy.
+14. §2.2 — retention period for the new backup / catalog snapshot.
+15. §3.2 — accepted RTO/RPO.
 
 No thresholds, freshness windows, timeouts, keys, ranges or approvals were
 invented. Lock/statement timeouts reuse the reviewed `5s`/`60s` convention.
@@ -219,7 +259,7 @@ invented. Lock/statement timeouts reuse the reviewed `5s`/`60s` convention.
    naming the bundle hash in §2 and the exact target `suopuhgtwyqkpupzvdng`.
 2. **Protected backup + restore rehearsal evidence** accepted (Stage B), with
    custodian, retention and RTO/RPO recorded.
-3. **Answers to the 13 decision markers** above, or explicit deferral of any item
+3. **Answers to the 15 decision markers** above, or explicit deferral of any item
    that is not required for this stage (each deferral is a scope change).
 4. **Confirmation that no released APK build depends on client INSERT into
    `incubator_sessions` or client writes to `active_settings`.**
@@ -239,9 +279,62 @@ invented. Lock/statement timeouts reuse the reviewed `5s`/`60s` convention.
 | --- | --- |
 | Statement count / hashing script (Node v22) | Ran; counts and hashes above |
 | Byte-identical re-read of the reviewed migrations and git objects | Done (SHARE-01, single-active, containment, batch_access, workspace_read, access_history_read, per-batch settings, SEC-05, SEC-06) |
-| SQL execution rehearsal (PGlite/native PostgreSQL) | **NOT RUN.** This draft was not applied to any database, local or hosted. A synthetic-fixture rehearsal is required before Stage C is considered executable |
+| SQL execution rehearsal (PGlite/native PostgreSQL) | **RUN against the superseded revision** (see `## Rehearsal`), which found D1–D7. **NOT yet re-run on these fixed bytes.** |
 | Hosted read-only check of this draft's assumptions | Not performed by this lane; it relies on the coordinator's 2026-12-07 snapshots |
 | Android/app behavior | NOT RUN |
 
-A draft that has not been rehearsed is not a tested change. Treat the absence of a
-local apply rehearsal as another blocker alongside Stage B.
+A draft that has not been rehearsed is not a tested change. The rehearsal below
+proves the previous revision executed; it does not certify this one.
+
+---
+
+## Rehearsal
+
+An independent, offline, synthetic rehearsal (`SQL_REHEARSAL_REPORT_2026-12-07.md`)
+executed the previous revision of `01`/`02`/`03` against a hand-reconstructed
+catalog. Nothing was run against a hosted project.
+
+| Item | Result |
+| --- | --- |
+| Engines | PGlite **0.6.2 / PostgreSQL 19.0** (primary) and PGlite **0.3.14 / PostgreSQL 17.5** (closest local analogue to production 17.11) |
+| Stage C | **PASS** — 133/133 statements, one transaction, expected notices only |
+| Stage D | **PASS** — 8/8 statements, pre/postflight notices as documented |
+| Verification | **25/25** go/no-go rows `true` |
+| Second application (same database) | **safe no-op** — §0 takes the re-run branch, the claim updates 0 rows and inserts nothing, 03 still 25/25 |
+| Refusal paths | `novars`, `wrongtarget`, `drift`, `wrongowner` all refused with the documented messages |
+| Byte identity | Every published hash and the 133/8/17 counts were reproduced before execution |
+| Defects found | **D1–D7**, all applied in this revision (below) |
+
+### What the fixes changed
+
+| ID | Change |
+| --- | --- |
+| D1 | The readings sequence is no longer named literally. §0 resolves it with `pg_get_serial_sequence`, refuses when the table has rows but no resolvable sequence, and reports which branch it took; §9 grants on whatever sequence exists (or skips with a notice). No mid-transaction surprise at statement 111. |
+| D2 | Delete actions are explicit instead of inherited `NO ACTION`: `RESTRICT` on ownership and result provenance, `SET NULL` on invitation/audit links (`invited_by` is now nullable). The trade-off and the alternative are a decision marker. |
+| D3 | Documentation corrected to the actual behaviour: the legacy `active_settings` row stays archived, unlinked and **not client-readable**; README §5 item 6 now says so and explains the settings-screen consequence. |
+| D4 | `03` §2.2 comment corrected to 15 rows, with the arithmetic (9 + 6). |
+| D5 | The owner email is gone from the file. `02` reads `smarthatch.owner_email` in all three blocks and refuses with `owner_email_not_set` / `owner_email_invalid`. |
+| D6 | `shared_list_access` returns `owner_user_id` only to the owner, plus `owner_user_id_redacted`; `03` check 27 asserts the guard at source level. |
+| D7 | Read-all detection no longer tests the literal `'true'`. `01` §13 and `03` check 6 normalise predicates (casts, whitespace, parentheses) and reject known trivially-true spellings, and both now assert the **exact** post-change policy inventory (13 entries) so an added or renamed policy cannot pass. |
+
+### Remaining rehearsal gaps (unchanged, and why the pass is not certification)
+
+- **Reconstructed schema, not a dump.** Defaults, sequence ACLs, object
+  ownership, `ALTER DEFAULT PRIVILEGES`, role memberships and extensions were not
+  captured; the rebuild matches the snapshots' own counts (28 constraints / 20
+  indexes / 16 policies) but is not proof of catalog equality.
+- **No lock-contention modelling.** One connection, no concurrent sessions: the
+  `5s` lock timeout and the `SHARE`/`ACCESS EXCLUSIVE` DDL were uncontended. A
+  long production transaction can still abort Stage C.
+- **No 17.11 instance.** 17.5 is the closest local analogue; nothing in the
+  draft is version-gated, but the patch-level difference is unmeasured.
+- **No PostgREST/GoTrue layer.** Policies were exercised with `SET ROLE` plus JWT
+  GUCs, not the HTTP/JWT path.
+- **The rehearsal's own backup test is not a restore point.** The captured export
+  contains no `auth.users` rows, so a restore cannot sign anyone in and Stage D
+  cannot run against it. Stage B remains unmet (see
+  `04_BACKUP_RESTORE_PLAN.md`).
+
+**These fixed bytes still need the same harness re-run before Stage C is called
+"tested".** The rehearsal report's own verdict says so, and the hashes in §2 have
+changed since it ran.
