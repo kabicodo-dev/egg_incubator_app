@@ -249,7 +249,14 @@ void main() {
       ),
     );
     expect(find.byType(AccountAccessScreen), findsOneWidget);
-    expect(find.text('Admin sign in'), findsWidgets);
+    expect(find.text('Admin sign in'), findsNothing);
+    expect(
+      find.textContaining(
+        'Administration is limited to incubations assigned to you as owner',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Welcome back'), findsOneWidget);
     expect(find.byKey(const Key('account-switch-mode')), findsNothing);
     expect(find.text('Private owner tools'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());

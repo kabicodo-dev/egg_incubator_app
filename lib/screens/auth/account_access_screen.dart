@@ -18,6 +18,10 @@ import 'package:egg_incubator_app/widgets/common/warm_background.dart';
 /// Presentation only: warm branded backdrop, headline hierarchy and rounded
 /// inputs. Every field key, notice, validation path and navigation callback
 /// below is unchanged from the original screen.
+///
+/// This is the single account area for the app: both the ordinary entry and
+/// [adminEntry] render the same full-bleed form without a toolbar, rather than
+/// a separate "Admin sign in" surface.
 class AccountAccessScreen extends StatefulWidget {
   const AccountAccessScreen({
     super.key,
@@ -180,13 +184,11 @@ class _AccountAccessScreenState extends State<AccountAccessScreen> {
   @override
   Widget build(BuildContext context) {
     final actionLabel = _isSignUp ? 'Create account' : 'Sign in';
-    // Presentation copy only: the explanatory subtitles below keep their
-    // original, meaning-bearing wording verbatim.
-    final headline = widget.adminEntry
-        ? 'Admin sign in'
-        : _isSignUp
-        ? 'Create your account'
-        : 'Welcome back';
+    // One account area for every entry. The admin entry keeps the ordinary
+    // sign-in form; it only notes the owner-assignment limit and stays
+    // sign-in-only. The explanatory subtitles keep their original,
+    // meaning-bearing wording verbatim.
+    final headline = _isSignUp ? 'Create your account' : 'Welcome back';
     final subtitle = widget.adminEntry
         ? 'Use the same SmartHatch account as the website. '
               'Administration is limited to incubations assigned '
@@ -200,18 +202,10 @@ class _AccountAccessScreenState extends State<AccountAccessScreen> {
     // The root entry has no toolbar, so the warm backdrop fills the whole
     // window. Pushed entries get a fixed back row above the scroll area: the
     // control stays visible and form content never scrolls underneath it.
-    final showBack =
-        !widget.adminEntry &&
-        (ModalRoute.of(context)?.impliesAppBarDismissal ?? false);
+    final showBack = ModalRoute.of(context)?.impliesAppBarDismissal ?? false;
 
     return Scaffold(
       backgroundColor: AppColors.peach,
-      appBar: widget.adminEntry
-          ? AppBar(
-              title: const Text('Admin sign in'),
-              backgroundColor: AppColors.cream,
-            )
-          : null,
       body: WarmBackground(
         child: SafeArea(
           child: Column(

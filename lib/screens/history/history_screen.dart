@@ -456,17 +456,20 @@ class _HistoryScreenState extends State<HistoryScreen> {
   Widget build(BuildContext context) {
     final batches = _filteredBatches;
 
+    // As a bottom-navigation tab this screen is switched with the bottom
+    // bar (nothing to pop); opened from somewhere else - the overview
+    // cards on Home or the "View History" button - it needs the arrow so
+    // the user can go back to where they came from (issue #12).
+    final showBack =
+        !TabShell.isTab(context) &&
+        (ModalRoute.of(context)?.impliesAppBarDismissal ?? false);
+
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Incubation History'),
-        backgroundColor: AppColors.cream,
-        foregroundColor: AppColors.primaryDarkPressed,
-        // As a bottom-navigation tab this screen is switched with the bottom
-        // bar (nothing to pop); opened from somewhere else - the overview
-        // cards on Home or the "View History" button - it needs the arrow so
-        // the user can go back to where they came from (issue #12).
-        automaticallyImplyLeading: !TabShell.isTab(context),
-      ),
+      // Full-bleed warm backdrop: with no app bar the body starts at the top
+      // of the window, so the gradient reaches the status-bar edge instead of
+      // stopping at a solid toolbar strip. SafeArea keeps the content itself
+      // below the system insets.
+      backgroundColor: AppColors.cream,
       // Opened as a route the shell's bottom bar is not around, so render it
       // here too: Home, Species and History stay one tap away (issue #14).
       // As a tab the shell already provides it.
@@ -481,315 +484,339 @@ class _HistoryScreenState extends State<HistoryScreen> {
             ),
       body: WarmBackground(
         child: SafeArea(
-          child: SingleChildScrollView(
-            controller: _scrollController,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 640),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (_savedNotice != null) ...[
-                      FarmerNoticeCard(notice: _savedNotice!),
-                      const SizedBox(height: 16),
-                    ],
-                    if (_fallbackNotice != null) ...[
-                      FarmerNoticeCard(notice: _fallbackNotice!),
-                      const SizedBox(height: 16),
-                    ],
-                    if (_loadFailed) ...[
-                      const FarmerNoticeCard(
-                        notice: FarmerNotice(
-                          title: 'History could not be loaded',
-                          message:
-                              'Saved batches could not be retrieved. Check your internet connection and reopen History. Existing records have not been changed.',
-                          tone: FarmerNoticeTone.error,
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                    ],
-                    const Text(
-                      'View and search your previous batches.',
-                      style: TextStyle(
-                        fontSize: 14,
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            controller: _searchController,
-                            onChanged: (value) {
-                              setState(() {
-                                _searchQuery = value;
-                              });
-                            },
-                            style: const TextStyle(fontSize: 15),
-                            decoration: InputDecoration(
-                              hintText: 'Search batches...',
-                              hintStyle: TextStyle(
-                                color: AppColors.textSecondary,
-                                fontSize: 15,
+          child: Column(
+            children: [
+              // Compact back control for a pushed History screen - it does
+              // not reserve a full toolbar strip, so the backdrop stays
+              // full-bleed behind the status bar.
+              if (showBack)
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Padding(
+                    padding: const EdgeInsetsDirectional.fromSTEB(4, 4, 4, 0),
+                    child: BackButton(color: AppColors.primaryDarkPressed),
+                  ),
+                ),
+              Expanded(
+                child: SingleChildScrollView(
+                  controller: _scrollController,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 12,
+                  ),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 640),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (_savedNotice != null) ...[
+                            FarmerNoticeCard(notice: _savedNotice!),
+                            const SizedBox(height: 16),
+                          ],
+                          if (_fallbackNotice != null) ...[
+                            FarmerNoticeCard(notice: _fallbackNotice!),
+                            const SizedBox(height: 16),
+                          ],
+                          if (_loadFailed) ...[
+                            const FarmerNoticeCard(
+                              notice: FarmerNotice(
+                                title: 'History could not be loaded',
+                                message:
+                                    'Saved batches could not be retrieved. Check your internet connection and reopen History. Existing records have not been changed.',
+                                tone: FarmerNoticeTone.error,
                               ),
-                              prefixIcon: Icon(
-                                Icons.search,
-                                color: AppColors.textSecondary,
-                                size: 22,
-                              ),
-                              suffixIcon: _searchQuery.isNotEmpty
-                                  ? IconButton(
-                                      icon: Icon(
-                                        Icons.clear,
-                                        color: AppColors.textSecondary,
-                                        size: 20,
-                                      ),
-                                      onPressed: () {
-                                        _searchController.clear();
-                                        setState(() {
-                                          _searchQuery = '';
-                                        });
-                                      },
-                                    )
-                                  : null,
-                              filled: true,
-                              fillColor: Colors.white,
-                              contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 16,
-                                vertical: 14,
-                              ),
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(
-                                  AppRadius.control,
-                                ),
-                                borderSide: const BorderSide(
-                                  color: AppColors.borderWarm,
-                                ),
-                              ),
-                              enabledBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(
-                                  AppRadius.control,
-                                ),
-                                borderSide: const BorderSide(
-                                  color: AppColors.borderWarm,
-                                ),
-                              ),
-                              focusedBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(
-                                  AppRadius.control,
-                                ),
-                                borderSide: const BorderSide(
-                                  color: AppColors.primaryDark,
-                                  width: 1.5,
-                                ),
-                              ),
+                            ),
+                            const SizedBox(height: 16),
+                          ],
+                          const Text(
+                            'View and search your previous batches.',
+                            style: TextStyle(
+                              fontSize: 14,
+                              color: AppColors.textSecondary,
                             ),
                           ),
-                        ),
-                        const SizedBox(width: 10),
-                        // 48x48 filter button with an accent dot while filters are
-                        // active; opens the filter bottom sheet.
-                        Container(
-                          width: 48,
-                          height: 48,
-                          decoration: BoxDecoration(
-                            color: AppColors.card,
-                            borderRadius: BorderRadius.circular(
-                              AppRadius.control,
-                            ),
-                          ),
-                          // Border painted as foreground so it does not inset the
-                          // tappable area: the InkWell keeps the full 48x48 target.
-                          foregroundDecoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(
-                              AppRadius.control,
-                            ),
-                            border: Border.all(
-                              color: _hasFilters
-                                  ? AppColors.primaryDark
-                                  : AppColors.borderWarm,
-                            ),
-                          ),
-                          child: Semantics(
-                            button: true,
-                            label: 'Filters',
-                            child: Material(
-                              color: Colors.transparent,
-                              child: InkWell(
-                                onTap: _openFilterSheet,
-                                borderRadius: BorderRadius.circular(
-                                  AppRadius.control,
-                                ),
-                                child: Stack(
-                                  alignment: Alignment.center,
-                                  children: [
-                                    Icon(
-                                      Icons.tune,
-                                      size: 22,
-                                      color: _hasFilters
-                                          ? AppColors.primaryDark
-                                          : AppColors.textSecondary,
+                          const SizedBox(height: 16),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: TextField(
+                                  controller: _searchController,
+                                  onChanged: (value) {
+                                    setState(() {
+                                      _searchQuery = value;
+                                    });
+                                  },
+                                  style: const TextStyle(fontSize: 15),
+                                  decoration: InputDecoration(
+                                    hintText: 'Search batches...',
+                                    hintStyle: TextStyle(
+                                      color: AppColors.textSecondary,
+                                      fontSize: 15,
                                     ),
-                                    if (_hasFilters)
-                                      Positioned(
-                                        top: 10,
-                                        right: 10,
-                                        child: Container(
-                                          width: 8,
-                                          height: 8,
-                                          decoration: const BoxDecoration(
-                                            color: AppColors.primaryDark,
-                                            shape: BoxShape.circle,
-                                          ),
-                                        ),
+                                    prefixIcon: Icon(
+                                      Icons.search,
+                                      color: AppColors.textSecondary,
+                                      size: 22,
+                                    ),
+                                    suffixIcon: _searchQuery.isNotEmpty
+                                        ? IconButton(
+                                            icon: Icon(
+                                              Icons.clear,
+                                              color: AppColors.textSecondary,
+                                              size: 20,
+                                            ),
+                                            onPressed: () {
+                                              _searchController.clear();
+                                              setState(() {
+                                                _searchQuery = '';
+                                              });
+                                            },
+                                          )
+                                        : null,
+                                    filled: true,
+                                    fillColor: Colors.white,
+                                    contentPadding: const EdgeInsets.symmetric(
+                                      horizontal: 16,
+                                      vertical: 14,
+                                    ),
+                                    border: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(
+                                        AppRadius.control,
                                       ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-                    if (_loading)
-                      const Center(
-                        child: Padding(
-                          padding: EdgeInsets.only(top: 40),
-                          child: CircularProgressIndicator(),
-                        ),
-                      )
-                    else if (batches.isEmpty && !_loadFailed) ...[
-                      const SizedBox(height: 40),
-                      Center(
-                        child: Column(
-                          children: [
-                            Icon(
-                              // A filtered-out result is a search miss, not an
-                              // empty incubator.
-                              _hasActiveQuery
-                                  ? Icons.search_off
-                                  : Icons.egg_outlined,
-                              size: 48,
-                              color: AppColors.primaryDark,
-                            ),
-                            const SizedBox(height: 12),
-                            Text(
-                              _hasActiveQuery
-                                  ? 'No batches match your search or filters'
-                                  : 'No batches yet',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w600,
-                                color: AppColors.textPrimary,
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              _hasActiveQuery
-                                  ? 'Try changing your search or resetting the filters.'
-                                  : 'Start your first incubation!',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                fontSize: 13,
-                                color: AppColors.textSecondary,
-                              ),
-                            ),
-                            if (_hasActiveQuery) ...[
-                              const SizedBox(height: 16),
-                              OutlinedButton.icon(
-                                onPressed: _resetAllFilters,
-                                icon: const Icon(
-                                  Icons.filter_alt_off_outlined,
-                                  size: 18,
-                                ),
-                                label: const Text('Reset filters'),
-                                style: OutlinedButton.styleFrom(
-                                  foregroundColor: AppColors.primaryDark,
-                                  side: const BorderSide(
-                                    color: AppColors.borderWarm,
+                                      borderSide: const BorderSide(
+                                        color: AppColors.borderWarm,
+                                      ),
+                                    ),
+                                    enabledBorder: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(
+                                        AppRadius.control,
+                                      ),
+                                      borderSide: const BorderSide(
+                                        color: AppColors.borderWarm,
+                                      ),
+                                    ),
+                                    focusedBorder: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(
+                                        AppRadius.control,
+                                      ),
+                                      borderSide: const BorderSide(
+                                        color: AppColors.primaryDark,
+                                        width: 1.5,
+                                      ),
+                                    ),
                                   ),
-                                  minimumSize: const Size(48, 48),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(
-                                      AppRadius.control,
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              // 48x48 filter button with an accent dot while filters are
+                              // active; opens the filter bottom sheet.
+                              Container(
+                                width: 48,
+                                height: 48,
+                                decoration: BoxDecoration(
+                                  color: AppColors.card,
+                                  borderRadius: BorderRadius.circular(
+                                    AppRadius.control,
+                                  ),
+                                ),
+                                // Border painted as foreground so it does not inset the
+                                // tappable area: the InkWell keeps the full 48x48 target.
+                                foregroundDecoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(
+                                    AppRadius.control,
+                                  ),
+                                  border: Border.all(
+                                    color: _hasFilters
+                                        ? AppColors.primaryDark
+                                        : AppColors.borderWarm,
+                                  ),
+                                ),
+                                child: Semantics(
+                                  button: true,
+                                  label: 'Filters',
+                                  child: Material(
+                                    color: Colors.transparent,
+                                    child: InkWell(
+                                      onTap: _openFilterSheet,
+                                      borderRadius: BorderRadius.circular(
+                                        AppRadius.control,
+                                      ),
+                                      child: Stack(
+                                        alignment: Alignment.center,
+                                        children: [
+                                          Icon(
+                                            Icons.tune,
+                                            size: 22,
+                                            color: _hasFilters
+                                                ? AppColors.primaryDark
+                                                : AppColors.textSecondary,
+                                          ),
+                                          if (_hasFilters)
+                                            Positioned(
+                                              top: 10,
+                                              right: 10,
+                                              child: Container(
+                                                width: 8,
+                                                height: 8,
+                                                decoration: const BoxDecoration(
+                                                  color: AppColors.primaryDark,
+                                                  shape: BoxShape.circle,
+                                                ),
+                                              ),
+                                            ),
+                                        ],
+                                      ),
                                     ),
                                   ),
                                 ),
                               ),
                             ],
-                          ],
-                        ),
-                      ),
-                    ] else
-                      ...batches.map(
-                        (batch) => Padding(
-                          padding: const EdgeInsets.only(bottom: 12),
-                          child: _HistoryBatchCard(
-                            id: batch.id,
-                            batchNumber: batch.batchNumber,
-                            species: batch.species,
-                            startDate: batch.startDate,
-                            endDate: batch.endDate,
-                            eggsTotal: batch.eggsTotal,
-                            eggsHatched: batch.eggsHatched,
-                            hasRecordedHatchCount: batch.hasRecordedHatchCount,
-                            temperature: batch.temperature,
-                            status: batch.status,
-                            isSuccess: batch.isSuccess,
-                            waitingForOwner: _pendingResults.contains(batch.id),
-                            initiallyExpanded: batch.id == batches.first.id,
-                            // Reloading on return keeps Active/Completed statuses
-                            // and hatch results accurate after the details screen -
-                            // including a batch finished from its details.
-                            onOpenDetails: (b) async {
-                              final saved = await Navigator.push<bool>(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) => b.id is SharedSessionId
-                                      ? SharedSessionScreen(
-                                          id: b.id as SharedSessionId,
-                                          reader: _workspaceReader!,
-                                        )
-                                      : _monitorSessions.contains(b.id)
-                                      ? AccountIncubationRoute(
-                                          sessionId: b.id as int,
-                                        )
-                                      : BatchDetailsScreen(batch: b),
-                                ),
-                              );
-                              if (mounted) {
-                                if (saved == true) {
-                                  setState(
-                                    () => _savedNotice = FarmerNotice(
-                                      title: 'Hatch results saved',
-                                      message:
-                                          '${b.batchNumber} completed. Hatch results saved in History.',
-                                      tone: FarmerNoticeTone.success,
-                                    ),
-                                  );
-                                  WidgetsBinding.instance.addPostFrameCallback((
-                                    _,
-                                  ) {
-                                    if (mounted &&
-                                        _scrollController.hasClients) {
-                                      _scrollController.jumpTo(0);
-                                    }
-                                  });
-                                }
-                                _loadBatches();
-                              }
-                            },
                           ),
-                        ),
+                          const SizedBox(height: 16),
+                          if (_loading)
+                            const Center(
+                              child: Padding(
+                                padding: EdgeInsets.only(top: 40),
+                                child: CircularProgressIndicator(),
+                              ),
+                            )
+                          else if (batches.isEmpty && !_loadFailed) ...[
+                            const SizedBox(height: 40),
+                            Center(
+                              child: Column(
+                                children: [
+                                  Icon(
+                                    // A filtered-out result is a search miss, not an
+                                    // empty incubator.
+                                    _hasActiveQuery
+                                        ? Icons.search_off
+                                        : Icons.egg_outlined,
+                                    size: 48,
+                                    color: AppColors.primaryDark,
+                                  ),
+                                  const SizedBox(height: 12),
+                                  Text(
+                                    _hasActiveQuery
+                                        ? 'No batches match your search or filters'
+                                        : 'No batches yet',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppColors.textPrimary,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    _hasActiveQuery
+                                        ? 'Try changing your search or resetting the filters.'
+                                        : 'Start your first incubation!',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      color: AppColors.textSecondary,
+                                    ),
+                                  ),
+                                  if (_hasActiveQuery) ...[
+                                    const SizedBox(height: 16),
+                                    OutlinedButton.icon(
+                                      onPressed: _resetAllFilters,
+                                      icon: const Icon(
+                                        Icons.filter_alt_off_outlined,
+                                        size: 18,
+                                      ),
+                                      label: const Text('Reset filters'),
+                                      style: OutlinedButton.styleFrom(
+                                        foregroundColor: AppColors.primaryDark,
+                                        side: const BorderSide(
+                                          color: AppColors.borderWarm,
+                                        ),
+                                        minimumSize: const Size(48, 48),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(
+                                            AppRadius.control,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          ] else
+                            ...batches.map(
+                              (batch) => Padding(
+                                padding: const EdgeInsets.only(bottom: 12),
+                                child: _HistoryBatchCard(
+                                  id: batch.id,
+                                  batchNumber: batch.batchNumber,
+                                  species: batch.species,
+                                  startDate: batch.startDate,
+                                  endDate: batch.endDate,
+                                  eggsTotal: batch.eggsTotal,
+                                  eggsHatched: batch.eggsHatched,
+                                  hasRecordedHatchCount:
+                                      batch.hasRecordedHatchCount,
+                                  temperature: batch.temperature,
+                                  status: batch.status,
+                                  isSuccess: batch.isSuccess,
+                                  waitingForOwner: _pendingResults.contains(
+                                    batch.id,
+                                  ),
+                                  initiallyExpanded:
+                                      batch.id == batches.first.id,
+                                  // Reloading on return keeps Active/Completed statuses
+                                  // and hatch results accurate after the details screen -
+                                  // including a batch finished from its details.
+                                  onOpenDetails: (b) async {
+                                    final saved = await Navigator.push<bool>(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (_) => b.id is SharedSessionId
+                                            ? SharedSessionScreen(
+                                                id: b.id as SharedSessionId,
+                                                reader: _workspaceReader!,
+                                              )
+                                            : _monitorSessions.contains(b.id)
+                                            ? AccountIncubationRoute(
+                                                sessionId: b.id as int,
+                                              )
+                                            : BatchDetailsScreen(batch: b),
+                                      ),
+                                    );
+                                    if (mounted) {
+                                      if (saved == true) {
+                                        setState(
+                                          () => _savedNotice = FarmerNotice(
+                                            title: 'Hatch results saved',
+                                            message:
+                                                '${b.batchNumber} completed. Hatch results saved in History.',
+                                            tone: FarmerNoticeTone.success,
+                                          ),
+                                        );
+                                        WidgetsBinding.instance
+                                            .addPostFrameCallback((_) {
+                                              if (mounted &&
+                                                  _scrollController
+                                                      .hasClients) {
+                                                _scrollController.jumpTo(0);
+                                              }
+                                            });
+                                      }
+                                      _loadBatches();
+                                    }
+                                  },
+                                ),
+                              ),
+                            ),
+                        ],
                       ),
-                  ],
+                    ),
+                  ),
                 ),
               ),
-            ),
+            ],
           ),
         ),
       ),

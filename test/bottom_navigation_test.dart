@@ -74,13 +74,19 @@ void main() {
     await tester.tap(find.text('TOTAL BATCHES'));
     await settle(tester);
 
-    expect(find.text('Incubation History'), findsOneWidget);
+    expect(
+      find.text('View and search your previous batches.'),
+      findsOneWidget,
+    );
     expect(find.byType(NavigationBar), findsOneWidget);
     expect(selectedIndex(tester), 2); // History stays selected
 
     // Home button navigates to Home.
     await tapDestination(tester, 'Home');
-    expect(find.text('Incubation History'), findsNothing);
+    expect(
+      find.text('View and search your previous batches.'),
+      findsNothing,
+    );
     expect(find.text('TOTAL BATCHES'), findsOneWidget);
     expect(find.byType(NavigationBar), findsOneWidget);
     expect(selectedIndex(tester), 0);
@@ -99,14 +105,23 @@ void main() {
     await tester.tap(find.text('TOP SPECIES'));
     await settle(tester);
 
-    expect(find.text('Egg Species'), findsOneWidget);
+    expect(
+      find.text('Choose the type of eggs you want to incubate.'),
+      findsOneWidget,
+    );
     expect(find.byType(NavigationBar), findsOneWidget);
     expect(selectedIndex(tester), 1); // Species stays selected
 
     // History button navigates to History.
     await tapDestination(tester, 'History');
-    expect(find.text('Incubation History'), findsOneWidget);
-    expect(find.text('Egg Species'), findsNothing);
+    expect(
+      find.text('View and search your previous batches.'),
+      findsOneWidget,
+    );
+    expect(
+      find.text('Choose the type of eggs you want to incubate.'),
+      findsNothing,
+    );
     expect(find.byType(NavigationBar), findsOneWidget);
     expect(selectedIndex(tester), 2);
   });
@@ -121,12 +136,18 @@ void main() {
 
     // As a tab the shell owns the bar - the screen must not add a second one.
     await tapDestination(tester, 'History');
-    expect(find.text('Incubation History'), findsOneWidget);
+    expect(
+      find.text('View and search your previous batches.'),
+      findsOneWidget,
+    );
     expect(find.byType(NavigationBar), findsOneWidget);
     expect(selectedIndex(tester), 2);
 
     await tapDestination(tester, 'Species');
-    expect(find.text('Egg Species'), findsOneWidget);
+    expect(
+      find.text('Choose the type of eggs you want to incubate.'),
+      findsOneWidget,
+    );
     expect(find.byType(NavigationBar), findsOneWidget);
     expect(selectedIndex(tester), 1);
   });

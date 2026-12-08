@@ -462,6 +462,26 @@ void main() {
         reader.includeSessions = true;
         reader.invitations = [invitation(true)];
       },
+      // Discovery now reads shared_list_my_invitations; keep the fixture local
+      // instead of requiring a provider client.
+      fetchInvitations: () async => <String, Object?>{
+        'api_version': 1,
+        'invitations': [
+          for (final item in reader.invitations)
+            <String, Object?>{
+              'id': item.id,
+              'session_id': item.sessionId.value,
+              'invitee_email': item.email,
+              'role': 'monitor',
+              'status': item.status,
+              'invited_at': item.invitedAt.toIso8601String(),
+              'expires_at': item.expiresAt.toIso8601String(),
+              'accepted_at': item.acceptedAt?.toIso8601String(),
+              'can_accept': item.canAccept,
+              'session': null,
+            },
+        ],
+      },
     );
     SharedSessionId? opened;
     await tester.pumpWidget(

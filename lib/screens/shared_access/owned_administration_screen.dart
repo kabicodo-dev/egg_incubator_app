@@ -77,7 +77,7 @@ class _OwnedAdministrationScreenState extends State<OwnedAdministrationScreen> {
       padding: const EdgeInsets.all(24),
       children: [
         const Text(
-          'Admin sign in uses your ordinary SmartHatch account. '
+          'Administration uses your ordinary SmartHatch account. '
           'You can manage only incubations assigned to you as owner.',
         ),
         const SizedBox(height: 16),
@@ -88,7 +88,7 @@ class _OwnedAdministrationScreenState extends State<OwnedAdministrationScreen> {
         else if (_workspace?.canManageOwned != true)
           const Text(
             'No owned-incubation administration is assigned to this '
-            'account. Choosing Admin sign in does not grant access.',
+            'account. Signing in does not grant access.',
           )
         else
           for (final session in _workspace!.sessions.where(

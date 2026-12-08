@@ -199,8 +199,10 @@ void main() {
       expect(find.byType(BatchDetailsScreen), findsOneWidget);
       expect(find.text('Hatched'), findsOneWidget);
       expect(find.text('Hatchability'), findsOneWidget);
-      expect(find.text('Unavailable'), findsNWidgets(2));
-      expect(find.text('36.8°C'), findsOneWidget);
+      expect(find.text('Unavailable'), findsNWidgets(3));
+      // `incubator_sessions.temperature` is the Start target, never a stored
+      // measurement, so details must not present it as one.
+      expect(find.text('36.8°C'), findsNothing);
       expect(api.requests.every((r) => r.method == 'GET'), isTrue);
       expect(tester.takeException(), isNull);
     },

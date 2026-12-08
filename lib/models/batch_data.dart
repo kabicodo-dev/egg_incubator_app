@@ -55,8 +55,10 @@ class BatchData {
     final eggQty = rawQuantity is int ? rawQuantity : 0;
     final rawHatched = session['eggs_hatched'];
     final hatched = rawHatched is int ? rawHatched : 0;
-    final temp = session['temperature'];
-    final tempStr = temp != null ? '$temp\u00B0C' : 'Unavailable';
+    // `incubator_sessions.temperature` is the TARGET written at Start, never a
+    // measurement. Presenting it as an average reading would claim data the
+    // app does not have, so the fallback mapping always reports unavailable.
+    const tempStr = 'Unavailable';
     final status = session['status'] as String? ?? 'Active';
     final isCompleted = status == 'Completed';
     final formattedStart = startDate.length >= 10

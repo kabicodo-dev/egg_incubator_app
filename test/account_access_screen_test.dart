@@ -104,8 +104,11 @@ void main() {
   });
 
   testWidgets(
-    'admin entry retains its titled toolbar and sign-in-only intent',
+    'admin entry shares the one full-bleed account area, no separate title',
     (tester) async {
+      tester.view.physicalSize = const Size(390, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
       await tester.pumpWidget(
         MaterialApp(
           home: AccountAccessScreen(
@@ -115,8 +118,22 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(tester.widget<AppBar>(find.byType(AppBar)).title, isA<Text>());
-      expect(find.text('Admin sign in'), findsNWidgets(2));
+      // No toolbar strip and no "Admin sign in" heading: one account area.
+      expect(find.byType(AppBar), findsNothing);
+      expect(tester.widget<Scaffold>(find.byType(Scaffold)).appBar, isNull);
+      expect(find.text('Admin sign in'), findsNothing);
+      expect(
+        tester.getRect(find.byType(WarmBackground)),
+        const Rect.fromLTWH(0, 0, 390, 900),
+      );
+      expect(find.text('Welcome back'), findsOneWidget);
+      // The owner-assignment limit stays as body copy, not a heading.
+      expect(
+        find.textContaining(
+          'Administration is limited to incubations assigned to you as owner',
+        ),
+        findsOneWidget,
+      );
       expect(find.byKey(const Key('account-switch-mode')), findsNothing);
     },
   );

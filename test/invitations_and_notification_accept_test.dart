@@ -1,10 +1,13 @@
 import 'package:egg_incubator_app/models/shared_incubation_access_models.dart';
 import 'package:egg_incubator_app/models/shared_session_id.dart';
+import 'package:egg_incubator_app/models/shared_workspace.dart';
 import 'package:egg_incubator_app/screens/shared_access/incubation_access_screen.dart';
 import 'package:egg_incubator_app/screens/shared_access/invitations_screen.dart';
 import 'package:egg_incubator_app/screens/shared_access/notifications_screen.dart';
 import 'package:egg_incubator_app/screens/shared_access/shared_access_contract.dart';
+import 'package:egg_incubator_app/screens/shared_access/workspace_invitations_controller.dart';
 import 'package:egg_incubator_app/services/shared_incubation_access_service.dart';
+import 'package:egg_incubator_app/services/shared_workspace_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -175,6 +178,60 @@ class _OfflineError implements Exception {
   String toString() => 'SocketException: Failed host lookup';
 }
 
+/// No provider client: these tests exercise the controller's injected
+/// transport seam, never a real Supabase client or network.
+class _DiscoveryReader implements SharedWorkspaceReader {
+  @override
+  SupabaseClient get client =>
+      throw UnimplementedError('No provider client in tests.');
+
+  @override
+  Future<SharedWorkspace> load() =>
+      throw UnimplementedError('Workspace read must not be used.');
+
+  @override
+  Future<SharedWorkspaceSession> session(SharedSessionId id) =>
+      throw UnimplementedError('Session read must not be used.');
+
+  @override
+  void dispose() {}
+}
+
+Map<String, Object?> _invitationRow({
+  String sessionId = '9007199254740993',
+  String? summarySessionId,
+  bool active = false,
+  bool withSession = true,
+}) => <String, Object?>{
+  'id': _membershipId,
+  'session_id': sessionId,
+  'invitee_email': 'monitor@example.invalid',
+  'role': 'monitor',
+  'status': active ? 'active' : 'pending',
+  'invited_at': '2026-12-07T00:00:00Z',
+  'expires_at': '2026-12-14T00:00:00Z',
+  'accepted_at': active ? '2026-12-08T00:00:00Z' : null,
+  'can_accept': !active,
+  'session': withSession
+      ? <String, Object?>{
+          'id': summarySessionId ?? sessionId,
+          'egg_type': 'Chicken',
+          'status': 'Active',
+          'start_date': '2026-12-01T00:00:00',
+          'egg_quantity': 6,
+        }
+      : null,
+};
+
+WorkspaceInvitationsController _discoveryController(
+  Future<Object?> Function() fetch, {
+  Future<void> Function(String)? accept,
+}) => WorkspaceInvitationsController(
+  reader: _DiscoveryReader(),
+  accept: accept ?? (_) async {},
+  fetchInvitations: fetch,
+);
+
 Future<void> _pumpInvitations(
   WidgetTester tester,
   SharedInvitationsApi api, {
@@ -259,7 +316,7 @@ void main() {
       expect(find.text('Chicken'), findsNothing);
       expect(find.textContaining('eggs'), findsNothing);
       expect(
-        find.text('Batch details appear after you accept.'),
+        find.text('Batch details are unavailable for this invitation.'),
         findsOneWidget,
       );
       expect(find.text('Expiry date unavailable'), findsNothing);
@@ -385,6 +442,201 @@ void main() {
 
       expect(find.text('Accept invitation'), findsNothing);
       expect(find.textContaining('can no longer be accepted'), findsOneWidget);
+    });
+  });
+
+  group('invitation discovery over shared_list_my_invitations', () {
+    testWidgets('a missing discovery RPC reaches the not-available-yet state', (
+      tester,
+    ) async {
+      final api = _discoveryController(
+        () async => throw PostgrestException(
+          message:
+              'Could not find the function public.shared_list_my_invitations() '
+              'in the schema cache',
+          code: 'PGRST202',
+        ),
+      );
+      await _pumpInvitations(tester, api);
+
+      expect(find.text('Invitations are not available yet'), findsOneWidget);
+      expect(find.byKey(const Key('invitations-unavailable')), findsOneWidget);
+      expect(find.text('Invitations not loaded'), findsNothing);
+      expect(find.text('Try again'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a non-missing RPC failure keeps the honest retry card', (
+      tester,
+    ) async {
+      final api = _discoveryController(
+        () async => throw PostgrestException(
+          message: 'permission denied for function shared_list_my_invitations',
+          code: '42501',
+        ),
+      );
+      await _pumpInvitations(tester, api);
+
+      expect(find.text('Invitations not loaded'), findsOneWidget);
+      expect(
+        find.text(
+          'Shared invitations could not be loaded. Nothing has been accepted '
+          'or changed.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Invitations are not available yet'), findsNothing);
+      expect(find.byKey(const Key('invitations-unavailable')), findsNothing);
+      expect(find.byKey(const Key('invitations-retry')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('an empty envelope shows the explicit empty state', (
+      tester,
+    ) async {
+      final api = _discoveryController(
+        () async => const <String, Object?>{
+          'api_version': 1,
+          'invitations': <Object?>[],
+        },
+      );
+      await _pumpInvitations(tester, api);
+
+      expect(find.text('No pending invitations'), findsOneWidget);
+      expect(find.text('Invitations are not available yet'), findsNothing);
+      expect(find.text('Invitations not loaded'), findsNothing);
+      expect(find.textContaining('Batch #'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    test('parses the reviewed envelope and keeps decimal ids as text', () {
+      final items = parseSharedInvitationsPayload({
+        'api_version': 1,
+        'invitations': [_invitationRow()],
+      });
+
+      final item = items.single;
+      expect(item.membershipId, _membershipId);
+      expect(item.email, 'monitor@example.invalid');
+      expect(item.role, AccessRole.monitor);
+      expect(item.status, MembershipStatus.pending);
+      expect(item.canAccept, isTrue);
+      expect(item.exactSessionId?.value, '9007199254740993');
+      // Above 2^53 the legacy int identity must stay unavailable, never round.
+      expect(item.sessionId, isNull);
+      expect(item.batchSpecies, 'Chicken');
+      expect(item.batchEggQuantity, 6);
+      expect(item.invitedAt, DateTime.utc(2026, 12, 7));
+      expect(item.expiresAt, DateTime.utc(2026, 12, 14));
+      expect(item.acceptedAt, isNull);
+      // The payload declares no inviter, so none is invented.
+      expect(item.inviterRole, isNull);
+    });
+
+    test('an accepted row maps to active with its acceptance time', () {
+      final item = parseSharedInvitationsPayload({
+        'api_version': 1,
+        'invitations': [_invitationRow(active: true)],
+      }).single;
+
+      expect(item.status, MembershipStatus.active);
+      expect(item.canAccept, isFalse);
+      expect(item.acceptedAt, DateTime.utc(2026, 12, 8));
+    });
+
+    test('a null session summary leaves the batch fields unset', () {
+      final item = parseSharedInvitationsPayload({
+        'api_version': 1,
+        'invitations': [_invitationRow(withSession: false)],
+      }).single;
+
+      expect(item.exactSessionId?.value, '9007199254740993');
+      expect(item.batchSpecies, isNull);
+      expect(item.batchEggQuantity, isNull);
+      expect(sharedInvitationHasBatchSummary(item), isFalse);
+    });
+
+    test('rejects malformed envelopes and identity mismatches', () {
+      expect(
+        () => parseSharedInvitationsPayload({
+          'api_version': 2,
+          'invitations': <Object?>[],
+        }),
+        throwsFormatException,
+      );
+      expect(
+        () => parseSharedInvitationsPayload({
+          'api_version': 1,
+          'invitations': 'none',
+        }),
+        throwsFormatException,
+      );
+      expect(
+        () => parseSharedInvitationsPayload({
+          'api_version': 1,
+          'invitations': [
+            {..._invitationRow(), 'session_id': 9007199254740993},
+          ],
+        }),
+        throwsFormatException,
+      );
+      expect(
+        () => parseSharedInvitationsPayload({
+          'api_version': 1,
+          'invitations': [_invitationRow(summarySessionId: '9007199254740994')],
+        }),
+        throwsFormatException,
+      );
+    });
+
+    test(
+      'accept keeps the membership id and reloads through the RPC',
+      () async {
+        final accepted = <String>[];
+        var reloads = 0;
+        var isAccepted = false;
+        final api = _discoveryController(
+          () async {
+            reloads += 1;
+            return <String, Object?>{
+              'api_version': 1,
+              'invitations': [_invitationRow(active: isAccepted)],
+            };
+          },
+          accept: (id) async {
+            accepted.add(id);
+            isAccepted = true;
+          },
+        );
+
+        final member = await api.acceptInvitation(_membershipId);
+
+        expect(accepted, [_membershipId]);
+        expect(reloads, 1);
+        expect(member.membershipId, _membershipId);
+        expect(member.status, MembershipStatus.active);
+      },
+    );
+
+    test('a missing RPC is classified as unavailable, 404 included', () {
+      for (final error in [
+        PostgrestException(
+          message:
+              'Could not find the function public.shared_list_my_invitations',
+          code: 'PGRST202',
+        ),
+        PostgrestException(message: 'Not Found', code: '404'),
+        // Message-only variant: no provider code, same absent function.
+        PostgrestException(
+          message:
+              'Could not find the function '
+              'public.shared_list_my_invitations() in the schema cache',
+        ),
+      ]) {
+        final exception = SharedAccessResponseParser.exceptionForError(error);
+        expect(exception.failure, SharedAccessFailure.unavailable);
+        expect(sharedAccessIsUnavailable(exception), isTrue);
+      }
     });
   });
 

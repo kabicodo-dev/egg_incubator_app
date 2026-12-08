@@ -152,9 +152,15 @@ void main() {
       find.descendant(of: card, matching: find.text('0/8 hatched')),
       findsOneWidget,
     );
+    // `incubator_sessions.temperature` is the Start target, never a measured
+    // reading, so the card must not present it as one.
+    expect(
+      find.descendant(of: card, matching: find.text('Unavailable')),
+      findsOneWidget,
+    );
     expect(
       find.descendant(of: card, matching: find.text('37.5\u00B0C')),
-      findsOneWidget,
+      findsNothing,
     );
 
     // The navigation affordance: "View Details" in the readable SmartHatch
