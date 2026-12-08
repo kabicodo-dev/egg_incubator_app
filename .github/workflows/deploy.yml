@@ -1,5 +1,6 @@
 name: Deploy Flutter Web to GitHub Pages
 
+# Publication is manual; merging review material must not publish the app.
 on:
   # Publication is manual. Merging review or app work into development must not
   # publish the web app or select a Supabase target automatically.
