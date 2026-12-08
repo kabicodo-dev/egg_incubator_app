@@ -27,30 +27,35 @@ firmware image or physical test. Keep this file short; consult the linked source
 
 ## Project boundaries
 
-- On 2026-12-02 Kath directed that accounts, records and owner/monitor access move
-  toward the separate main production Supabase project and that `smarthatch-test`
-  become historical rather than the continuing target. See D33 in
-  `DECISIONS.md`. This direction is not a transfer, reference confirmation,
-  deployment or hosted-write authorization. Never infer the main project reference,
-  fall back to an existing `.env`, or claim data has moved. Until a separate
-  migration plan is approved and verified, target identification remains distinct
-  from permission for hosted writes/migrations.
+- Backend targets confirmed by Kath: testing = `smarthatch-test`, reference
+  `zbwntspdecngnicllwlw`; final/production = **egg incubator** project,
+  reference `suopuhgtwyqkpupzvdng` (supplied 2026-12-07). The local `.env`
+  points at production, so normal app builds talk to production; `.env.test`
+  holds the test URL. Never assume an existing .env belongs to the test project.
+  Target identification is not blanket permission for hosted writes/migrations.
 
-- Live-batch context: Kath reports eggs already incubating on the standalone
-  Arduino, **programmed by Ally**; the app is not connected and RTC/Bluetooth
+- Batch context: Kath reports the standalone Arduino batch **completed
+  2026-11-18, hatching 4 of 6 eggs** (owner-reported, received 2026-12-07),
+  **programmed by Ally**; the app was never connected and RTC/Bluetooth
   physical tests are pending. Read `docs/handoff/2026-11-01/running-batch/README.md`.
   Do not ask who programmed it again. A review's NOT FLASHED status does not
   negate Ally's prior programming; exact uploaded-version matching is separate.
-- Protect that existing batch: no development-driven connection, reset, reflash,
-  power-cycle, module attachment or command experiment. Do not replay Start or
-  create a duplicate app/cloud batch. Reconciliation remains proposed; preserve
-  reported facts separately from controller-confirmed evidence. Existing operation
-  is neither a safety certification nor permission for additional interventions.
+- The batch is no longer running: running-batch physical protections are
+  historical for it, but its record stays protected — no replayed Start,
+  duplicate app/cloud batch or invented evidence. Physical connection, reset,
+  reflash, power-cycle or module experiment needs separately authorized scope
+  and the outstanding safety prerequisites (independent overtemperature
+  protection, power-arrangement review). Reconciliation remains proposed;
+  preserve reported facts separately from controller-confirmed evidence.
+  Existing operation is neither a safety certification nor permission for
+  additional interventions.
 
-- Selected design direction: autonomous Uno -> HC-05 Classic SPP -> Android
-  Flutter bridge -> authorized Supabase. Existing USB code is not proof of an
-  implemented Android Bluetooth bridge. Do not restore an older ESP8266-first
-  proposal as the selected route.
+- Selected design direction (D41, 2026-12-03): supplied Uno -> UART -> ESP32 ->
+  Wi-Fi -> authorized Supabase. This supersedes D01's HC-05/Android bridge for
+  this implementation; Bluetooth is not a requirement for this telemetry path.
+  Existing USB/serial code is not proof of an implemented bridge. Do not restore
+  an older ESP8266-first proposal as the selected route. The supplied firmware
+  has no app-to-controller Start/settings interface.
 - Fresh, fertile eggs only for new batches; preserve existing SmartHatch History.
 - Chicken-first physical pilot. Duck/Quail software content approval does not
   authorize physical trials. Quail duration is confirmed as 18 days.

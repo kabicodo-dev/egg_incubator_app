@@ -404,20 +404,27 @@ assignments, role changes and monitor submissions need attributable records.
 Invitation delivery depends on the still-undecided email sender. No production
 Auth, schema, RLS or account provisioning is authorized by this record.
 
-### D33 — main database transfer direction, received 2026-12-02
+### D41 — supplied Uno/ESP32 selected firmware direction, received 2026-12-03
 
-Kath directed that SmartHatch move from the test backend toward the separate main
-Supabase database and that the test database be treated as historical rather than
-the continuing development target. Accounts, records and owner/monitor access are
-included in the intended transfer. This supersedes the test-first destination in
-SHARE-01, D31, D32 and ENV-01 for planning only.
+Kath supplied `Downloads/arduino.ino`, `Downloads/esp32-fixed.ino` and
+`Downloads/action-summary.md`, stating these are the current Uno/ESP32 hardware
+codes intended to be final, with servo motor code to follow.
+For this supplied implementation, Uno -> UART -> ESP32 -> Wi-Fi -> Supabase
+supersedes D01's HC-05/Android bridge selection. Do not continue describing
+Bluetooth as a requirement for this selected telemetry path.
 
-No main-project reference, hosted write, schema deployment, account migration or
-production deployment is authorized or verified by this direction. The main-project
-identity, conflict/backup plan and exact transfer order remain unresolved. Do not
-fall back to an existing `.env`, silently point application configuration at a
-production project, or claim that data has already moved. A separately scoped
-migration plan and explicit execution authorization are still required.
+The Uno performs local sensor/relay control; ESP32 forwards readings and sends
+RTC messages to Uno. The supplied code has no app-to-controller Start/settings
+interface. Selection is not safety acceptance, exact flashed-image matching,
+compile verification, or proof of real sensor delivery to the database.
+The November-23 summary explicitly says real sensor delivery was not verified.
+Servo attach/home exists; automatic turning does not.
+
+Exact SHA-256 identifiers and source findings are in
+[`../hardware/2026-12-03-uno-esp32-source-review.md`](../hardware/2026-12-03-uno-esp32-source-review.md).
+Original attachments remain external because the ESP32 source contains
+credentials. No copying of credentials, hosted operation, wiring, flashing or
+powered test is authorized or performed by this review.
 
 ## Current operating context — not a new contract approval
 
@@ -438,6 +445,16 @@ live access or native/hardware verification. See the
 | C01 | Kath reports eggs already incubating autonomously on the Arduino; **Ally programmed it**. S8. | Do not ask the programmer's identity again. Exact uploaded firmware version is not yet matched to the reviewed candidate. Review NOT FLASHED/no-upload-record statements do not negate the prior programming. |
 | C02 | App not connected; RTC/Bluetooth not physically tested, per Kath. S8. | Autonomous temperature/humidity/turning are reported, not a newly independently verified physical PASS. Do not claim connected monitoring or use this record's date as incubation Start. |
 | C03 | Preserve the same already-running batch; no second Start/duplicate registration or disruptive development experiment. S8/Cha's response. | Existing-batch registration is proposed, not implemented/adopted. Preserve reported facts and uncertainty separately from original controller-confirmed Start/identity. Missing app connection alone proves neither absence nor presence of device batch evidence. |
+| C04 | Owner-reported batch record, received 2026-12-07: start **2026-10-26**, completed **2026-11-18**, **4 of 6 eggs hatched** (Kath
+corrected the count on 2026-12-07: 6 eggs incubated, not 10; production row
+id 5 corrected to 6/4 the same day via Kath-run dashboard SQL after the app's
+database user was refused (Completed rows are frozen for anon by design —
+REST PATCH matched 0 rows, upsert/delete returned 42501); the pre-existing
+31-October production test-artifact row id 4 (6 eggs, 5 hatched, ~4 h
+duration) was removed in the same owner-run statement; both read-back
+verified 2026-12-07);
+the incubator is now **off** after batch completion. | Operator-reported dates, not controller-confirmed; not independently verified. Recorded in production `incubator_sessions` as row **id 5** on 2026-12-07 via Kath-approved single REST insert (read-back verified; pre-existing test row id 4 untouched; no schema/migration change). Running-batch physical protections are historical for this batch; C01–C03 record-integrity rules and outstanding hardware safety prerequisites (independent overtemperature protection, power-arrangement review) remain unchanged. |
+| C05 | Production Auth cleanup, Kath-approved and run 2026-12-07: 65 anonymous guest accounts (`is_anonymous`) deleted from `auth.users` via dashboard SQL; before **69 users / 65 guests** (oldest 2026-09-14), after **4 users / 0 guests** (verified with the same count query). No app table has a foreign key to `auth.users` — only Supabase auth-internal tables (identities, sessions, MFA, OAuth, WebAuthn, SCIM), handled by Supabase — so no batch/settings/reading rows belonged to guests. Guests came from the base checkout's startup `signInAnonymously()` in `lib/main.dart`; the integration/APK startup **never calls anonymous sign-in** and discards non-signed-in sessions (verified 2026-12-07 in the APK worktree's `main.dart` lines 41–50). | Owner-approved hosted Auth deletion (data cleanup, not a schema/migration change). Not a security certification: legacy production policies remain permissive; running the base checkout's debug startup could still create guests, and full login-gate wiring in that checkout remains open work. |
 
 ## Scoped reviews — do not promote to adoption or implementation
 

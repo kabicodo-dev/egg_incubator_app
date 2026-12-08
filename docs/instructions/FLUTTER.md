@@ -14,13 +14,16 @@ Read `docs/instructions/GLOBAL.md`, `docs/instructions/DECISIONS.md` and `docs/i
 - Preserve actual/target, receipt/acquisition, ACK/Running, simulator/physical and
   recorded-result/Stop distinctions. Use verified original Start/time adapters.
 - Never add automatic Start retries or infer commands from navigation/reconnect.
-- Kath's existing batch is already running on Ally-programmed standalone Arduino;
-  the app is disconnected. Read `docs/handoff/2026-11-01/running-batch/README.md`.
+- Kath's standalone batch (Ally-programmed Arduino) **completed 2026-11-18,
+  4 of 10 hatched** (owner-reported, received 2026-12-07); the app was never
+  connected. Read `docs/handoff/2026-11-01/running-batch/README.md`.
   Do not connect the unfinished app for development, replay Start/create a new
   batch to catch up, or treat operator-only dates as verified controller time.
-  Existing-batch reconciliation needs separate review/authorization; work with
-  isolated fixtures or a separately authorized test setup instead.
-- The Classic SPP interface is a preparation seam, not a working Android driver.
+  Recording/reconciling the completed result needs separate review/
+  authorization; work with isolated fixtures or a separately authorized test
+  setup instead.
+- The Classic SPP interface is a preparation seam, not a working Android driver;
+  under D41 the selected telemetry path is Uno -> ESP32 -> Wi-Fi -> Supabase.
   Do not invent a production wire schema to fill missing integration contracts.
 - Proposed storage/auth/result API designs require their own scoped implementation
   authorization; documentation/review fixtures do not supply it.
