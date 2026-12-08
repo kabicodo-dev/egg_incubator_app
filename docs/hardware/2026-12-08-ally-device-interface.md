@@ -133,21 +133,24 @@ undeployed candidate; it is still not deployed.
 | Header | Value | Status |
 | --- | --- | --- |
 | `Authorization` | `Bearer <publishable/anon key>` — platform transport only, confers no DB privilege | As in candidate (ATTRIBUTED) |
-| `X-Hardware-Key` | device application credential | **DECISION REQUIRED (DR-1)** — candidate uses one global `HARDWARE_INGEST_KEY`, which lets any holder claim any device |
-| `X-Device-Id` | external device name, `^[A-Za-z0-9_-]{1,128}$`, maps server-side to `trusted_devices.device_id` (text) → `id` (uuid) | Proposed; internal UUID never on the board |
-| `X-Request-Nonce` | lowercase hex, 8–64 chars, **fresh on every attempt** | Proposed; stored in `ingest_nonces` |
-| `X-Request-Timestamp` | `YYYY-MM-DDTHH:mm:ss.sssZ` | **DECISION REQUIRED (DR-4)** — the board has no trusted clock; see §9 C18 |
-| `X-Request-Signature` | lowercase hex `HMAC-SHA256(key, signingInput)` | **DECISION REQUIRED (DR-2)** — algorithm is defined in the candidate, not agreed |
+| `X-Device-Token` | **per-device bearer token**, 64 lowercase hex, held in the board's NVS; the server compares `sha256(token)` (hex) against `trusted_devices.hardware_key_hash` | **DECIDED 2026-12-08 (DR-1)** — replaces the single global `HARDWARE_INGEST_KEY` |
+| `X-Device-Id` | external device name, `^[A-Za-z0-9_-]{1,128}$`, maps server-side to `trusted_devices.device_id` (text) → `id` (uuid) | Required; identity is resolved from it, never from the body. Internal UUID never on the board |
+| `X-Request-Nonce` | lowercase hex, **fresh random 32 chars on every attempt** | Required; stored in `ingest_nonces` |
+| `X-Request-Timestamp` | UTC ISO-8601 `YYYY-MM-DDTHH:mm:ss.sssZ`, within ±15 min | **Still required (DR-4)** — **SNTP sync before upload is mandatory**; if the clock is untrusted, do not upload with a fabricated timestamp |
+| `X-Request-Signature` | — | **REMOVED / SUPERSEDED (DR-2, decided 2026-12-08)** — no HMAC; do not implement |
 | `Content-Type` | `application/json; charset=utf-8` | Proposed |
 
-`signingInput = lp(timestamp) + "|" + lp(nonce) + "|" + lp(deviceId) + "|" + lp(bodySha256Hex)`,
-where `lp(s) = utf8ByteLength(s) + ":" + s`. Taken verbatim from the candidate
-(`Downloads\index (1).ts:32–49`); adoption is DR-2.
+**Decision (2026-12-08): per-device bearer token over verified TLS; HMAC/global key
+dropped; SNTP required; token stored in NVS and hashed server-side.**
 
-Note the ESP32 has no HMAC-SHA256 primitive problem — mbedTLS provides it. The
-real problem is `X-Request-Timestamp`: a signature the server time-checks cannot be
-produced by a board whose clock is untrusted. That is DR-4, and it blocks all three
-endpoints.
+Historical, superseded — recorded so the earlier candidate is not re-implemented:
+`signingInput = lp(timestamp) + "|" + lp(nonce) + "|" + lp(deviceId) + "|" + lp(bodySha256Hex)`,
+where `lp(s) = utf8ByteLength(s) + ":" + s` (candidate `Downloads\index (1).ts:32–49`).
+The ESP32 does have mbedTLS HMAC-SHA256 available; HMAC was dropped because a
+per-device bearer token already binds the request to one registered device, and
+because a signature over a server-checked timestamp could not be produced by a
+board whose clock is untrusted (DR-4). The timestamp header survives, with SNTP as
+its prerequisite.
 
 ### 3.2 Claim pending commands
 
@@ -199,7 +202,7 @@ is not "started".
 | Error shape | `{"api_version":1,"error":{"code":"...","message":"..."}}` — never a stack trace or credential |
 | Codes | `400 INVALID_REQUEST` / `REPLAY_DETECTED` · `401 AUTHENTICATION_REQUIRED` · `403 FORBIDDEN` (device not linked to that batch) · `413 LIMIT_EXCEEDED` · `429 RATE_LIMITED` · `500 COMMIT_FAILED` · `503 SERVICE_UNAVAILABLE` / `COMMIT_UNKNOWN` |
 | Idempotency | `sample_id` is created **at acquisition** and reused byte-identically on retry. `UNIQUE (device_id, sample_id)` is the guard. Same content → `200`; different content → `409` and a local conflict counter — never a new id |
-| Retry rule | Every retry uses a **fresh nonce, fresh timestamp, fresh signature** and the **same** `sample_id`. A consumed nonce with no stored row requires a new nonce |
+| Retry rule | Every retry uses a **fresh nonce and fresh timestamp** and the **same** `sample_id` and token. A consumed nonce with no stored row requires a new nonce |
 | Timeouts | HTTP timeout, retry cap, queue depth and drop accounting: **DECISION REQUIRED (DR-11, DR-8)**. Queue is one overwriteable RAM slot today (ATTRIBUTED) |
 
 ---
@@ -367,7 +370,7 @@ is marked where it appears.
 | Stage C schema (ownership, sharing RPCs, scoped policies, revokes) | **APPLIED to MAIN**, verified | Kath (approved) | — | Verify only; do not re-run |
 | Batch 5 → owner account | **APPLIED**, verified | coordinator session | — | Do not re-run |
 | Start/Stop foundation (3 tables, 8 callable routines, triggers) | **APPLIED to MAIN 2026-12-08** — supersedes "APPLY FAILED (paste truncation)"; 16 tables / 40 routines / 13 policies, service-role only | coordinator session | — | Verify only; do not re-apply |
-| Device-facing interface (this document) | **DRAFT**, 14 open decisions | this session → owners | DR-1…DR-14 unanswered | Owners answer the DR table |
+| Device-facing interface (this document) | **DRAFT**, 12 open decisions (DR-1/DR-2 decided 2026-12-08) | this session → owners | DR-3…DR-14 unanswered | Owners answer the remaining DR table |
 | App diff audit (6 findings) | **FIXED locally** — 5 narrow fixes applied; full suite not run; nothing committed/built | app lane | — | Full test suite, then rebuild |
 | APK v3 (build 3 / versionCode 4) | **BUILT** as partial-testing build; **rebuild pending** after the audit fixes | coordinator | Audit fixes not yet in a build | Rebuild, verify, deliver |
 | Cloud live monitoring (app) | DONE locally; no reading exists to display | app lane | 0 rows in the reading table | Rebuild APK |
@@ -393,9 +396,9 @@ already answered.
 
 | ID | Decision | Owner | Blocks |
 | --- | --- | --- | --- |
-| DR-1 | Per-device credential, or the current single global `HARDWARE_INGEST_KEY`? (candidate records this as an open limitation) | Kath + Ally | F1, all three endpoints |
-| DR-2 | Adopt `HMAC-SHA256` over the four length-prefixed parts (timestamp, nonce, device id, body hash) as the device signature? | Kath + Ally | header spec |
-| DR-3 | `schema_version` is a **string** `"1"` in the contract but a **number** `1` in the candidate function, which rejects the string. Pick one | Kath + Ally | every request body |
+| DR-1 | Per-device credential, or the current single global `HARDWARE_INGEST_KEY`? — **DECIDED 2026-12-08** (sent to Ally): per-device bearer token in `X-Device-Token` (64 lowercase hex) over verified TLS, stored in the board's NVS and server-side only as `sha256(token)` hex in `trusted_devices.hardware_key_hash`. The global key is dropped | Kath + Ally | F1 and all three endpoints, until firmware and the Edge Function implement it |
+| DR-2 | Adopt `HMAC-SHA256` over the four length-prefixed parts (timestamp, nonce, device id, body hash) as the device signature? — **DECIDED 2026-12-08: no.** `X-Request-Signature`/HMAC is dropped and superseded by the DR-1 token; do not implement the signing input | Kath + Ally | header spec — closed; no signature header |
+| DR-3 | `schema_version` is a **string** `"1"` in the contract but a **number** `1` in the candidate function, which rejects the string. Pick one — already resolved in the code: use the number `1`; the string form is not accepted | Kath + Ally | every request body |
 | DR-4 | How does a board with an untrusted clock produce an `X-Request-Timestamp` inside the skew window? (C18) | Ally + Kath | F2, and therefore everything |
 | DR-5 | Accept ±15 min skew, 5-min future allowance, no maximum sample age, 8 KB body cap, rate limits as implemented? (ally review says none is agreed) | Kath + Ally | replay policy |
 | DR-6 | Endpoint names/paths for claim and result (this document's names are invented) | Kath | implementation |

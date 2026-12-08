@@ -426,6 +426,48 @@ Original attachments remain external because the ESP32 source contains
 credentials. No copying of credentials, hosted operation, wiring, flashing or
 powered test is authorized or performed by this review.
 
+### D43 — device ingestion credential: per-device token, no HMAC, received 2026-12-08
+
+Kath sent the device-credential decision to Ally on 2026-12-08. A board
+authenticates to the device-facing ingestion path with:
+
+- **`X-Device-Token`** — a per-device bearer token, 64 lowercase hex, unique to
+  each board, not shared between devices.
+- **`X-Device-Id`** — external device name matching `^[A-Za-z0-9_-]{1,128}$`,
+  resolved server-side to `trusted_devices.id`. Identity never comes from the
+  request body and the internal UUID never sits on the board.
+- **`X-Request-Nonce`** — fresh random hex, 32 characters, for every attempt.
+- **`X-Request-Timestamp`** — UTC ISO-8601 with milliseconds and `Z`, accepted
+  within ±15 minutes.
+- **`Authorization: Bearer <anon/publishable key>`** — platform transport only;
+  it confers no database privilege.
+
+Server side, the token is stored only as `sha256(token)` in lowercase hex in
+`trusted_devices.hardware_key_hash`, and `schema_version` is the **number** `1`.
+The token lives in the ESP32's NVS. **SNTP synchronisation before upload is
+mandatory**: if the board's clock is untrusted it must not upload with a
+fabricated timestamp. No service-role key is involved anywhere in this scheme.
+
+This resolves DR-1 (per-device credential) and DR-2 (no HMAC) in
+[`../hardware/2026-12-08-ally-device-interface.md`](../hardware/2026-12-08-ally-device-interface.md)
+(§3.1 headers, §9 decisions). The earlier proposal is **superseded**: one global
+`HARDWARE_INGEST_KEY` in `X-Hardware-Key`, plus `X-Request-Signature` =
+HMAC-SHA256 over length-prefixed timestamp/nonce/device id/body hash. Neither
+`X-Hardware-Key` nor `X-Request-Signature` is to be implemented. DR-4 is narrowed
+(SNTP is now a prerequisite) but its exact skew and clock-discipline rules stay
+open, as do DR-5…DR-14.
+
+Boundaries: a credential decision is not an implemented endpoint. No Edge Function
+is deployed, no firmware is changed, flashed or tested, and `trusted_devices`
+remains empty. Device registration, token issuance/rotation/revocation, and
+storing the token in NVS are separate implementation work; nothing here authorizes
+hosted writes, deployment or a physical test. No token value is recorded in this
+register.
+
+Numbering note: D42 is already referenced as used by existing records
+(`docs/contracts/`, `docs/planning/`), so this entry takes the next free number,
+D43.
+
 ## Current operating context — not a new contract approval
 
 ### ENV-01 — test and final backend targets, received 2026-11-06
