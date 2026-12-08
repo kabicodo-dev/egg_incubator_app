@@ -68,6 +68,9 @@ class _MonitorIncubationViewState extends State<MonitorIncubationView> {
   FarmerNotice? _notice;
   IncubationResultSummary? _result;
 
+  /// Neutral owner label: never blank, never the owner's account id.
+  String get _ownerLabel => sharedOwnerDisplayLabel(widget.ownerLabel);
+
   @override
   void initState() {
     super.initState();
@@ -151,7 +154,7 @@ class _MonitorIncubationViewState extends State<MonitorIncubationView> {
             if (!widget.isMonitor)
               _buildUnavailable()
             else ...[
-              MonitorBanner(ownerLabel: widget.ownerLabel),
+              MonitorBanner(ownerLabel: _ownerLabel),
               const SizedBox(height: AppSpacing.lg),
               if (_loading)
                 const _LoadingBlock()
@@ -218,7 +221,7 @@ class _MonitorIncubationViewState extends State<MonitorIncubationView> {
         ),
         const SizedBox(height: AppSpacing.xs),
         Text(
-          'Shared by ${widget.ownerLabel.trim().isEmpty ? 'the owner' : widget.ownerLabel.trim()}.',
+          'Shared by $_ownerLabel.',
           style: Theme.of(
             context,
           ).textTheme.bodyMedium?.copyWith(color: AppColors.textSecondary),
@@ -256,8 +259,7 @@ class _MonitorIncubationViewState extends State<MonitorIncubationView> {
               label: 'Active monitors',
               value: '${access.activeMonitorCount}',
             ),
-          if (access != null)
-            _SummaryRow(label: 'Owner', value: widget.ownerLabel.trim()),
+          if (access != null) _SummaryRow(label: 'Owner', value: _ownerLabel),
           const SizedBox(height: AppSpacing.xs),
           Text(
             'Session-linked readings are unavailable in this app version. '

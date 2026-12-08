@@ -272,6 +272,88 @@ void main() {
         }),
         throwsA(isA<FormatException>()),
       );
+      expect(
+        () => SharedAccessResponseParser.parseAccessList({
+          'ok': true,
+          'access': {
+            'members': [_memberJson()],
+          },
+        }),
+        throwsA(isA<FormatException>()),
+      );
+    });
+
+    test('owner payload keeps the id and matches only that account', () {
+      final access = AccessList.fromJson({
+        'owner_user_id': 'owner-1',
+        'members': [_memberJson()],
+      });
+
+      expect(access.ownerUserId, 'owner-1');
+      expect(access.ownerUserIdRedacted, isFalse);
+      expect(access.isOwnedBy('owner-1'), isTrue);
+      expect(access.isOwnedBy('user-2'), isFalse);
+      expect(access.isOwnedBy(null), isFalse);
+    });
+
+    test('redacted owner payload is valid and never a match', () {
+      final access = AccessList.fromJson({
+        'owner_user_id': null,
+        'owner_user_id_redacted': true,
+        'members': [_memberJson()],
+      });
+
+      expect(access.ownerUserId, isNull);
+      expect(access.ownerUserIdRedacted, isTrue);
+      expect(access.members, hasLength(1));
+      expect(access.isOwnedBy('owner-1'), isFalse);
+      expect(access.isOwnedBy(''), isFalse);
+      expect(access.isOwnedBy(null), isFalse);
+    });
+
+    test('redacted access/data envelopes parse without an owner id', () {
+      final payload = {
+        'owner_user_id': '',
+        'owner_user_id_redacted': 'true',
+        'members': [_memberJson()],
+        'monitor_count': 1,
+      };
+
+      final nested = SharedAccessResponseParser.parseAccessList({
+        'ok': true,
+        'access': payload,
+      });
+      final data = SharedAccessResponseParser.parseAccessList({
+        'ok': true,
+        'data': payload,
+      });
+
+      for (final access in [nested, data]) {
+        expect(access.ownerUserId, isNull);
+        expect(access.ownerUserIdRedacted, isTrue);
+        expect(access.slotsUsed, 1);
+      }
+    });
+
+    test('explicit redaction wins over a leaked owner id', () {
+      final access = AccessList.fromJson({
+        'owner_user_id': 'owner-1',
+        'owner_user_id_redacted': true,
+        'members': [_memberJson()],
+      });
+
+      expect(access.ownerUserId, isNull);
+      expect(access.ownerUserIdRedacted, isTrue);
+      expect(access.isOwnedBy('owner-1'), isFalse);
+    });
+
+    test('owner display label is neutral, never blank or an id', () {
+      const accountId = '0b9f0c4e-6f8a-4d3e-9a11-2c7d6e5f4a3b';
+
+      expect(sharedOwnerDisplayLabel(null), 'Owner');
+      expect(sharedOwnerDisplayLabel('   '), 'Owner');
+      expect(sharedOwnerDisplayLabel(accountId), 'Owner');
+      expect(sharedOwnerDisplayLabel('Kath'), 'Kath');
     });
 
     test('non-list members are refused defensively', () {

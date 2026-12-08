@@ -13,12 +13,16 @@ class _FakeSharedAccessApi implements SharedAccessApi {
     List<IncubationMember>? members,
     List<IncubationNotification>? notifications,
     this.activeMonitorCountOverride,
+    this.ownerUserId = 'owner-user-id',
+    this.ownerUserIdRedacted = false,
   }) : members = <IncubationMember>[...?members],
        notifications = <IncubationNotification>[...?notifications];
 
   final List<IncubationMember> members;
   final List<IncubationNotification> notifications;
   final int? activeMonitorCountOverride;
+  final String? ownerUserId;
+  final bool ownerUserIdRedacted;
 
   Object? inviteFailure;
   Object? revokeFailure;
@@ -42,7 +46,8 @@ class _FakeSharedAccessApi implements SharedAccessApi {
             )
             .length;
     return AccessList(
-      ownerUserId: 'owner-user-id',
+      ownerUserId: ownerUserId,
+      ownerUserIdRedacted: ownerUserIdRedacted,
       members: List<IncubationMember>.of(members),
       activeMonitorCount: active,
       monitorLimit: 5,
@@ -215,6 +220,23 @@ Future<void> _pumpNotifications(
 }
 
 void main() {
+  testWidgets('a redacted owner id never unlocks the owner panel', (
+    tester,
+  ) async {
+    final fake = _FakeSharedAccessApi(
+      ownerUserId: null,
+      ownerUserIdRedacted: true,
+    );
+    await _pumpAccess(tester, fake);
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('Access list not loaded'), findsOneWidget);
+    expect(find.text('You do not have permission to do that.'), findsOneWidget);
+    expect(find.byKey(const Key('shared-access-invite')), findsNothing);
+    expect(find.byKey(const Key('shared-access-invite-email')), findsNothing);
+    expect(fake.inviteCalls, isEmpty);
+  });
+
   testWidgets('invalid invite email makes no call and shows validation', (
     tester,
   ) async {
@@ -247,10 +269,26 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(fake.inviteCalls.single, (7, 'New.Monitor@example.com'));
+    // The success notice and slot counter sit above the member list, so bring
+    // the new pending row into the lazily built viewport before asserting.
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('shared-access-member-m1')),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
     expect(find.byKey(const Key('shared-access-member-m1')), findsOneWidget);
     expect(find.text('new.monitor@example.com'), findsOneWidget);
     expect(find.text('Pending'), findsOneWidget);
-    expect(find.text('Invitation sent'), findsOneWidget);
+    expect(find.text('Invitation created'), findsOneWidget);
+    expect(
+      find.text(
+        'Invitation created. It expires in 7 days. The recipient can accept '
+        'it after signing in with this exact verified email.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.textContaining('in-app notifications'), findsNothing);
   });
 
   testWidgets('invite is disabled when 5 monitors are active', (tester) async {
@@ -263,7 +301,8 @@ void main() {
     );
     await _pumpAccess(tester, fake);
 
-    expect(find.text('5 of 5 active monitors'), findsOneWidget);
+    expect(find.text('Monitor slots used (active + pending)'), findsOneWidget);
+    expect(find.text('5 of 5'), findsOneWidget);
     final button = tester.widget<ElevatedButton>(
       find.byKey(const Key('shared-access-invite')),
     );

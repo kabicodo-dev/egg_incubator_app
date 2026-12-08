@@ -474,6 +474,9 @@ abstract final class SharedAccessResponseParser {
   static SharedAccessException exceptionForError(Object error) {
     if (error is SharedAccessException) return error;
     if (error is PostgrestException) {
+      if (_isMissingEndpoint(error)) {
+        return const SharedAccessException(SharedAccessFailure.unavailable);
+      }
       final failure = _failureForText('${error.code ?? ''} ${error.message}');
       return SharedAccessException(failure ?? SharedAccessFailure.rejected);
     }
@@ -519,49 +522,42 @@ abstract final class SharedAccessResponseParser {
     List<dynamic> rawMembers,
     Map<String, dynamic>? envelope,
   ) {
-    final members = <IncubationMember>[];
-    for (final raw in rawMembers) {
-      members.add(IncubationMember.fromJson(_requireMap(raw)));
-    }
-
-    var ownerUserId =
+    final ownerUserId =
         _asString(envelope?['owner_user_id']) ??
-        _asString(envelope?['ownerUserId']) ??
-        '';
-    if (ownerUserId.isEmpty) {
-      for (final member in members) {
-        final userId = member.userId;
-        if (member.role == AccessRole.owner &&
-            userId != null &&
-            userId.isNotEmpty) {
-          ownerUserId = userId;
-          break;
-        }
-      }
-    }
-    if (ownerUserId.isEmpty) {
-      throw const FormatException('Access list is missing owner_user_id.');
-    }
+        _asString(envelope?['ownerUserId']);
+    final ownerRedacted =
+        _asBool(envelope?['owner_user_id_redacted']) == true ||
+        _asBool(envelope?['ownerUserIdRedacted']) == true;
 
-    final computedActive = members
-        .where(
-          (member) =>
-              member.role == AccessRole.monitor &&
-              member.status == MembershipStatus.active,
-        )
-        .length;
-    final declaredActive = _asInt(envelope?['active_monitor_count']);
-    final activeCount = declaredActive ?? computedActive;
-    final declaredLimit = _asInt(envelope?['monitor_limit']);
+    // Reuse one parsing rule for declared counts. `monitor_count` is the
+    // active-plus-pending slot count the server enforces (D37). AccessList
+    // decides whether an absent owner id is a deliberate redaction or a
+    // malformed payload.
+    return AccessList.fromJson({
+      'owner_user_id': ?ownerUserId,
+      if (ownerRedacted) 'owner_user_id_redacted': true,
+      'members': rawMembers,
+      for (final key in const [
+        'monitor_count',
+        'active_monitor_count',
+        'monitor_limit',
+      ])
+        if (envelope != null && envelope[key] != null) key: envelope[key],
+    });
+  }
 
-    return AccessList(
-      ownerUserId: ownerUserId,
-      members: List<IncubationMember>.unmodifiable(members),
-      activeMonitorCount: activeCount < 0 ? 0 : activeCount,
-      monitorLimit: declaredLimit != null && declaredLimit > 0
-          ? declaredLimit
-          : 5,
-    );
+  /// True when the provider reports that the called function/route is absent,
+  /// which the UI must present as "not available yet" rather than a retryable
+  /// rejection. This is a transport fact, not a client-side permission check.
+  static bool _isMissingEndpoint(PostgrestException error) {
+    final code = error.code?.trim();
+    if (code == 'PGRST202' || code == '404') return true;
+    final text = error.message.toLowerCase();
+    return text.contains('could not find the function') ||
+        text.contains('schema cache') ||
+        text.contains('function not found') ||
+        (text.contains('function') &&
+            (text.contains('does not exist') || text.contains('not found')));
   }
 
   static SharedAccessFailure? _failureForText(String raw) {
@@ -635,13 +631,6 @@ String? _asString(Object? value) {
     final trimmed = value.trim();
     return trimmed.isEmpty ? null : trimmed;
   }
-  return null;
-}
-
-int? _asInt(Object? value) {
-  if (value is int) return value;
-  if (value is num) return value.toInt();
-  if (value is String) return int.tryParse(value.trim());
   return null;
 }
 

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:egg_incubator_app/models/farmer_notice.dart';
 import 'package:egg_incubator_app/screens/startup/auth_gate.dart';
+import 'package:egg_incubator_app/theme/app_theme.dart';
 import 'package:egg_incubator_app/widgets/common/farmer_notice_card.dart';
 
 /// No batch/controller action, record deletion or cross-device logout.
@@ -73,6 +74,10 @@ class _AccountSignOutButtonState extends State<AccountSignOutButton> {
           ),
         OutlinedButton.icon(
           onPressed: _pending ? null : _signOut,
+          style: OutlinedButton.styleFrom(
+            foregroundColor: AppColors.danger,
+            side: const BorderSide(color: AppColors.danger),
+          ),
           icon: const Icon(Icons.logout),
           label: Text(_pending ? 'Signing out…' : 'Sign out'),
         ),

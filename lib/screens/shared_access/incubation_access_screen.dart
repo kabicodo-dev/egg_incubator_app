@@ -37,7 +37,7 @@ class _IncubationAccessScreenState extends State<IncubationAccessScreen> {
 
   AccessList? _access;
   List<IncubationMember> _members = const <IncubationMember>[];
-  int _activeCount = 0;
+  int _slotsUsed = 0;
   int _limit = sharedAccessDefaultMonitorLimit;
   bool _loading = true;
   bool _inviting = false;
@@ -59,7 +59,7 @@ class _IncubationAccessScreenState extends State<IncubationAccessScreen> {
   int get _monitorLimit =>
       _limit > 0 ? _limit : sharedAccessDefaultMonitorLimit;
 
-  bool get _atMonitorLimit => _activeCount >= _monitorLimit;
+  bool get _atMonitorLimit => _slotsUsed >= _monitorLimit;
 
   Future<void> _load({bool showLoading = false}) async {
     if (showLoading) {
@@ -71,8 +71,9 @@ class _IncubationAccessScreenState extends State<IncubationAccessScreen> {
 
     try {
       final access = await widget.controller.listAccess(widget.sessionId);
-      if (widget.currentUserId == null ||
-          access.ownerUserId != widget.currentUserId) {
+      // A redacted owner id (monitor payload) is never a match and never a
+      // crash: this owner-only panel simply refuses to render it.
+      if (!access.isOwnedBy(widget.currentUserId)) {
         throw const SharedAccessException(SharedAccessFailure.notAuthorized);
       }
       if (!mounted) return;
@@ -81,9 +82,7 @@ class _IncubationAccessScreenState extends State<IncubationAccessScreen> {
         _members = access.members
             .where((member) => member.role == AccessRole.monitor)
             .toList(growable: false);
-        _activeCount = access.activeMonitorCount < 0
-            ? 0
-            : access.activeMonitorCount;
+        _slotsUsed = access.slotsUsed;
         _limit = access.monitorLimit > 0
             ? access.monitorLimit
             : sharedAccessDefaultMonitorLimit;
@@ -132,19 +131,23 @@ class _IncubationAccessScreenState extends State<IncubationAccessScreen> {
       if (!mounted) return;
       setState(() {
         _inviting = false;
-        if (!_members.any(
+        final isNew = !_members.any(
           (existing) => existing.membershipId == member.membershipId,
-        )) {
+        );
+        if (isNew) {
           _members = <IncubationMember>[..._members, member];
+          if (member.status == MembershipStatus.pending ||
+              member.status == MembershipStatus.active) {
+            _slotsUsed += 1;
+          }
         }
-        final invitee = member.email.trim().isEmpty
-            ? email
-            : member.email.trim();
-        _notice = FarmerNotice(
-          title: 'Invitation sent',
+        // Neutral wording: delivery is in-app only and the message must not
+        // reveal whether the address already belongs to an account.
+        _notice = const FarmerNotice(
+          title: 'Invitation created',
           message:
-              'An invitation was sent to $invitee. It expires in 7 days if '
-              'it is not accepted.',
+              'Invitation created. It expires in 7 days. The recipient can '
+              'accept it after signing in with this exact verified email.',
           tone: FarmerNoticeTone.success,
         );
       });
@@ -206,8 +209,10 @@ class _IncubationAccessScreenState extends State<IncubationAccessScreen> {
         _members = _members
             .where((existing) => existing.membershipId != member.membershipId)
             .toList(growable: false);
-        if (member.status == MembershipStatus.active && _activeCount > 0) {
-          _activeCount -= 1;
+        if ((member.status == MembershipStatus.active ||
+                member.status == MembershipStatus.pending) &&
+            _slotsUsed > 0) {
+          _slotsUsed -= 1;
         }
         _removingId = null;
         _notice = const FarmerNotice(
@@ -283,10 +288,7 @@ class _IncubationAccessScreenState extends State<IncubationAccessScreen> {
               else if (_access == null)
                 const _LoadFailureBlock()
               else ...[
-                _MonitorCounter(
-                  activeCount: _activeCount,
-                  limit: _monitorLimit,
-                ),
+                _MonitorCounter(slotsUsed: _slotsUsed, limit: _monitorLimit),
                 const SizedBox(height: AppSpacing.lg),
                 _buildInviteSection(context),
                 const SizedBox(height: AppSpacing.xl),
@@ -369,8 +371,8 @@ class _IncubationAccessScreenState extends State<IncubationAccessScreen> {
         const SizedBox(height: AppSpacing.xs),
         Text(
           'Monitors can view this incubation but cannot change settings, '
-          'invite people or complete the batch. A maximum of 5 monitors can '
-          'be active at once.',
+          'invite people or complete the batch. Up to 5 monitor slots can be '
+          'in use at once; pending invitations count until they expire.',
           style: Theme.of(context).textTheme.bodySmall?.copyWith(
             color: AppColors.textSecondary,
             height: 1.4,
@@ -402,8 +404,8 @@ class _IncubationAccessScreenState extends State<IncubationAccessScreen> {
         if (_atMonitorLimit) ...[
           const SizedBox(height: AppSpacing.sm),
           Text(
-            'The monitor limit is reached. Remove a monitor before inviting '
-            'someone else.',
+            'The monitor limit is reached. Remove a monitor or wait for a '
+            'pending invitation to expire before inviting someone else.',
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
               color: AppColors.warning,
               fontWeight: FontWeight.w600,
@@ -416,14 +418,14 @@ class _IncubationAccessScreenState extends State<IncubationAccessScreen> {
 }
 
 class _MonitorCounter extends StatelessWidget {
-  const _MonitorCounter({required this.activeCount, required this.limit});
+  const _MonitorCounter({required this.slotsUsed, required this.limit});
 
-  final int activeCount;
+  final int slotsUsed;
   final int limit;
 
   @override
   Widget build(BuildContext context) {
-    final atLimit = activeCount >= limit;
+    final atLimit = slotsUsed >= limit;
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(AppSpacing.md),
@@ -445,7 +447,17 @@ class _MonitorCounter extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '$activeCount of $limit active monitors',
+                  'Monitor slots used (active + pending)',
+                  key: const Key('shared-access-monitor-slots-label'),
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '$slotsUsed of $limit',
+                  key: const Key('shared-access-monitor-slots'),
                   style: Theme.of(context).textTheme.titleSmall?.copyWith(
                     fontWeight: FontWeight.w700,
                     color: AppColors.textPrimary,
@@ -454,9 +466,9 @@ class _MonitorCounter extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(
                   atLimit
-                      ? 'The limit is reached. Existing monitors keep '
-                            'read-only access.'
-                      : 'Monitors are read-only viewers of this incubation.',
+                      ? 'The limit is reached. Remove a monitor or wait for a '
+                            'pending invitation to expire.'
+                      : 'A pending invitation uses one slot until it expires.',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: AppColors.textSecondary,
                     height: 1.35,

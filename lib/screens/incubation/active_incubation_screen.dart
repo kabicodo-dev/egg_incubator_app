@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:egg_incubator_app/controllers/arduino_controller.dart';
 import 'package:egg_incubator_app/dialogs/finish_batch_dialog.dart';
 import 'package:egg_incubator_app/models/confirmed_incubation_time.dart';
 import 'package:egg_incubator_app/models/species_data.dart';
@@ -7,7 +6,7 @@ import 'package:egg_incubator_app/navigation/main_navigation.dart';
 import 'package:egg_incubator_app/screens/history/history_screen.dart';
 import 'package:egg_incubator_app/services/supabase_service.dart';
 import 'package:egg_incubator_app/theme/app_theme.dart';
-import 'package:egg_incubator_app/utils/actual_readings.dart';
+import 'package:egg_incubator_app/widgets/cloud_monitoring_readings.dart';
 import 'package:egg_incubator_app/widgets/incubator_readings.dart';
 import 'package:egg_incubator_app/models/egg_turning_progress.dart';
 import 'package:egg_incubator_app/models/farmer_notice.dart';
@@ -25,10 +24,10 @@ class ActiveIncubationScreen extends StatefulWidget {
     required this.sessionId,
     required this.startDate,
     this.confirmedTime,
-    this.readingSnapshot,
     this.turningProgress,
     this.notices = const [],
     this.service,
+    this.now,
   });
 
   final SpeciesData species;
@@ -37,35 +36,33 @@ class ActiveIncubationScreen extends StatefulWidget {
   final int sessionId;
   final DateTime? startDate;
   final ConfirmedIncubationTime? confirmedTime;
-  // Explicit UI snapshots for an eventual approved adapter / isolated fixtures.
-  // No legacy receipt-time or controller fallback is promoted to these inputs.
-  final ActualReadingSnapshot? readingSnapshot;
   final EggTurningProgress? turningProgress;
   final List<FarmerNotice> notices;
   final SupabaseService? service;
+
+  /// Optional clock seam for deterministic widget tests and age wording.
+  final DateTime Function()? now;
 
   @override
   State<ActiveIncubationScreen> createState() => _ActiveIncubationScreenState();
 }
 
 class _ActiveIncubationScreenState extends State<ActiveIncubationScreen> {
-  final ArduinoController _arduino = ArduinoController.instance;
   Map<String, dynamic>? _session;
   bool _sessionLoading = true;
   bool _sessionMissing = false;
 
+  SupabaseService get _service => widget.service ?? SupabaseService();
+
   @override
   void initState() {
     super.initState();
-    _arduino.addListener(_onArduinoChanged);
     _loadSession();
   }
 
   Future<void> _loadSession() async {
     try {
-      final row = await (widget.service ?? SupabaseService()).getSessionById(
-        widget.sessionId,
-      );
+      final row = await _service.getSessionById(widget.sessionId);
       if (!mounted) return;
       setState(() {
         _session = row;
@@ -116,16 +113,6 @@ class _ActiveIncubationScreenState extends State<ActiveIncubationScreen> {
     MaterialPageRoute(builder: (_) => const MainNavigation()),
     (route) => false,
   );
-
-  void _onArduinoChanged() {
-    if (mounted) setState(() {});
-  }
-
-  @override
-  void dispose() {
-    _arduino.removeListener(_onArduinoChanged);
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -207,16 +194,21 @@ class _ActiveIncubationScreenState extends State<ActiveIncubationScreen> {
     final species = widget.species;
     final speciesName = _session?['egg_type'] as String? ?? species.name;
     final eggs = _session?['egg_quantity'] as int? ?? widget.eggCount;
-    final reading = widget.readingSnapshot ?? actualReadings(_arduino);
     final overview = CurrentBatchOverview(
       species: speciesName == species.name
           ? species
           : speciesDataForName(speciesName),
       batchId: widget.batchId,
       eggCount: eggs,
-      reading: reading,
+      // Readings were rendered below from the batch-scoped cloud row. Local
+      // controller/serial telemetry stays in Hardware diagnostics only.
+      reading: const ActualReadingSnapshot(
+        state: ActualReadingState.unavailable,
+      ),
       time: widget.confirmedTime,
       turning: widget.turningProgress,
+      showReadings: false,
+      includeReadingNotices: false,
     );
     return Scaffold(
       appBar: AppBar(title: const Text('Current Incubation')),
@@ -229,6 +221,12 @@ class _ActiveIncubationScreenState extends State<ActiveIncubationScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 overview,
+                const SizedBox(height: 16),
+                CloudMonitoringSection(
+                  service: _service,
+                  sessionId: widget.sessionId,
+                  now: widget.now,
+                ),
                 for (final notice in [
                   ...overview.notices,
                   ...widget.notices,
