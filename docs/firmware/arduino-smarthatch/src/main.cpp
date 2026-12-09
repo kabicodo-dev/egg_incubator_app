@@ -59,6 +59,10 @@ const bool HUMIDIFIER1_ENABLED = true;
 // heater/humidifier must be supervised. Set to false to restore fail-safe OFF.
 const bool FAULT_KEEP_BULB_HUMIDIFIER_ON = true;
 
+// BENCH OVERRIDE: keep the humidifier (D5/D6) and fan (D12) ON regardless of
+// sensor readings. Set to false to restore automatic control.
+const bool FORCE_HUMIDIFIER_FAN_ON = true;
+
 #define RELAY_ACTIVE_LOW true
 
 const byte INCUBATOR_BUZZER_PIN = 7;
@@ -718,25 +722,37 @@ void enterSensorFault() {
   lastHumidity = NAN;
   buzzerFaultAlarm = true;
 
-  // FAIL SAFE: nothing runs without a valid reading, unless the bench
-  // override is enabled (then the bulb and humidifier stay ON).
+  // FAIL SAFE: nothing runs without a valid reading, unless a bench override
+  // is enabled.
   if (FAULT_KEEP_BULB_HUMIDIFIER_ON) {
     relayON(INCUBATOR_BULB_RELAY_PIN);
     incubatorBulbIsON = true;
-    humidifierRelaysOn();
-    humidifierIsON = true;
   } else {
     relayOFF(INCUBATOR_BULB_RELAY_PIN);
     incubatorBulbIsON = false;
+  }
+
+  if (FAULT_KEEP_BULB_HUMIDIFIER_ON || FORCE_HUMIDIFIER_FAN_ON) {
+    humidifierRelaysOn();
+    humidifierIsON = true;
+  } else {
     humidifierRelaysOff();
     humidifierIsON = false;
   }
-  relayOFF(INCUBATOR_FAN_RELAY_PIN);
-  fanIsON = false;
+
+  if (FORCE_HUMIDIFIER_FAN_ON) {
+    relayON(INCUBATOR_FAN_RELAY_PIN);
+    fanIsON = true;
+  } else {
+    relayOFF(INCUBATOR_FAN_RELAY_PIN);
+    fanIsON = false;
+  }
 
   Serial.println(F("--------------------------------"));
   Serial.println(F("ERROR: Failed to read DHT22!"));
-  if (FAULT_KEEP_BULB_HUMIDIFIER_ON)
+  if (FORCE_HUMIDIFIER_FAN_ON)
+    Serial.println(F("Bulb, Humidifiers, Fan: ON (bench override) - SENSOR ERROR"));
+  else if (FAULT_KEEP_BULB_HUMIDIFIER_ON)
     Serial.println(F("Bulb, Humidifiers: ON (bench override), Fan: OFF - SENSOR ERROR"));
   else
     Serial.println(F("Bulb, Fan, Humidifiers: OFF - SENSOR ERROR"));
@@ -751,6 +767,14 @@ void enterSensorFault() {
 }
 
 void controlHumidifier() {
+
+  if (FORCE_HUMIDIFIER_FAN_ON) {
+    if (!humidifierIsON) {
+      humidifierRelaysOn();
+      humidifierIsON = true;
+    }
+    return;
+  }
 
   // Relays were already switched off by enterSensorFault().
   if (sensorFault || isnan(lastHumidity)) return;
@@ -783,6 +807,14 @@ void controlHumidifier() {
 }
 
 void controlFan() {
+
+  if (FORCE_HUMIDIFIER_FAN_ON) {
+    if (!fanIsON) {
+      relayON(INCUBATOR_FAN_RELAY_PIN);
+      fanIsON = true;
+    }
+    return;
+  }
 
   if (sensorFault || isnan(lastTemperature) || isnan(lastHumidity)) return;
 
@@ -967,6 +999,14 @@ void setup() {
     incubatorBulbIsON = true;
     humidifierRelaysOn();
     humidifierIsON = true;
+  }
+
+  // Bench override: humidifier and fan ON immediately at boot.
+  if (FORCE_HUMIDIFIER_FAN_ON) {
+    humidifierRelaysOn();
+    humidifierIsON = true;
+    relayON(INCUBATOR_FAN_RELAY_PIN);
+    fanIsON = true;
   }
 
   pinMode(INCUBATOR_BUZZER_PIN, OUTPUT);

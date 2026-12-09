@@ -88,7 +88,8 @@ retransmit their important messages.
   humidifiers OFF and start the fault beep. Control resumes on a good reading.
   **The saved bench build overrides this** with
   `FAULT_KEEP_BULB_HUMIDIFIER_ON = true`: the bulb and humidifiers stay ON during
-  a sensor fault, and the fan stays OFF.
+  a sensor fault. `FORCE_HUMIDIFIER_FAN_ON = true` additionally forces the
+  humidifier and fan ON at boot and after every reading.
 - **Persistence:** egg selection and Day-1 date are stored in EEPROM
   (`magic 0xE6` at address 0) and survive power loss.
 
@@ -189,21 +190,24 @@ The currently flashed Uno source has:
 
 - `HUMIDIFIER1_ENABLED = true` — D5 turns on together with the D6 humidifier.
 - `FAULT_KEEP_BULB_HUMIDIFIER_ON = true` — on a DHT22 fault, the bulb (D10) and
-  both humidifier relays (D5/D6) stay ON; the fan (D12) stays OFF.
+  both humidifier relays (D5/D6) stay ON.
+- `FORCE_HUMIDIFIER_FAN_ON = true` — the humidifier (D5/D6) and fan (D12) are
+  forced ON at boot and after every reading, regardless of sensor state.
 
-Verified on `COM3` (`19778 bytes of flash verified`) with this boot output:
+Verified on `COM3` (`18918 bytes of flash verified`) with this boot output:
 
 ```text
 Humidifier 1 (D5): ENABLED
 ...
 ERROR: Failed to read DHT22!
-Bulb, Humidifiers: ON (bench override), Fan: OFF - SENSOR ERROR
+Bulb, Humidifiers, Fan: ON (bench override) - SENSOR ERROR
 ```
 
 > **Safety:** this bypasses the normal sensor fail-safe. The bulb is a heater
-> running without temperature feedback. Supervise the incubator and disconnect
-> power if it overheats. Set `FAULT_KEEP_BULB_HUMIDIFIER_ON = false` and
-> `HUMIDIFIER1_ENABLED = false` to restore the original behaviour.
+> and the humidifier/fan run without feedback. Supervise the incubator and
+> disconnect power if it overheats. Set `FAULT_KEEP_BULB_HUMIDIFIER_ON = false`,
+> `FORCE_HUMIDIFIER_FAN_ON = false` and `HUMIDIFIER1_ENABLED = false` to restore
+> the original behaviour.
 
 **PlatformIO network note:** on this machine the registry's toolchain package
 redirects to a GitHub release asset that was throttled below 1 KB/s, so the
