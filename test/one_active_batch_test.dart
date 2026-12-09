@@ -219,7 +219,7 @@ void main() {
       SupabaseService().createSession(
         eggType: 'Chicken',
         startDate: DateTime(2026, 10, 11),
-        eggQuantity: 3,
+        eggQuantity: 61,
         temperature: 37.5,
       ),
       throwsA(isA<EggQuantityException>()),

@@ -27,17 +27,18 @@ class IncubationSetupScreen extends StatefulWidget {
 
 class _IncubationSetupScreenState extends State<IncubationSetupScreen> {
   SpeciesData? _selectedSpecies;
-  int _eggCount = SupabaseService.minBatchSize;
+  int _eggCount = SupabaseService.maxCapacity;
   int _currentStep = 1;
   List<SpeciesData> _speciesList = defaultSpeciesList;
 
   // Quantity state: [_eggCount] is the amount being chosen, [_customMode]
-  // tracks the Custom quick choice (it reveals the typed amount), and
+  // tracks the Custom choice (it reveals the typed amount), and
   // [_quantityError] holds the farmer-friendly message shown under the field
-  // while a typed amount cannot be used. Quick choices and the +/− counter
-  // always stay inside the SmartHatch capacity of 6 to 12 eggs.
+  // while a typed amount cannot be used. The setup screen offers only two
+  // choices: "Maximum" (the full 60-egg capacity) and "Custom" (a whole
+  // number from 1 to 60). Maximum is pre-selected.
   final TextEditingController _customEggController = TextEditingController(
-    text: '${SupabaseService.minBatchSize}',
+    text: '${SupabaseService.maxCapacity}',
   );
   bool _customMode = false;
   String? _quantityError;
@@ -69,13 +70,13 @@ class _IncubationSetupScreenState extends State<IncubationSetupScreen> {
       _quantityError == null &&
       SupabaseService.eggQuantityError(_eggCount) == null;
 
-  /// Quick choice: the minimum batch size or the maximum capacity.
-  void _selectQuickChoice(int eggs) {
+  /// Quick choice "Maximum": fill the incubator with all 60 eggs.
+  void _selectMaximum() {
     setState(() {
-      _eggCount = eggs;
+      _eggCount = SupabaseService.maxCapacity;
       _customMode = false;
       _quantityError = null;
-      _setCustomQuantityText('$eggs');
+      _customEggController.text = '${SupabaseService.maxCapacity}';
     });
   }
 
@@ -85,49 +86,6 @@ class _IncubationSetupScreenState extends State<IncubationSetupScreen> {
       _customMode = true;
       _quantityError = SupabaseService.eggQuantityError(_eggCount);
     });
-  }
-
-  /// The +/− counter can only land between the minimum batch size and the
-  /// maximum capacity, and stepping away from a quick choice is a custom
-  /// amount.
-  void _stepEggCount(int delta) {
-    var next = _eggCount + delta;
-    if (next < SupabaseService.minBatchSize) {
-      next = SupabaseService.minBatchSize;
-    }
-    if (next > SupabaseService.maxCapacity) {
-      next = SupabaseService.maxCapacity;
-    }
-    setState(() {
-      _eggCount = next;
-      _customMode = true;
-      _setCustomQuantityText('$next');
-      _quantityError = null;
-    });
-  }
-
-  /// Replaces the custom quantity text without throwing the cursor back to
-  /// position zero.
-  ///
-  /// Writing `controller.text` clears the selection, so the caret jumped to
-  /// the start of the field every time the +/− buttons were tapped. This
-  /// keeps the caret where the farmer left it: at the end when it was at (or
-  /// selecting up to) the end of the text, otherwise at the same spot clamped
-  /// inside the new text - always a valid position, even when the field is
-  /// empty.
-  void _setCustomQuantityText(String text) {
-    final selection = _customEggController.selection;
-    final oldLength = _customEggController.text.length;
-    // An unset selection (-1, as after a previous programmatic write) counts
-    // as "at the end of the text" too.
-    final atEnd = !selection.isValid || selection.end >= oldLength;
-    final offset = atEnd
-        ? text.length
-        : selection.end.clamp(0, text.length).toInt();
-    _customEggController.value = TextEditingValue(
-      text: text,
-      selection: TextSelection.collapsed(offset: offset),
-    );
   }
 
   // The typed amount is the only place an unusable value (empty, 0, below the
@@ -504,101 +462,32 @@ class _IncubationSetupScreenState extends State<IncubationSetupScreen> {
             ),
           const SizedBox(height: 24),
 
-          // Quick choices: the two supported batch sizes plus Custom.
+          // Only two choices: fill the incubator (Maximum) or type a custom
+          // amount. The typed field appears for Custom only.
           Text(
-            'Quick choices',
+            'Egg quantity',
             style: TextStyle(fontSize: 13, color: Colors.grey.shade500),
           ),
           const SizedBox(height: 10),
-          Row(
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
             children: [
-              Expanded(
-                child: _QuantityChoice(
-                  label: '${SupabaseService.minBatchSize} eggs',
-                  isSelected:
-                      !_customMode && _eggCount == SupabaseService.minBatchSize,
-                  onTap: () => _selectQuickChoice(SupabaseService.minBatchSize),
-                ),
+              _buildQuantityChoice(
+                label: 'Maximum (${SupabaseService.maxCapacity} eggs)',
+                isSelected: !_customMode,
+                onSelected: _selectMaximum,
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: _QuantityChoice(
-                  label: '${SupabaseService.maxCapacity} eggs',
-                  isSelected:
-                      !_customMode && _eggCount == SupabaseService.maxCapacity,
-                  onTap: () => _selectQuickChoice(SupabaseService.maxCapacity),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: _QuantityChoice(
-                  label: 'Custom',
-                  isSelected: _customMode,
-                  onTap: _selectCustomChoice,
-                ),
+              _buildQuantityChoice(
+                label: 'Custom',
+                isSelected: _customMode,
+                onSelected: _selectCustomChoice,
               ),
             ],
           ),
-          const SizedBox(height: 24),
-
-          // Egg counter with +/− buttons, held inside the capacity.
-          Center(
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: Colors.grey.shade100),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.04),
-                    blurRadius: 8,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  _CounterButton(
-                    icon: Icons.remove,
-                    onTap: _eggCount > SupabaseService.minBatchSize
-                        ? () => _stepEggCount(-1)
-                        : null,
-                  ),
-                  SizedBox(
-                    width: 80,
-                    child: Text(
-                      // An emptied custom field shows a dash instead of a
-                      // zero, so "0 eggs" can never appear on this screen.
-                      _eggCount > 0 ? '$_eggCount' : '\u2013',
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        fontSize: 32,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.black87,
-                      ),
-                    ),
-                  ),
-                  _CounterButton(
-                    icon: Icons.add,
-                    onTap: _eggCount < SupabaseService.maxCapacity
-                        ? () => _stepEggCount(1)
-                        : null,
-                  ),
-                ],
-              ),
-            ),
-          ),
           const SizedBox(height: 8),
-          Center(
-            child: Text(
-              'eggs',
-              style: TextStyle(fontSize: 14, color: Colors.grey.shade500),
-            ),
-          ),
 
-          // Custom amount: only shown for the Custom quick choice.
+          // Custom amount: only shown for the Custom choice.
           if (_customMode) _buildCustomQuantity(),
 
           const SizedBox(height: 16),
@@ -643,6 +532,34 @@ class _IncubationSetupScreenState extends State<IncubationSetupScreen> {
           const SizedBox(height: 8),
         ],
       ),
+    );
+  }
+
+  // One selectable quantity choice (ChoiceChip keeps the selected state and
+  // accessibility semantics obvious).
+  Widget _buildQuantityChoice({
+    required String label,
+    required bool isSelected,
+    required VoidCallback onSelected,
+  }) {
+    return ChoiceChip(
+      label: Text(label),
+      selected: isSelected,
+      onSelected: (_) => onSelected(),
+      showCheckmark: false,
+      selectedColor: const Color(0xFFFDF3EC),
+      backgroundColor: Colors.white,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      labelStyle: TextStyle(
+        fontSize: 15,
+        fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+        color: isSelected ? AppColors.primaryDarkPressed : Colors.black87,
+      ),
+      side: BorderSide(
+        color: isSelected ? const Color(0xFFE8752A) : Colors.grey.shade200,
+        width: isSelected ? 2 : 1,
+      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
     );
   }
 
@@ -737,79 +654,6 @@ class _IncubationSetupScreenState extends State<IncubationSetupScreen> {
           ),
         );
       }),
-    );
-  }
-}
-
-// ── Large counter +/- button ──
-
-class _CounterButton extends StatelessWidget {
-  final IconData icon;
-  final VoidCallback? onTap;
-
-  const _CounterButton({required this.icon, this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: 56,
-        height: 56,
-        decoration: BoxDecoration(
-          color: onTap != null
-              ? const Color(0xFFE8752A).withValues(alpha: 0.1)
-              : Colors.grey.shade100,
-          borderRadius: BorderRadius.circular(14),
-        ),
-        child: Icon(
-          icon,
-          size: 28,
-          color: onTap != null ? const Color(0xFFE8752A) : Colors.grey.shade400,
-        ),
-      ),
-    );
-  }
-}
-
-// ── Quick quantity choice (6 eggs / 12 eggs / Custom) ──
-
-class _QuantityChoice extends StatelessWidget {
-  final String label;
-  final bool isSelected;
-  final VoidCallback onTap;
-
-  const _QuantityChoice({
-    required this.label,
-    required this.isSelected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        height: 48,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: isSelected ? const Color(0xFFFDF3EC) : Colors.white,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: isSelected ? const Color(0xFFE8752A) : Colors.grey.shade200,
-            width: isSelected ? 2 : 1,
-          ),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 15,
-            fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-            color: isSelected ? AppColors.primaryDarkPressed : Colors.black87,
-          ),
-        ),
-      ),
     );
   }
 }

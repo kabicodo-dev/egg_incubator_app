@@ -118,27 +118,25 @@ class SupabaseService {
 
   // ── Incubation Sessions ──
 
-  /// Minimum supported batch size of the SmartHatch incubator.
-  static const int minBatchSize = 6;
+  /// Smallest batch the SmartHatch incubator accepts: one egg.
+  static const int minBatchSize = 1;
 
-  /// Maximum number of eggs the SmartHatch incubator can hold.
-  static const int maxCapacity = 12;
+  /// Maximum number of eggs the SmartHatch incubator can hold (owner-set
+  /// capacity, 2026-12-08).
+  static const int maxCapacity = 60;
 
   /// Egg quantity rule shared by the setup screen and [createSession].
   ///
   /// Returns a farmer-friendly message when [quantity] cannot be used to
   /// start an incubation, or `null` when it is valid.
   ///
-  /// SmartHatch holds 6 to 12 eggs, so every amount below [minBatchSize]
-  /// (zero included) or above [maxCapacity] is rejected.
+  /// SmartHatch holds 1 to 60 eggs, so zero, negative amounts and anything
+  /// above [maxCapacity] are rejected. The message always names the allowed
+  /// range.
   static String? eggQuantityError(int quantity) {
-    if (quantity < minBatchSize) {
-      return 'Please choose at least $minBatchSize eggs. '
-          'SmartHatch incubates $minBatchSize to $maxCapacity eggs at a time.';
-    }
-    if (quantity > maxCapacity) {
-      return 'Please choose no more than $maxCapacity eggs. '
-          'SmartHatch holds $minBatchSize to $maxCapacity eggs at a time.';
+    if (quantity < minBatchSize || quantity > maxCapacity) {
+      return 'Please enter a whole number from $minBatchSize to $maxCapacity '
+          'eggs.';
     }
     return null;
   }
@@ -149,7 +147,7 @@ class SupabaseService {
     required int eggQuantity,
     double? temperature,
   }) async {
-    // Never store an unusable quantity (outside 6-12 eggs) in
+    // Never store an unusable quantity (outside 1-60 eggs) in
     // incubator_sessions.egg_quantity.
     final quantityError = eggQuantityError(eggQuantity);
     if (quantityError != null) throw EggQuantityException(quantityError);
