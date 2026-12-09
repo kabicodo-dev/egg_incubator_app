@@ -10,7 +10,10 @@ import 'package:egg_incubator_app/services/supabase_service.dart';
 import 'package:egg_incubator_app/screens/profile/account_settings_screen.dart';
 import 'package:egg_incubator_app/screens/profile/edit_profile_screen.dart';
 import 'package:egg_incubator_app/screens/shared_access/notifications_screen.dart';
+import 'package:egg_incubator_app/screens/shared_access/incubation_access_screen.dart';
+import 'package:egg_incubator_app/screens/shared_access/shared_access_contract.dart';
 import 'package:egg_incubator_app/screens/shared_access/shared_access_controller.dart';
+import 'package:egg_incubator_app/services/account_auth_service.dart';
 import 'package:egg_incubator_app/services/shared_incubation_access_service.dart';
 import 'package:egg_incubator_app/widgets/common/section_label.dart';
 import '../../models/farmer_notice.dart';
@@ -24,10 +27,22 @@ import '../shared_access/invitations_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   /// Optional service override, used by widget tests.
-  const ProfileScreen({super.key, this.service, this.workspaceReader});
+  const ProfileScreen({
+    super.key,
+    this.service,
+    this.workspaceReader,
+    this.accessApi,
+    this.currentUserId,
+  });
 
   final SupabaseService? service;
   final SharedWorkspaceReader? workspaceReader;
+
+  /// Owner-side shared-access port override, used by widget tests.
+  final SharedAccessApi? accessApi;
+
+  /// Signed-in account id override, used by widget tests.
+  final String? currentUserId;
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
@@ -44,6 +59,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
   SharedIncubationAccessService? _sharedService;
   SharedAccessController? _sharedController;
 
+  /// Batches this account owns, as far as the last read could tell. Kept so
+  /// the "Invite a monitor" entry hides itself when there is nothing to share.
+  List<Map<String, dynamic>>? _inviteBatches;
+  bool _inviteBatchesKnown = false;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -52,6 +72,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     _workspace = widget.workspaceReader ?? sharedWorkspaceReaderFor(context);
     _service = widget.service ?? SupabaseService(client: _workspace?.client);
     _displayName = _service.getDisplayName() ?? _fallbackName;
+    _loadInviteBatches();
   }
 
   @override
@@ -192,6 +213,163 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
+  /// The signed-in Supabase/Auth account id, if the app can see one.
+  String? _accountId() {
+    final injected = widget.currentUserId;
+    if (injected != null) return injected;
+    return switch (AccountSessionScope.maybeOf(context)) {
+      AccountSessionIdentity identity => identity.accountIdentity,
+      _ => null,
+    };
+  }
+
+  /// The owner-side access port. Tests inject it; production resolves the
+  /// signed-in Supabase client exactly like the other shared-access entries.
+  SharedAccessApi? _inviteApi() => widget.accessApi ?? _sharedAccessApi();
+
+  /// Keeps batches this account owns. `getSessions()` already scopes rows by
+  /// server RLS/roles; when the row carries no `owner_user_id` this fallback
+  /// treats those scoped rows as owned so a missing column cannot hide the
+  /// entry. A row that says it is monitor-shared is never offered here.
+  bool _ownsBatch(Map<String, dynamic> batch, String? accountId) {
+    final role = batch['_access_role'];
+    if (role is String && role.isNotEmpty) return role == 'owner';
+    final owner = batch['owner_user_id'];
+    if (owner is String && owner.trim().isNotEmpty) {
+      return accountId != null && owner == accountId;
+    }
+    return true;
+  }
+
+  Future<List<Map<String, dynamic>>> _loadInviteCandidates() async {
+    final accountId = _accountId();
+    final sessions = await _service.getSessions();
+    return [
+      for (final batch in sessions)
+        if (_ownsBatch(batch, accountId)) batch,
+    ];
+  }
+
+  Future<void> _loadInviteBatches() async {
+    try {
+      final batches = await _loadInviteCandidates();
+      if (!mounted) return;
+      setState(() {
+        _inviteBatches = batches;
+        _inviteBatchesKnown = true;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _inviteBatches = null;
+        _inviteBatchesKnown = false;
+      });
+    }
+  }
+
+  String _batchLabelFor(Map<String, dynamic> batch) {
+    final species = batch['egg_type'];
+    final id = batch['id'];
+    final label = 'Batch #$id';
+    return species is String && species.trim().isNotEmpty
+        ? '${species.trim()} \u2022 $label'
+        : label;
+  }
+
+  Future<void> _openAccessFor(
+    Map<String, dynamic> batch,
+    SharedAccessApi api,
+  ) async {
+    final id = batch['id'];
+    if (id is! int) return;
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => IncubationAccessScreen(
+          controller: api,
+          sessionId: id,
+          batchLabel: _batchLabelFor(batch),
+          currentUserId: _accountId(),
+        ),
+      ),
+    );
+  }
+
+  Future<Map<String, dynamic>?> _chooseBatch(
+    List<Map<String, dynamic>> batches,
+  ) {
+    return showModalBottomSheet<Map<String, dynamic>>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(20, 20, 20, 8),
+              child: Text(
+                'Choose a batch to share',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+              ),
+            ),
+            Flexible(
+              child: ListView(
+                shrinkWrap: true,
+                children: [
+                  for (final batch in batches)
+                    ListTile(
+                      key: Key('profile-invite-choose-${batch['id']}'),
+                      leading: const Icon(
+                        Icons.egg_outlined,
+                        color: Color(0xFFE8752A),
+                      ),
+                      title: Text(_batchLabelFor(batch)),
+                      subtitle: Text(batch['status'] as String? ?? ''),
+                      onTap: () => Navigator.pop(sheetContext, batch),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openInviteMonitor() async {
+    final api = _inviteApi();
+    if (api == null) {
+      _showSharedAccessUnavailable();
+      return;
+    }
+
+    List<Map<String, dynamic>> batches;
+    try {
+      batches = await _loadInviteCandidates();
+    } catch (_) {
+      if (mounted) _showSharedAccessUnavailable();
+      return;
+    }
+    if (!mounted) return;
+
+    setState(() {
+      _inviteBatches = batches;
+      _inviteBatchesKnown = true;
+    });
+    if (batches.isEmpty) return;
+
+    if (batches.length == 1) {
+      await _openAccessFor(batches.first, api);
+      return;
+    }
+
+    final chosen = await _chooseBatch(batches);
+    if (chosen == null || !mounted) return;
+    await _openAccessFor(chosen, api);
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -272,6 +450,27 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       subtitle: 'Invite someone to monitor this incubation',
                       onTap: _openSharedAccess,
                     ),
+                    if (_inviteBatchesKnown &&
+                        (_inviteBatches?.isEmpty ?? true))
+                      const Padding(
+                        key: Key('profile-invite-monitor-empty'),
+                        padding: EdgeInsets.fromLTRB(4, 0, 4, 10),
+                        child: Text(
+                          'No batch to share yet',
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: Colors.black54,
+                          ),
+                        ),
+                      )
+                    else
+                      ProfileOption(
+                        key: const Key('profile-invite-monitor'),
+                        icon: Icons.person_add_alt_1_outlined,
+                        title: 'Invite a monitor',
+                        subtitle: 'Share one of your batches with a monitor',
+                        onTap: _openInviteMonitor,
+                      ),
                     const SizedBox(height: 16),
                     const SectionLabel(text: 'SETTINGS'),
                     const SizedBox(height: 10),

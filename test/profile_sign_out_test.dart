@@ -82,7 +82,8 @@ void main() {
       expect(find.byType(AccountSignOutButton), findsOneWidget);
       expect(find.text('Sign out').hitTestable(), findsNothing);
       final options = find.byType(ProfileOption);
-      expect(options, findsNWidgets(11));
+      // 11 original options plus the new "Invite a monitor" entry.
+      expect(options, findsNWidgets(12));
       for (final option in options.evaluate()) {
         expect(
           tester.getBottomLeft(find.byWidget(option.widget)).dy,

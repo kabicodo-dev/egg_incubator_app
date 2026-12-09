@@ -10,6 +10,14 @@ import 'package:egg_incubator_app/utils/hatchability.dart';
 import 'package:egg_incubator_app/widgets/common/detail_rows.dart';
 import 'package:egg_incubator_app/widgets/common/section_label.dart';
 import 'package:egg_incubator_app/widgets/species_illustration.dart';
+import 'package:egg_incubator_app/screens/shared_access/incubation_access_screen.dart';
+import 'package:egg_incubator_app/screens/shared_access/shared_access_contract.dart';
+import 'package:egg_incubator_app/screens/shared_access/shared_access_controller.dart';
+import 'package:egg_incubator_app/services/account_auth_service.dart';
+import 'package:egg_incubator_app/services/shared_incubation_access_service.dart';
+import 'package:egg_incubator_app/services/shared_workspace_service.dart';
+import 'package:egg_incubator_app/services/shared_workspace_binding.dart';
+import '../startup/auth_gate.dart';
 import '../../models/farmer_notice.dart';
 import '../../widgets/common/farmer_notice_card.dart';
 
@@ -19,21 +27,51 @@ import '../../widgets/common/farmer_notice_card.dart';
 
 class BatchDetailsScreen extends StatefulWidget {
   final BatchData batch;
-  const BatchDetailsScreen({super.key, required this.batch});
+
+  /// Optional overrides, used by widget tests.
+  const BatchDetailsScreen({
+    super.key,
+    required this.batch,
+    this.service,
+    this.accessApi,
+    this.currentUserId,
+  });
+
+  final SupabaseService? service;
+  final SharedAccessApi? accessApi;
+  final String? currentUserId;
 
   @override
   State<BatchDetailsScreen> createState() => _BatchDetailsScreenState();
 }
 
 class _BatchDetailsScreenState extends State<BatchDetailsScreen> {
+  late final SupabaseService _service;
   Map<String, dynamic>? _reading;
   SpeciesData? _preset;
   bool _isOwner = false;
 
+  /// Owner/user/monitor role for this batch, or null when the read could not
+  /// establish one. Only an explicit 'monitor' hides the invite entry.
+  String? _accessRole;
+
+  SharedWorkspaceReader? _ownedWorkspaceReader;
+  SharedAccessApi? _inviteApi;
+  FarmerNotice? _inviteNotice;
+
   @override
   void initState() {
     super.initState();
+    _service = widget.service ?? SupabaseService();
     _loadLiveData();
+  }
+
+  @override
+  void dispose() {
+    if (widget.accessApi == null) {
+      _ownedWorkspaceReader?.dispose();
+    }
+    super.dispose();
   }
 
   /// Loads the latest sensor reading and the preset for this batch's species.
@@ -42,10 +80,20 @@ class _BatchDetailsScreenState extends State<BatchDetailsScreen> {
     // Closed records have no owner actions and need no current-state reads.
     if (_isCompleted) return;
     try {
-      final row = await SupabaseService().getSessionById(widget.batch.id as int);
-      if (mounted) setState(() => _isOwner = row?['_access_role'] == 'owner');
+      final row = await _service.getSessionById(widget.batch.id as int);
+      if (mounted) {
+        setState(() {
+          _isOwner = row?['_access_role'] == 'owner';
+          _accessRole = row?['_access_role'] as String?;
+        });
+      }
     } catch (_) {
-      if (mounted) setState(() => _isOwner = false);
+      if (mounted) {
+        setState(() {
+          _isOwner = false;
+          _accessRole = null;
+        });
+      }
     }
     // A completed record is historical: do not query today's sensors or presets
     // and present them as measurements/settings from this finished batch.
@@ -53,13 +101,13 @@ class _BatchDetailsScreenState extends State<BatchDetailsScreen> {
     SpeciesData? preset;
 
     try {
-      reading = await SupabaseService().getLatestReading();
+      reading = await _service.getLatestReading();
     } catch (_) {
       reading = null;
     }
 
     try {
-      final presets = await SupabaseService().getPresets();
+      final presets = await _service.getPresets();
       for (final p in presets) {
         if (p['egg_type'] == widget.batch.species) {
           preset = SpeciesData.fromPreset(p);
@@ -107,6 +155,74 @@ class _BatchDetailsScreenState extends State<BatchDetailsScreen> {
     if (!_isOwner) return;
     final done = await showFinishBatchDialog(context, session: _sessionRow);
     if (done && mounted) Navigator.pop(context, true);
+  }
+
+  /// True unless the read explicitly established a monitor-only batch. An
+  /// unknown role still shows the entry: History only opens batches this
+  /// account can already read, and hiding it was the reported defect.
+  bool get _canInviteMonitor {
+    if (widget.batch.id is! int) return false;
+    return _accessRole != 'monitor';
+  }
+
+  String? _accountId() {
+    final injected = widget.currentUserId;
+    if (injected != null) return injected;
+    return switch (AccountSessionScope.maybeOf(context)) {
+      AccountSessionIdentity identity => identity.accountIdentity,
+      _ => null,
+    };
+  }
+
+  /// Existing owner-side access port. Tests inject it; production reuses the
+  /// signed-in client exactly like the other shared-access screens.
+  SharedAccessApi? _sharedAccessApi() {
+    final injected = widget.accessApi;
+    if (injected != null) return injected;
+    if (_inviteApi != null) return _inviteApi;
+    try {
+      final reader = sharedWorkspaceReaderFor(context);
+      if (reader == null) return null;
+      _ownedWorkspaceReader = reader;
+      return _inviteApi = SharedAccessController(
+        SharedIncubationAccessService(
+          reader.client,
+          auth: AccountSessionScope.maybeOf(context),
+        ),
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _inviteMonitor() async {
+    final id = widget.batch.id;
+    if (id is! int) return;
+    final api = _sharedAccessApi();
+    if (api == null) {
+      setState(
+        () => _inviteNotice = const FarmerNotice(
+          title: 'Shared access is unavailable',
+          message: 'Sign in to SmartHatch and check your connection, '
+              'then try again.',
+          tone: FarmerNoticeTone.error,
+        ),
+      );
+      return;
+    }
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => IncubationAccessScreen(
+          controller: api,
+          sessionId: id,
+          batchLabel: widget.batch.species.trim().isEmpty
+              ? widget.batch.batchNumber
+              : '${widget.batch.species} \u2022 ${widget.batch.batchNumber}',
+          currentUserId: _accountId(),
+        ),
+      ),
+    );
   }
 
   double? _liveValue(List<String> keys) {
@@ -167,6 +283,10 @@ class _BatchDetailsScreenState extends State<BatchDetailsScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            if (_inviteNotice != null) ...[
+              FarmerNoticeCard(notice: _inviteNotice!),
+              const SizedBox(height: 20),
+            ],
             Center(
               // Quail batch → quail illustration, etc.; species presets
               // without a preset (e.g. 'Goose') resolve to the same
@@ -393,6 +513,24 @@ class _BatchDetailsScreenState extends State<BatchDetailsScreen> {
               const SizedBox(height: 20),
             ],
             const SizedBox(height: 24),
+            if (_canInviteMonitor) ...[
+              SizedBox(
+                width: double.infinity,
+                child: TextButton.icon(
+                  key: const Key('batch-details-invite-monitor'),
+                  onPressed: _inviteMonitor,
+                  icon: const Icon(Icons.person_add_alt_1_outlined, size: 20),
+                  label: const Text(
+                    'Invite a monitor',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+            ],
             SizedBox(
               width: double.infinity,
               height: 54,
