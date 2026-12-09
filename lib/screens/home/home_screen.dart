@@ -3,7 +3,9 @@ import '../../models/shared_session_id.dart';
 import '../../navigation/incubation_routes.dart';
 import '../../services/shared_workspace_service.dart';
 import '../../services/shared_workspace_binding.dart';
+import '../../services/shared_workspace_request_guard.dart';
 import '../shared_access/shared_session_screen.dart';
+import '../shared_access/shared_access_contract.dart';
 import '../../models/farmer_notice.dart';
 import '../../widgets/common/farmer_notice_card.dart';
 import 'package:egg_incubator_app/navigation/main_navigation.dart';
@@ -37,9 +39,11 @@ class HomeScreen extends StatefulWidget {
     this.notice,
     this.service,
     this.workspaceReader,
+    this.sharedAccessApi,
   });
   final SupabaseService? service;
   final SharedWorkspaceReader? workspaceReader;
+  final SharedAccessApi? sharedAccessApi;
   final FarmerNotice? notice;
 
   final InterruptionInspectionController? inspectionController;
@@ -54,6 +58,8 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _loading = true;
   bool _tabActive = true;
   FarmerNotice? _loadError;
+  FarmerNotice? _fallbackNotice;
+  SupabaseService? _fallbackService;
   final Map<Object, String> _roles = {};
   SharedWorkspaceReader? _workspaceReader;
   bool _initialized = false;
@@ -110,9 +116,13 @@ class _HomeScreenState extends State<HomeScreen> {
           : <Map<String, dynamic>>[];
       if (mounted && request == _request) {
         setState(() {
-          _batches = workspace == null
-              ? sessions.map(BatchData.fromSession).toList()
-              : workspace.sessions.map(BatchData.fromShared).toList();
+          // Display only: "Batch #1" for this account's oldest batch, derived
+          // from the list loaded here. The stored id is never changed.
+          _batches = BatchData.numberedForDisplay(
+            workspace == null
+                ? sessions.map(BatchData.fromSession).toList()
+                : workspace.sessions.map(BatchData.fromShared).toList(),
+          );
           _roles
             ..clear()
             ..addEntries(
@@ -126,14 +136,20 @@ class _HomeScreenState extends State<HomeScreen> {
             );
           _loading = false;
           _loadError = null;
+          _fallbackNotice = null;
+          _fallbackService = null;
         });
       }
+    } on WorkspaceRpcMissing {
+      await _loadFallbackSessions(request);
     } catch (_) {
       if (mounted && request == _request) {
         setState(() {
           _loading = false;
           _batches = [];
           _roles.clear();
+          _fallbackNotice = null;
+          _fallbackService = null;
           _loadError = const FarmerNotice(
             title: 'Batch records could not be loaded',
             message:
@@ -145,14 +161,116 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  Widget _details(BatchData batch) => batch.id is SharedSessionId
-      ? SharedSessionScreen(
-          id: batch.id as SharedSessionId,
-          reader: _workspaceReader!,
-        )
-      : batch.status == 'Active'
-      ? activeIncubationScreenForBatch(batch, service: widget.service)
-      : BatchDetailsScreen(batch: batch);
+  /// Narrow recovery: only an absent shared-workspace RPC reads the same
+  /// account-scoped session rows through the legacy service on the same client.
+  /// Owned batches and batches shared with this account as a monitor are both
+  /// kept; nothing extra is fetched and the server still scopes every row.
+  Future<void> _loadFallbackSessions(int request) async {
+    try {
+      final reader = _workspaceReader;
+      if (reader == null) throw StateError('Account scope required');
+      // Bind the legacy read to the same client the guarded reader uses.
+      final service = widget.service ?? SupabaseService(client: reader.client);
+      final sessions = await service.getSessions();
+      final batches = _fallbackBatches(sessions);
+      if (mounted && request == _request) {
+        setState(() {
+          _batches = batches;
+          _roles
+            ..clear()
+            ..addEntries(
+              sessions.map(
+                (s) => MapEntry<Object, String>(
+                  s['id'] as int,
+                  s['_access_role'] as String? ?? 'owner',
+                ),
+              ),
+            );
+          _loading = false;
+          _loadError = null;
+          _fallbackService = service;
+          _fallbackNotice = const FarmerNotice(
+            title: 'Shared workspace unavailable',
+            message:
+                'Showing your batches and incubations shared with you. '
+                'A shared incubation opens the monitor view until the backend '
+                'workspace summary is available.',
+            tone: FarmerNoticeTone.information,
+          );
+        });
+      }
+    } catch (_) {
+      if (mounted && request == _request) {
+        setState(() {
+          _loading = false;
+          _batches = [];
+          _roles.clear();
+          _fallbackNotice = null;
+          _fallbackService = null;
+          _loadError = const FarmerNotice(
+            title: 'Batch records could not be loaded',
+            message:
+                'The app could not retrieve your saved batches. Check your internet connection and reopen Home. Incubator operation is not confirmed by this screen.',
+            tone: FarmerNoticeTone.error,
+          );
+        });
+      }
+    }
+  }
+
+  /// Owned rows keep the derived "Batch #N" label. A shared/monitor row never
+  /// reuses the owner's numbering: it keeps its exact session label, which is
+  /// also the identity its monitor view opens.
+  static List<BatchData> _fallbackBatches(List<Map<String, dynamic>> sessions) {
+    final owned = sessions
+        .where((s) => (s['_access_role'] as String? ?? 'owner') != 'monitor')
+        .map(BatchData.fromSession)
+        .toList();
+    final labels = <int, String>{
+      for (final batch in BatchData.numberedForDisplay(owned))
+        batch.id as int: batch.batchNumber,
+    };
+    final batches = <BatchData>[];
+    for (final session in sessions) {
+      final batch = BatchData.fromSession(session);
+      final monitor =
+          (session['_access_role'] as String? ?? 'owner') == 'monitor';
+      batches.add(
+        monitor
+            ? batch
+            : batch.withBatchNumber(
+                labels[batch.id as int] ?? batch.batchNumber,
+              ),
+      );
+    }
+    return batches;
+  }
+
+  Widget _details(BatchData batch) {
+    // Owned rows reached through the narrow fallback use the legacy route,
+    // bound to the same Supabase client the workspace reader already holds.
+    final service = widget.service ?? _fallbackService;
+    if (batch.id is SharedSessionId) {
+      return SharedSessionScreen(
+        id: batch.id as SharedSessionId,
+        reader: _workspaceReader!,
+      );
+    }
+    // A batch shared with this account as a monitor is never an owner route and
+    // is never "unavailable" while its row is listed: open the existing
+    // read-only monitor view with the exact session id.
+    if (_roles[batch.id] == 'monitor') {
+      return MonitorIncubationRoute(
+        sessionId: batch.id,
+        eggQuantity: batch.eggsTotal,
+        status: batch.status,
+        api: widget.sharedAccessApi,
+      );
+    }
+    return batch.status == 'Active'
+        ? activeIncubationScreenForBatch(batch, service: service)
+        : BatchDetailsScreen(batch: batch);
+  }
 
   /// Home's primary full-width pill in the readable dark orange with white
   /// AA-contrast labels. The label is flexible, so the button can never
@@ -270,6 +388,10 @@ class _HomeScreenState extends State<HomeScreen> {
                 FarmerNoticeCard(notice: _loadError!),
                 const SizedBox(height: 20),
               ],
+              if (_fallbackNotice != null) ...[
+                FarmerNoticeCard(notice: _fallbackNotice!),
+                const SizedBox(height: 20),
+              ],
 
               // Primary action: a full-width pill in the readable dark orange
               // with white AA-contrast labels. The label is flexible, so the
@@ -370,6 +492,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       builder: (_) => HistoryScreen(
                         workspaceReader: _workspaceReader,
                         service: widget.service,
+                        sharedAccessApi: widget.sharedAccessApi,
                       ),
                     ),
                   );
@@ -381,6 +504,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       builder: (_) => HistoryScreen(
                         workspaceReader: _workspaceReader,
                         service: widget.service,
+                        sharedAccessApi: widget.sharedAccessApi,
                       ),
                     ),
                   );

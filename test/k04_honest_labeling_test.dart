@@ -15,6 +15,15 @@ class _ReadOnlyApi extends http.BaseClient {
   int writes = 0;
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    if (request.method == 'POST' &&
+        request.url.path.endsWith('/rpc/latest_reading')) {
+      return http.StreamedResponse(
+        Stream.value(utf8.encode('[]')),
+        200,
+        headers: {'content-type': 'application/json'},
+        request: request,
+      );
+    }
     if (request.method != 'GET') {
       writes++;
       throw StateError('K-04 presentation must not write');

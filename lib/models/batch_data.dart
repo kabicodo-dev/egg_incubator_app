@@ -31,6 +31,67 @@ class BatchData {
     this.appStartDate,
   });
 
+  /// Same batch with a different visible label - the stored identity [id] is
+  /// never changed, renumbered or written back.
+  BatchData withBatchNumber(String batchNumber) => BatchData(
+    id: id,
+    batchNumber: batchNumber,
+    species: species,
+    startDate: startDate,
+    endDate: endDate,
+    eggsTotal: eggsTotal,
+    eggsHatched: eggsHatched,
+    hasRecordedHatchCount: hasRecordedHatchCount,
+    temperature: temperature,
+    status: status,
+    isSuccess: isSuccess,
+    appStartDate: appStartDate,
+  );
+
+  /// Re-labels the batches a screen renders with a per-workspace ordinal so the
+  /// farmer's first batch reads "Batch #1" instead of its database id.
+  ///
+  /// Rule: oldest start date first, ties broken by id ascending, numbered from
+  /// 1. The returned list keeps [batches]' original order, so the caller's
+  /// search/filter/sort view is not rearranged. Only the app's own database
+  /// batches (numeric ids) are renumbered: a shared session keeps its exact
+  /// shared identity label, because its own details screen renders that id and
+  /// the two must stay consistent. Nothing is stored: this is a presentation
+  /// alias derived from the list on screen, and the database id is untouched.
+  static List<BatchData> numberedForDisplay(List<BatchData> batches) {
+    final ordered = batches.where((b) => b.id is int).toList()
+      ..sort(_oldestFirst);
+    if (ordered.isEmpty) return batches;
+    final numbers = <int, int>{
+      for (var i = 0; i < ordered.length; i++) ordered[i].id as int: i + 1,
+    };
+    return [
+      for (final batch in batches)
+        batch.id is int
+            ? batch.withBatchNumber('Batch #${numbers[batch.id as int]}')
+            : batch,
+    ];
+  }
+
+  /// Oldest start date first; a missing/unparseable start date sorts after a
+  /// known one; equal start dates fall back to the id ascending.
+  static int _oldestFirst(BatchData a, BatchData b) {
+    final aStart = DateTime.tryParse(a.startDate);
+    final bStart = DateTime.tryParse(b.startDate);
+    final int byStart;
+    if (aStart != null && bStart != null) {
+      byStart = aStart.compareTo(bStart);
+    } else if (aStart != null) {
+      byStart = -1;
+    } else if (bStart != null) {
+      byStart = 1;
+    } else {
+      byStart = a.startDate.compareTo(b.startDate);
+    }
+    if (byStart != 0) return byStart;
+    return (a.id as int).compareTo(b.id as int);
+  }
+
   factory BatchData.fromShared(SharedWorkspaceSession session) => BatchData(
     id: session.id,
     batchNumber: 'Batch #${session.id.value}',
@@ -55,8 +116,10 @@ class BatchData {
     final eggQty = rawQuantity is int ? rawQuantity : 0;
     final rawHatched = session['eggs_hatched'];
     final hatched = rawHatched is int ? rawHatched : 0;
-    final temp = session['temperature'];
-    final tempStr = temp != null ? '$temp\u00B0C' : 'Unavailable';
+    // `incubator_sessions.temperature` is the TARGET written at Start, never a
+    // measurement. Presenting it as an average reading would claim data the
+    // app does not have, so the fallback mapping always reports unavailable.
+    const tempStr = 'Unavailable';
     final status = session['status'] as String? ?? 'Active';
     final isCompleted = status == 'Completed';
     final formattedStart = startDate.length >= 10

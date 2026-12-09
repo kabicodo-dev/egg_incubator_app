@@ -18,6 +18,12 @@ import 'package:egg_incubator_app/widgets/common/warm_background.dart';
 /// Presentation only: warm branded backdrop, headline hierarchy and rounded
 /// inputs. Every field key, notice, validation path and navigation callback
 /// below is unchanged from the original screen.
+///
+/// This is the single account area for the app: both the ordinary entry and
+/// [adminEntry] render the same full-bleed form without a toolbar, rather than
+/// a separate "Admin sign in" surface. Ordinary mode offers a small "Admin"
+/// link below the account actions; it swaps the same form into the
+/// [adminEntry] wording and back again, so no page is pushed.
 class AccountAccessScreen extends StatefulWidget {
   const AccountAccessScreen({
     super.key,
@@ -42,6 +48,7 @@ class _AccountAccessScreenState extends State<AccountAccessScreen> {
   final _confirmController = TextEditingController();
 
   _AccessMode _mode = _AccessMode.signIn;
+  late bool _adminEntry = widget.adminEntry;
   bool _obscurePassword = true;
   bool _obscureConfirmPassword = true;
   bool _submitting = false;
@@ -61,6 +68,19 @@ class _AccountAccessScreenState extends State<AccountAccessScreen> {
     if (_submitting || mode == _mode) return;
     setState(() {
       _mode = mode;
+      _notice = null;
+      _confirmController.clear();
+    });
+  }
+
+  /// Swaps this same form between the ordinary and admin wording. Admin mode
+  /// stays sign-in-only, mirroring the [AccountAccessScreen.adminEntry] entry,
+  /// so leaving sign-up is handled by the existing mode switch rules.
+  void _setAdminMode(bool admin) {
+    if (_submitting || admin == _adminEntry) return;
+    setState(() {
+      _adminEntry = admin;
+      if (admin) _mode = _AccessMode.signIn;
       _notice = null;
       _confirmController.clear();
     });
@@ -180,14 +200,12 @@ class _AccountAccessScreenState extends State<AccountAccessScreen> {
   @override
   Widget build(BuildContext context) {
     final actionLabel = _isSignUp ? 'Create account' : 'Sign in';
-    // Presentation copy only: the explanatory subtitles below keep their
-    // original, meaning-bearing wording verbatim.
-    final headline = widget.adminEntry
-        ? 'Admin sign in'
-        : _isSignUp
-        ? 'Create your account'
-        : 'Welcome back';
-    final subtitle = widget.adminEntry
+    // One account area for every entry. The admin entry keeps the ordinary
+    // sign-in form; it only notes the owner-assignment limit and stays
+    // sign-in-only. The explanatory subtitles keep their original,
+    // meaning-bearing wording verbatim.
+    final headline = _isSignUp ? 'Create your account' : 'Welcome back';
+    final subtitle = _adminEntry
         ? 'Use the same SmartHatch account as the website. '
               'Administration is limited to incubations assigned '
               'to you as owner; signing in does not grant access.'
@@ -200,18 +218,10 @@ class _AccountAccessScreenState extends State<AccountAccessScreen> {
     // The root entry has no toolbar, so the warm backdrop fills the whole
     // window. Pushed entries get a fixed back row above the scroll area: the
     // control stays visible and form content never scrolls underneath it.
-    final showBack =
-        !widget.adminEntry &&
-        (ModalRoute.of(context)?.impliesAppBarDismissal ?? false);
+    final showBack = ModalRoute.of(context)?.impliesAppBarDismissal ?? false;
 
     return Scaffold(
       backgroundColor: AppColors.peach,
-      appBar: widget.adminEntry
-          ? AppBar(
-              title: const Text('Admin sign in'),
-              backgroundColor: AppColors.cream,
-            )
-          : null,
       body: WarmBackground(
         child: SafeArea(
           child: Column(
@@ -394,7 +404,7 @@ class _AccountAccessScreenState extends State<AccountAccessScreen> {
                                     ),
                             ),
                           ),
-                          if (!widget.adminEntry) ...[
+                          if (!_adminEntry) ...[
                             const SizedBox(height: 8),
                             TextButton(
                               key: const Key('account-switch-mode'),
@@ -416,6 +426,26 @@ class _AccountAccessScreenState extends State<AccountAccessScreen> {
                               ),
                             ),
                           ],
+                          // Small, secondary link that swaps this same form
+                          // into the admin wording; it never pushes a page or
+                          // adds a toolbar.
+                          const SizedBox(height: 8),
+                          TextButton(
+                            key: const Key('account-admin-toggle'),
+                            onPressed: _submitting
+                                ? null
+                                : () => _setAdminMode(!_adminEntry),
+                            style: TextButton.styleFrom(
+                              visualDensity: VisualDensity.compact,
+                              foregroundColor: AppColors.textSecondary,
+                              textStyle: const TextStyle(fontSize: 13),
+                            ),
+                            child: Text(
+                              _adminEntry
+                                  ? 'Not an admin? Sign in normally'
+                                  : 'Admin',
+                            ),
+                          ),
                           const SizedBox(height: 4),
                           TextButton(
                             onPressed: _submitting ? null : _clearSession,

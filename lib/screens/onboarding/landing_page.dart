@@ -9,8 +9,8 @@ import 'package:egg_incubator_app/widgets/common/warm_background.dart';
 /// Public welcome/onboarding flow.
 ///
 /// Presentation only: warm branded backdrop, illustration area, headline
-/// hierarchy and pill action. The slide copy, Skip/Next/Get Started/Admin
-/// entries, page indicator and navigation behaviour are unchanged.
+/// hierarchy and pill action. The slide copy, Skip/Next/Get Started entries,
+/// page indicator and navigation behaviour are unchanged.
 class LandingPage extends StatefulWidget {
   const LandingPage({
     super.key,
@@ -20,6 +20,12 @@ class LandingPage extends StatefulWidget {
 
   /// Production supplies the account gate; public browsing never opens records.
   final WidgetBuilder? workspaceBuilder;
+
+  /// Retained so existing callers keep compiling, but no longer shown here.
+  ///
+  /// Every account entry (farmer and owner administration) now goes through the
+  /// single account area reached from [workspaceBuilder]; a separate "Admin
+  /// sign in" link at the top of onboarding is not rendered.
   final WidgetBuilder? adminWorkspaceBuilder;
 
   @override
@@ -104,15 +110,6 @@ class _LandingPageState extends State<LandingPage> {
                       ),
                     ),
                   ),
-                  if (widget.adminWorkspaceBuilder != null)
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: TextButton(
-                        onPressed: () =>
-                            _openWorkspace(widget.adminWorkspaceBuilder),
-                        child: const Text('Admin sign in'),
-                      ),
-                    ),
 
                   // Page view — the illustration + copy area.
                   SizedBox(

@@ -134,9 +134,11 @@ void main() {
 
     // Everything the card showed before is still there.
     expect(
-      find.descendant(of: card, matching: find.text('Batch #7')),
+      find.descendant(of: card, matching: find.text('Batch #1')),
       findsOneWidget,
     );
+    // The row id is not the farmer-facing number.
+    expect(find.text('Batch #7'), findsNothing);
     expect(
       find.descendant(
         of: card,
@@ -152,9 +154,15 @@ void main() {
       find.descendant(of: card, matching: find.text('0/8 hatched')),
       findsOneWidget,
     );
+    // `incubator_sessions.temperature` is the Start target, never a measured
+    // reading, so the card must not present it as one.
+    expect(
+      find.descendant(of: card, matching: find.text('Unavailable')),
+      findsOneWidget,
+    );
     expect(
       find.descendant(of: card, matching: find.text('37.5\u00B0C')),
-      findsOneWidget,
+      findsNothing,
     );
 
     // The navigation affordance: "View Details" in the readable SmartHatch
@@ -178,14 +186,14 @@ void main() {
     // The card is one tappable surface with a visible ink response, not just
     // a link: a single InkWell covers the whole card.
     expect(
-      find.ancestor(of: find.text('Batch #7'), matching: find.byType(InkWell)),
+      find.ancestor(of: find.text('Batch #1'), matching: find.byType(InkWell)),
       findsOneWidget,
     );
 
     // Screen readers get one labelled button with a tap action. The framework
     // merges the card's texts into that single node, so the label is matched
     // by prefix instead of by exact string.
-    final label = find.bySemanticsLabel(RegExp('^View details for Batch #7'));
+    final label = find.bySemanticsLabel(RegExp('^View details for Batch #1'));
     expect(label, findsOneWidget);
 
     final node = tester.getSemantics(label);
@@ -214,7 +222,7 @@ void main() {
   ) async {
     await showLastBatchCard(tester);
 
-    await tester.tap(find.text('Batch #7'));
+    await tester.tap(find.text('Batch #1'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
 

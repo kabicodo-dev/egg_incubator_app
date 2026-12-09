@@ -152,7 +152,9 @@ void main() {
 
       // The card names the real batch, species, quantity and start date.
       expect(find.text('CURRENT INCUBATION'), findsOneWidget);
-      expect(find.text('Batch #9 \u00B7 Chicken'), findsOneWidget);
+      // The account's only batch is numbered #1, not by its row id.
+      expect(find.text('Batch #1 \u00B7 Chicken'), findsOneWidget);
+      expect(find.text('Batch #9 \u00B7 Chicken'), findsNothing);
       expect(
         find.textContaining('12 eggs \u00B7 Start date unavailable'),
         findsOneWidget,
@@ -181,7 +183,7 @@ void main() {
     api.sessions = [_activeSession()];
     await pumpHome(tester);
 
-    await tester.tap(find.text('Batch #9 \u00B7 Chicken'));
+    await tester.tap(find.text('Batch #1 \u00B7 Chicken'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
@@ -212,7 +214,9 @@ void main() {
     api.sessions = [_activeSession(), _completedSession];
     await pumpHome(tester);
 
-    expect(find.text('Batch #9 \u00B7 Chicken'), findsOneWidget);
+    // Numbered oldest first: the August quail batch is #1, the running
+    // chicken batch started later is #2.
+    expect(find.text('Batch #2 \u00B7 Chicken'), findsOneWidget);
     expect(find.text('View Active Incubation'), findsOneWidget);
 
     await tester.ensureVisible(find.text('View Details'));
@@ -222,7 +226,7 @@ void main() {
 
     // The last-batch card holds the COMPLETED quail batch with its result...
     expect(
-      find.descendant(of: lastCard, matching: find.text('Batch #3')),
+      find.descendant(of: lastCard, matching: find.text('Batch #1')),
       findsOneWidget,
     );
     expect(
@@ -231,7 +235,7 @@ void main() {
     );
     // ...and never the batch that is still incubating.
     expect(
-      find.descendant(of: lastCard, matching: find.text('Batch #9')),
+      find.descendant(of: lastCard, matching: find.text('Batch #2')),
       findsNothing,
     );
   });

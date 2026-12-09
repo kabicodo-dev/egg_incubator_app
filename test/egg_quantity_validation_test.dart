@@ -49,28 +49,32 @@ void main() {
   }
 
   Future<void> openCustomChoice(WidgetTester tester) async {
-    await tester.tap(find.text('Custom'));
+    await tapVisible(tester, find.text('Custom'));
     await tester.pump();
   }
 
+  /// Every rejected amount must show this exact farmer-friendly message.
+  const rangeMessage = 'Please enter a whole number from 1 to 60 eggs.';
+
   // ── The rule itself ──────────────────────────────────────────────────────
   //
-  // SmartHatch: minimum batch size 6 eggs, maximum capacity 12 eggs.
+  // Owner decision (2026-12-08): the SmartHatch incubator holds 60 eggs, and a
+  // batch needs at least one egg, so the accepted range is 1 to 60.
 
-  group('egg quantity rule -6 eggs is the minimum', () {
-    for (final value in [0, 1, 5]) {
+  group('egg quantity rule - below one egg is rejected', () {
+    for (final value in [-1, 0]) {
       test('$value eggs is rejected', () {
         final error = SupabaseService.eggQuantityError(value);
 
         expect(error, isNotNull, reason: '$value eggs must not be allowed');
-        expect(error, contains('6 to 12'), reason: 'farmer-friendly range');
+        expect(error, rangeMessage, reason: 'names the allowed range');
         expect(error, isNot(contains('Exception')), reason: 'no jargon');
       });
     }
   });
 
-  group('egg quantity rule -6 to 12 eggs is accepted', () {
-    for (final value in [6, 7, 8, 9, 10, 11, 12]) {
+  group('egg quantity rule - 1 to 60 eggs is accepted', () {
+    for (final value in [1, 2, 6, 12, 30, 59, 60]) {
       test('$value eggs is accepted', () {
         expect(
           SupabaseService.eggQuantityError(value),
@@ -81,15 +85,20 @@ void main() {
     }
   });
 
-  group('egg quantity rule -above capacity is rejected', () {
-    for (final value in [13, 999]) {
+  group('egg quantity rule - above capacity is rejected', () {
+    for (final value in [61, 999]) {
       test('$value eggs is rejected', () {
         final error = SupabaseService.eggQuantityError(value);
 
-        expect(error, isNotNull, reason: '$value eggs exceeds 12 eggs');
-        expect(error, contains('6 to 12'), reason: 'farmer-friendly range');
+        expect(error, isNotNull, reason: '$value eggs exceeds 60 eggs');
+        expect(error, rangeMessage, reason: 'names the allowed range');
       });
     }
+  });
+
+  test('the public constants match the 60-egg capacity', () {
+    expect(SupabaseService.minBatchSize, 1);
+    expect(SupabaseService.maxCapacity, 60);
   });
 
   test('a saved session keeps its egg quantity for history', () {
@@ -97,124 +106,122 @@ void main() {
       'id': 24,
       'egg_type': 'Chicken',
       'start_date': '2026-09-19T10:00:00',
-      'egg_quantity': 12,
+      'egg_quantity': 60,
       'status': 'Active',
     });
 
-    expect(batch.eggsTotal, 12);
+    expect(batch.eggsTotal, 60);
   });
 
-  // ── Quick choices ────────────────────────────────────────────────────────
+  // ── The two choices ──────────────────────────────────────────────────────
 
   group('quick choices', () {
-    testWidgets('quick choice 6 eggs works', (tester) async {
+    testWidgets('only Maximum and Custom are offered', (tester) async {
       await openQuantityScreen(tester);
 
       expect(find.text('How many eggs?'), findsOneWidget);
-      expect(find.text('6'), findsOneWidget);
-      expect(canContinue(tester), isTrue);
-
-      await tester.tap(find.text('6 eggs'));
-      await tester.pump();
-
-      expect(find.text('6'), findsOneWidget);
-      expect(find.text('5'), findsNothing);
-      expect(canContinue(tester), isTrue);
-    });
-
-    testWidgets('quick choice 12 eggs works', (tester) async {
-      await openQuantityScreen(tester);
-
-      await tester.tap(find.text('12 eggs'));
-      await tester.pump();
-
-      expect(find.text('12'), findsOneWidget);
-      expect(find.text('13'), findsNothing);
-      // The typed entry only appears for Custom.
+      expect(find.text('Maximum (60 eggs)'), findsOneWidget);
+      expect(find.text('Custom'), findsOneWidget);
+      // The old 6/12 presets are gone.
+      expect(find.text('6 eggs'), findsNothing);
+      expect(find.text('12 eggs'), findsNothing);
+      // Maximum is pre-selected and the typed field stays hidden.
+      expect(
+        tester
+            .widget<ChoiceChip>(
+              find.widgetWithText(ChoiceChip, 'Maximum (60 eggs)'),
+            )
+            .selected,
+        isTrue,
+      );
       expect(find.byType(TextField), findsNothing);
       expect(canContinue(tester), isTrue);
     });
 
-    testWidgets('the +/− counter cannot leave 6 to 12', (tester) async {
+    testWidgets('Maximum sets the count to 60', (tester) async {
       await openQuantityScreen(tester);
 
-      // Below the minimum batch size.
-      await tapVisible(tester, find.byIcon(Icons.remove));
+      // Move away to a custom amount first, then choose Maximum again.
+      await openCustomChoice(tester);
+      await tester.enterText(find.byType(TextField), '12');
       await tester.pump();
-      expect(find.text('6'), findsOneWidget);
-      expect(find.text('5'), findsNothing);
-
-      // Above the maximum capacity.
-      for (var i = 0; i < 15; i++) {
-        await tapVisible(tester, find.byIcon(Icons.add));
-        await tester.pump();
-      }
-      expect(find.text('12'), findsWidgets);
-      expect(find.text('13'), findsNothing);
       expect(canContinue(tester), isTrue);
 
-      // Coming back down stops at the minimum too.
-      for (var i = 0; i < 15; i++) {
-        await tapVisible(tester, find.byIcon(Icons.remove));
-        await tester.pump();
-      }
-      expect(find.text('6'), findsWidgets);
-      expect(find.text('5'), findsNothing);
-      expect(canContinue(tester), isTrue);
-    });
-
-    testWidgets('a valid quantity reaches the checklist', (tester) async {
-      await openQuantityScreen(tester);
-
-      await tester.tap(find.text('12 eggs'));
+      await tapVisible(tester, find.text('Maximum (60 eggs)'));
       await tester.pump();
+
+      expect(find.byType(TextField), findsNothing);
+      expect(canContinue(tester), isTrue);
+
       await tapVisible(tester, continueButton());
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
 
       expect(find.text('Incubation Checklist'), findsOneWidget);
-      expect(find.text('12 eggs \u2022 21 days'), findsOneWidget);
+      expect(find.text('60 eggs \u2022 21 days'), findsOneWidget);
     });
   });
 
   // ── Custom choice ────────────────────────────────────────────────────────
 
   group('custom quantity', () {
-    testWidgets('custom 6 eggs works', (tester) async {
+    testWidgets('the field only appears for Custom', (tester) async {
       await openQuantityScreen(tester);
-      await openCustomChoice(tester);
+      expect(find.byType(TextField), findsNothing);
 
+      await openCustomChoice(tester);
       expect(find.byType(TextField), findsOneWidget);
 
-      await tester.enterText(find.byType(TextField), '6');
+      await tapVisible(tester, find.text('Maximum (60 eggs)'));
       await tester.pump();
-
-      expect(find.textContaining('at least 6'), findsNothing);
-      expect(find.textContaining('no more than 12'), findsNothing);
-      expect(canContinue(tester), isTrue);
+      expect(find.byType(TextField), findsNothing);
     });
 
-    testWidgets('custom 12 eggs works', (tester) async {
+    testWidgets('custom 1 egg is accepted', (tester) async {
       await openQuantityScreen(tester);
       await openCustomChoice(tester);
 
-      await tester.enterText(find.byType(TextField), '12');
+      await tester.enterText(find.byType(TextField), '1');
       await tester.pump();
 
-      expect(find.textContaining('no more than 12'), findsNothing);
+      expect(find.text(rangeMessage), findsNothing);
       expect(canContinue(tester), isTrue);
+
+      await tapVisible(tester, continueButton());
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+
+      expect(find.text('Incubation Checklist'), findsOneWidget);
+      expect(find.textContaining('1 eggs \u2022 21 days'), findsOneWidget);
     });
 
-    testWidgets('custom amounts between 6 and 12 work', (tester) async {
+    testWidgets('custom 60 eggs is accepted', (tester) async {
       await openQuantityScreen(tester);
       await openCustomChoice(tester);
 
-      for (final value in ['8', '10', '7']) {
+      await tester.enterText(find.byType(TextField), '60');
+      await tester.pump();
+
+      expect(find.text(rangeMessage), findsNothing);
+      expect(canContinue(tester), isTrue);
+
+      await tapVisible(tester, continueButton());
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+
+      expect(find.text('60 eggs \u2022 21 days'), findsOneWidget);
+    });
+
+    testWidgets('custom amounts inside 1 to 60 work', (tester) async {
+      await openQuantityScreen(tester);
+      await openCustomChoice(tester);
+
+      for (final value in ['2', '30', '59']) {
         await tester.enterText(find.byType(TextField), value);
         await tester.pump();
 
         expect(
-          find.textContaining('eggs. SmartHatch'),
+          find.text(rangeMessage),
           findsNothing,
           reason: '$value eggs is a valid amount',
         );
@@ -222,37 +229,51 @@ void main() {
       }
     });
 
-    testWidgets('custom 5 eggs is rejected', (tester) async {
-      await openQuantityScreen(tester);
-      await openCustomChoice(tester);
-
-      await tester.enterText(find.byType(TextField), '5');
-      await tester.pump();
-
-      expect(find.textContaining('at least 6 eggs'), findsOneWidget);
-      expect(canContinue(tester), isFalse);
-    });
-
-    testWidgets('custom 13 eggs is rejected', (tester) async {
-      await openQuantityScreen(tester);
-      await openCustomChoice(tester);
-
-      await tester.enterText(find.byType(TextField), '13');
-      await tester.pump();
-
-      expect(find.textContaining('no more than 12 eggs'), findsOneWidget);
-      expect(canContinue(tester), isFalse);
-    });
-
-    testWidgets('custom 0 eggs is rejected', (tester) async {
+    testWidgets('custom 0 eggs is rejected with the range message', (
+      tester,
+    ) async {
       await openQuantityScreen(tester);
       await openCustomChoice(tester);
 
       await tester.enterText(find.byType(TextField), '0');
       await tester.pump();
 
-      expect(find.textContaining('at least 6 eggs'), findsOneWidget);
+      expect(find.text(rangeMessage), findsOneWidget);
       expect(canContinue(tester), isFalse);
+    });
+
+    testWidgets('custom 61 eggs is rejected with the range message', (
+      tester,
+    ) async {
+      await openQuantityScreen(tester);
+      await openCustomChoice(tester);
+
+      await tester.enterText(find.byType(TextField), '61');
+      await tester.pump();
+
+      expect(find.text(rangeMessage), findsOneWidget);
+      expect(canContinue(tester), isFalse);
+    });
+
+    testWidgets('the form cannot be submitted with an invalid count', (
+      tester,
+    ) async {
+      await openQuantityScreen(tester);
+      await openCustomChoice(tester);
+
+      await tester.enterText(find.byType(TextField), '61');
+      await tester.pump();
+
+      expect(canContinue(tester), isFalse);
+
+      // Tapping the disabled Continue must not reach the checklist.
+      await tapVisible(tester, continueButton());
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+
+      expect(find.text('How many eggs?'), findsOneWidget);
+      expect(find.text('Incubation Checklist'), findsNothing);
+      expect(find.text(rangeMessage), findsOneWidget);
     });
 
     testWidgets('an emptied custom field is rejected', (tester) async {
@@ -266,73 +287,20 @@ void main() {
       expect(canContinue(tester), isFalse);
     });
 
-    testWidgets('a valid custom amount reaches the checklist', (tester) async {
-      await openQuantityScreen(tester);
-      await openCustomChoice(tester);
-
-      await tester.enterText(find.byType(TextField), '9');
-      await tester.pump();
-      expect(canContinue(tester), isTrue);
-
-      await tapVisible(tester, continueButton());
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 350));
-
-      expect(find.text('Incubation Checklist'), findsOneWidget);
-      expect(find.text('9 eggs \u2022 21 days'), findsOneWidget);
-    });
-
-    testWidgets('the +/− buttons keep the cursor in the custom field', (
+    testWidgets('a typed value is not silently clamped on save', (
       tester,
     ) async {
       await openQuantityScreen(tester);
       await openCustomChoice(tester);
 
-      final field = find.byType(TextField);
-      final controller = tester.widget<TextField>(field).controller!;
-
-      // Type at the end of the field, the way a farmer would.
-      await tester.enterText(field, '10');
-      await tester.pump();
-      expect(controller.selection.baseOffset, controller.text.length);
-
-      // Stepping down rewrites the amount from 10 to 9: the caret follows the
-      // text instead of being dropped and jumping back to position zero.
-      await tapVisible(tester, find.byIcon(Icons.remove));
+      await tester.enterText(find.byType(TextField), '61');
       await tester.pump();
 
-      expect(controller.text, '9');
-      expect(
-        controller.selection.isValid,
-        isTrue,
-        reason: 'the caret must stay in the field',
-      );
-      expect(
-        controller.selection.baseOffset,
-        controller.text.length,
-        reason: 'the caret must follow the text, not reset to position 0',
-      );
-
-      // Stepping back up grows the amount to two digits again.
-      await tapVisible(tester, find.byIcon(Icons.add));
-      await tester.pump();
-
-      expect(controller.text, '10');
-      expect(controller.selection.baseOffset, controller.text.length);
-
-      // An emptied field stays safe: the counter puts a valid amount back,
-      // with a valid caret and the usual 6 to 12 rule applied.
-      await tester.enterText(field, '');
-      await tester.pump();
-      expect(find.text('Please enter the number of eggs.'), findsOneWidget);
-
-      await tapVisible(tester, find.byIcon(Icons.add));
-      await tester.pump();
-
-      expect(controller.text, '6');
-      expect(controller.selection.isValid, isTrue);
-      expect(controller.selection.baseOffset, controller.text.length);
-      expect(canContinue(tester), isTrue);
+      final controller = tester
+          .widget<TextField>(find.byType(TextField))
+          .controller!;
+      expect(controller.text, '61', reason: 'the entry is kept for correction');
+      expect(canContinue(tester), isFalse);
     });
   });
 
@@ -360,7 +328,8 @@ void main() {
     await tester.pump();
 
     expect(find.text('How many eggs?'), findsOneWidget);
-    expect(find.text('6'), findsOneWidget);
+    expect(find.text('Maximum (60 eggs)'), findsOneWidget);
+    expect(find.text('Custom'), findsOneWidget);
     expect(canContinue(tester), isTrue);
   });
 }

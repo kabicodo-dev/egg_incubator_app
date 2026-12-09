@@ -52,12 +52,26 @@ const _completed = <String, dynamic>{
   'status': 'Completed',
 };
 
+bool _isReadOnlyRequest(http.BaseRequest request) =>
+    request.method == 'GET' ||
+    (request.method == 'POST' &&
+        request.url.path.endsWith('/rpc/latest_reading'));
+
 class _ReadOnlyApi extends http.BaseClient {
   List<Map<String, dynamic>> sessions = [];
   final requests = <http.BaseRequest>[];
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
     requests.add(request);
+    if (request.method == 'POST' &&
+        request.url.path.endsWith('/rpc/latest_reading')) {
+      return http.StreamedResponse(
+        Stream.value(utf8.encode('[]')),
+        200,
+        headers: {'content-type': 'application/json'},
+        request: request,
+      );
+    }
     if (request.method != 'GET') throw StateError('No writes allowed');
     var rows = <Map<String, dynamic>>[];
     if (request.url.path.endsWith('incubator_sessions')) {
@@ -182,7 +196,7 @@ void main() {
           AppColors.primaryDark,
         );
         expect(find.textContaining('does not switch off'), findsOneWidget);
-        expect(api.requests.every((r) => r.method == 'GET'), isTrue);
+        expect(api.requests.every(_isReadOnlyRequest), isTrue);
         expect(tester.takeException(), isNull);
       });
     }
@@ -254,7 +268,7 @@ void main() {
         ),
         findsNothing,
       );
-      expect(api.requests.every((r) => r.method == 'GET'), isTrue);
+      expect(api.requests.every(_isReadOnlyRequest), isTrue);
     },
   );
 
@@ -280,12 +294,12 @@ void main() {
         tester,
         IncubationSetupScreen(selectedSpecies: defaultSpeciesList.first),
       );
-      await tester.ensureVisible(find.text('12 eggs'));
-      await tester.tap(find.text('12 eggs'));
+      await tester.ensureVisible(find.text('Maximum (60 eggs)'));
+      await tester.tap(find.text('Maximum (60 eggs)'));
       await tester.ensureVisible(find.text('Continue'));
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
-      expect(find.text('12 eggs • 21 days'), findsOneWidget);
+      expect(find.text('60 eggs • 21 days'), findsOneWidget);
       final tiles = find.byType(CheckboxListTile);
       for (var index = 0; index < 4; index++) {
         await tester.ensureVisible(tiles.at(index));
@@ -330,14 +344,14 @@ void main() {
         find.byType(IncubationChecklistScreen),
       );
       expect(checklist.species.name, 'Duck');
-      expect(checklist.eggCount, 12);
+      expect(checklist.eggCount, 60);
       expect(
         tester
             .widgetList<CheckboxListTile>(find.byType(CheckboxListTile))
             .every((tile) => tile.value == false),
         isTrue,
       );
-      expect(api.requests.every((r) => r.method == 'GET'), isTrue);
+      expect(api.requests.every(_isReadOnlyRequest), isTrue);
       expect(tester.takeException(), isNull);
     },
   );
@@ -369,13 +383,14 @@ void main() {
         scale: 2,
       );
       expect(find.text('6 / 8 eggs hatched'), findsNothing);
-      await tester.ensureVisible(find.text('Batch #90'));
-      await tester.tap(find.text('Batch #90'));
+      // Oldest first: the August completed batch is #1.
+      await tester.ensureVisible(find.text('Batch #1'));
+      await tester.tap(find.text('Batch #1'));
       await tester.pumpAndSettle();
       expect(find.text('6 / 8 eggs hatched'), findsOneWidget);
       expect(find.text('Hatchability: 75.0%'), findsOneWidget);
       expect(find.textContaining('Average'), findsNothing);
-      expect(api.requests.every((r) => r.method == 'GET'), isTrue);
+      expect(api.requests.every(_isReadOnlyRequest), isTrue);
       expect(tester.takeException(), isNull);
     },
   );
@@ -404,7 +419,7 @@ void main() {
               ?.name,
           species.name,
         );
-        expect(api.requests.every((r) => r.method == 'GET'), isTrue);
+        expect(api.requests.every(_isReadOnlyRequest), isTrue);
         expect(tester.takeException(), isNull);
       },
     );

@@ -232,6 +232,13 @@ class _InvitationsScreenState extends State<InvitationsScreen> {
   }
 }
 
+/// True when the invitation payload carried a session summary for its batch.
+///
+/// A null `session` in the discovery payload means the batch row is missing or
+/// withheld; the UI must say so rather than showing a blank or a guessed label.
+bool sharedInvitationHasBatchSummary(IncubationMember item) =>
+    item.batchSpecies != null || item.batchEggQuantity != null;
+
 /// Batch reference plus any summary the invitation payload actually carries.
 String sharedInvitationBatchSummary(IncubationMember item) {
   final id = item.exactSessionId?.value ?? item.sessionId?.toString();
@@ -325,11 +332,11 @@ class _PendingInvitationCard extends StatelessWidget {
                 ? 'Expiry date unavailable'
                 : 'Expires ${_formatDate(item.expiresAt!)}',
           ),
-          if (item.batchEggQuantity == null && item.batchSpecies == null) ...[
+          if (!sharedInvitationHasBatchSummary(item)) ...[
             const SizedBox(height: AppSpacing.xs),
             const _MetaLine(
               icon: Icons.lock_outline,
-              text: 'Batch details appear after you accept.',
+              text: 'Batch details are unavailable for this invitation.',
             ),
           ],
           const SizedBox(height: AppSpacing.md),
@@ -383,6 +390,13 @@ class _AcceptedInvitationCard extends StatelessWidget {
             icon: Icons.check_circle_outline,
             text: 'Monitor access accepted',
           ),
+          if (!sharedInvitationHasBatchSummary(item)) ...[
+            const SizedBox(height: AppSpacing.xs),
+            const _MetaLine(
+              icon: Icons.lock_outline,
+              text: 'Batch details are unavailable for this invitation.',
+            ),
+          ],
           const SizedBox(height: AppSpacing.xs),
           const _MetaLine(
             icon: Icons.visibility_outlined,

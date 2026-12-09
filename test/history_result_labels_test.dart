@@ -199,8 +199,10 @@ void main() {
       expect(find.byType(BatchDetailsScreen), findsOneWidget);
       expect(find.text('Hatched'), findsOneWidget);
       expect(find.text('Hatchability'), findsOneWidget);
-      expect(find.text('Unavailable'), findsNWidgets(2));
-      expect(find.text('36.8°C'), findsOneWidget);
+      expect(find.text('Unavailable'), findsNWidgets(3));
+      // `incubator_sessions.temperature` is the Start target, never a stored
+      // measurement, so details must not present it as one.
+      expect(find.text('36.8°C'), findsNothing);
       expect(api.requests.every((r) => r.method == 'GET'), isTrue);
       expect(tester.takeException(), isNull);
     },
@@ -282,6 +284,47 @@ void main() {
     });
   }
 
+  testWidgets(
+    'a single completed batch reads Batch #1, not its database id',
+    (tester) async {
+      // The owner's real record keeps database id 5; the UI numbers it per
+      // account instead of showing the row id.
+      api.sessions = [Map<String, dynamic>.from(_completedRow)..['id'] = 5];
+      await pumpHistory(tester);
+
+      expect(find.text('Batch #1'), findsOneWidget);
+      expect(find.text('Batch #5'), findsNothing);
+
+      // The details screen stays consistent: same alias, no id label.
+      await tester.ensureVisible(find.text('View details'));
+      await tester.tap(find.text('View details'));
+      await tester.pumpAndSettle();
+      expect(find.byType(BatchDetailsScreen), findsOneWidget);
+      expect(find.text('Batch #1'), findsWidgets);
+      expect(find.text('Batch #5'), findsNothing);
+    },
+  );
+
+  testWidgets('numbering follows start date, so a later batch is #2', (
+    tester,
+  ) async {
+    api.sessions = [
+      // Newest first, as the real descending query returns them.
+      Map<String, dynamic>.from(_completedRow)
+        ..['id'] = 12
+        ..['start_date'] = '2026-10-01T08:00:00'
+        ..['end_date'] = '2026-10-22T08:00:00',
+      Map<String, dynamic>.from(_completedRow)..['id'] = 5,
+    ];
+    await pumpHistory(tester);
+
+    // id 5 started 2026-08-01; id 12 started 2026-10-01.
+    expect(find.text('Batch #1'), findsOneWidget);
+    expect(find.text('Batch #2'), findsOneWidget);
+    expect(find.text('Batch #5'), findsNothing);
+    expect(find.text('Batch #12'), findsNothing);
+  });
+
   testWidgets('active and completed batches stay clearly distinct together', (
     tester,
   ) async {
@@ -290,8 +333,9 @@ void main() {
     await pumpHistory(tester);
 
     expect(find.text('Batch open \u00B7 12 eggs set'), findsOneWidget);
-    await tester.ensureVisible(find.text('Batch #3'));
-    await tester.tap(find.text('Batch #3'));
+    // Oldest first: the August completed batch is #1, the running one #2.
+    await tester.ensureVisible(find.text('Batch #1'));
+    await tester.tap(find.text('Batch #1'));
     await tester.pumpAndSettle();
     expect(find.text('6 / 8 eggs hatched'), findsOneWidget);
     expect(find.text('Hatchability: 75.0%'), findsOneWidget);

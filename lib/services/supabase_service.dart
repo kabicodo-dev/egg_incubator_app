@@ -118,27 +118,25 @@ class SupabaseService {
 
   // ── Incubation Sessions ──
 
-  /// Minimum supported batch size of the SmartHatch incubator.
-  static const int minBatchSize = 6;
+  /// Smallest batch the SmartHatch incubator accepts: one egg.
+  static const int minBatchSize = 1;
 
-  /// Maximum number of eggs the SmartHatch incubator can hold.
-  static const int maxCapacity = 12;
+  /// Maximum number of eggs the SmartHatch incubator can hold (owner-set
+  /// capacity, 2026-12-08).
+  static const int maxCapacity = 60;
 
   /// Egg quantity rule shared by the setup screen and [createSession].
   ///
   /// Returns a farmer-friendly message when [quantity] cannot be used to
   /// start an incubation, or `null` when it is valid.
   ///
-  /// SmartHatch holds 6 to 12 eggs, so every amount below [minBatchSize]
-  /// (zero included) or above [maxCapacity] is rejected.
+  /// SmartHatch holds 1 to 60 eggs, so zero, negative amounts and anything
+  /// above [maxCapacity] are rejected. The message always names the allowed
+  /// range.
   static String? eggQuantityError(int quantity) {
-    if (quantity < minBatchSize) {
-      return 'Please choose at least $minBatchSize eggs. '
-          'SmartHatch incubates $minBatchSize to $maxCapacity eggs at a time.';
-    }
-    if (quantity > maxCapacity) {
-      return 'Please choose no more than $maxCapacity eggs. '
-          'SmartHatch holds $minBatchSize to $maxCapacity eggs at a time.';
+    if (quantity < minBatchSize || quantity > maxCapacity) {
+      return 'Please enter a whole number from $minBatchSize to $maxCapacity '
+          'eggs.';
     }
     return null;
   }
@@ -149,7 +147,7 @@ class SupabaseService {
     required int eggQuantity,
     double? temperature,
   }) async {
-    // Never store an unusable quantity (outside 6-12 eggs) in
+    // Never store an unusable quantity (outside 1-60 eggs) in
     // incubator_sessions.egg_quantity.
     final quantityError = eggQuantityError(eggQuantity);
     if (quantityError != null) throw EggQuantityException(quantityError);
@@ -376,15 +374,14 @@ class SupabaseService {
 
   /// Latest cloud reading for one batch, or null when that batch has none.
   ///
-  /// The query is explicitly scoped to [sessionId]; a global "latest" row is
-  /// never evidence for the incubation being viewed. The database policy is
-  /// not yet batch-scoped, so this client filter is presentation/data
-  /// isolation, not authorization.
+  /// The server-side `latest_reading` RPC is explicitly scoped to [sessionId];
+  /// a global "latest" row is never evidence for the incubation being viewed.
+  /// The RPC is `security invoker`, so the same account/batch RLS scope as the
+  /// previous table read still applies; this client filter is not authorization.
   ///
-  /// Ordering is deterministic: acquisition time (`measured_at`) first, with
-  /// null acquisition times last, then the server receipt time only as the
-  /// fallback/ordering tie-break. A receipt timestamp is never promoted to a
-  /// measurement time.
+  /// The RPC owns the 2-minute freshness classification. It returns
+  /// `freshness_state`, `freshness_reason` and `freshness_checked_at`; the app
+  /// only displays them and must not recalculate the threshold on the phone.
   ///
   /// [sessionId] is optional only for the legacy batch-details caller; without
   /// it no row is returned instead of guessing a global reading.
@@ -398,6 +395,49 @@ class SupabaseService {
       // the reading service or the sensor.
       throw const CloudReadingsSignedOutException();
     }
+    final dynamic response;
+    try {
+      response = await _client.rpc(
+        'latest_reading',
+        params: {'p_session_id': sessionId},
+      );
+    } on PostgrestException catch (e) {
+      // A database that has not yet received the reviewed `latest_reading`
+      // RPC is a known transitional state. Fall back to the same batch-scoped
+      // table read and leave freshness unknown. Every other error (permission,
+      // auth, transport, server) must surface unchanged.
+      if (!_isMissingLatestReadingRpc(e)) rethrow;
+      return _getLatestReadingFromTable(sessionId: sessionId, account: account);
+    }
+    if (currentAccountId != account) throw StateError('Account changed.');
+
+    // PostgREST returns a list for a table-returning RPC and a map for a
+    // single-row/JSON return. Accept either shape without inventing a row.
+    if (response is List) {
+      if (response.isEmpty) return null;
+      final first = response.first;
+      return first is Map ? first.cast<String, dynamic>() : null;
+    }
+    if (response is Map) return response.cast<String, dynamic>();
+    return null;
+  }
+
+  /// True only when the server says the `latest_reading` function does not
+  /// exist yet. Anything else is a real failure and must not be swallowed.
+  bool _isMissingLatestReadingRpc(PostgrestException error) {
+    final message = error.message.toLowerCase();
+    return error.code == 'PGRST202' ||
+        error.code == '404' ||
+        message.contains('could not find the function');
+  }
+
+  /// Transitional fallback for a database that has not received the
+  /// `latest_reading` RPC yet. It keeps the same batch-scoped table read and
+  /// leaves freshness unknown; it never computes the threshold on the phone.
+  Future<Map<String, dynamic>?> _getLatestReadingFromTable({
+    required int sessionId,
+    required String account,
+  }) async {
     final response = await _client
         .from('incubation_sensor_readings')
         .select(

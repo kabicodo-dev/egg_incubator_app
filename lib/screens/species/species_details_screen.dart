@@ -62,6 +62,12 @@ class SpeciesDetailsScreen extends StatelessWidget {
               'Temperature and humidity are settings, not live readings.',
               style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
             ),
+            // Owner-supplied lockdown guidance (2026-12-09). Guidance for the
+            // selected species, not a live reading or controller setting.
+            if (species.hasLockdownGuidance) ...[
+              const SizedBox(height: 20),
+              _LockdownBlock(species: species),
+            ],
             const SizedBox(height: 20),
             const SectionLabel(text: 'ABOUT THIS SPECIES'),
             const SizedBox(height: 8),
@@ -103,6 +109,120 @@ class SpeciesDetailsScreen extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Lockdown guidance for one species. Laid out as stacked label/value pairs so
+/// a long day range, a narrow 320 px screen and the 2.0 font scale all wrap
+/// instead of overflowing a side-by-side row.
+class _LockdownBlock extends StatelessWidget {
+  final SpeciesData species;
+  const _LockdownBlock({required this.species});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.card,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.borderWarm),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const SectionLabel(text: 'LOCKDOWN'),
+          const SizedBox(height: 6),
+          const Text(
+            'Lockdown is the final days before hatch.',
+            style: TextStyle(
+              color: AppColors.textSecondary,
+              fontSize: 12,
+              height: 1.4,
+            ),
+          ),
+          const SizedBox(height: 12),
+          _LockdownFact(
+            label: 'Lockdown starts',
+            value: species.lockdownStartLabel,
+          ),
+          _LockdownFact(
+            label: 'Lockdown temperature',
+            value: species.lockdownTemperature,
+          ),
+          _LockdownFact(
+            label: 'Lockdown humidity',
+            value: species.lockdownHumidity,
+          ),
+          const SizedBox(height: 2),
+          const Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                Icons.pan_tool_alt_outlined,
+                size: 18,
+                color: AppColors.primaryDark,
+              ),
+              SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Stop turning eggs',
+                  style: TextStyle(
+                    color: AppColors.textPrimary,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'Guidance for this species, not a live reading.',
+            style: TextStyle(
+              color: AppColors.textSecondary,
+              fontSize: 12,
+              height: 1.4,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _LockdownFact extends StatelessWidget {
+  final String label;
+  final String value;
+  const _LockdownFact({required this.label, required this.value});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: const TextStyle(
+              color: AppColors.textSecondary,
+              fontSize: 12,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            value,
+            style: const TextStyle(
+              color: AppColors.textPrimary,
+              fontSize: 15,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
       ),
     );
   }

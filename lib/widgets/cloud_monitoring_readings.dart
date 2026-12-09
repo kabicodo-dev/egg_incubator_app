@@ -10,6 +10,12 @@ enum CloudSensorStatus { valid, fault, unavailable, unknown }
 /// Trust in the controller clock that produced `measured_at`.
 enum CloudClockStatus { synced, unsynced, unknown }
 
+/// Server-owned freshness classification for a reading.
+///
+/// This is returned by the `latest_reading` RPC. The app must display it as-is
+/// and must not recalculate the 2-minute threshold from timestamps on the phone.
+enum CloudFreshnessState { fresh, stale, unknown }
+
 /// One batch-scoped cloud sensor report.
 ///
 /// [measuredAt] is the acquisition time stored with the row. [receivedAt] is
@@ -24,6 +30,9 @@ class CloudReadingSnapshot {
     required this.measuredAt,
     required this.receivedAt,
     required this.clockStatus,
+    this.freshnessState = CloudFreshnessState.unknown,
+    this.freshnessReason,
+    this.freshnessCheckedAt,
   });
 
   factory CloudReadingSnapshot.fromRow(Map<String, dynamic> row) {
@@ -35,6 +44,9 @@ class CloudReadingSnapshot {
       measuredAt: _parseUtc(row['measured_at']),
       receivedAt: _parseUtc(row['received_at']),
       clockStatus: _parseClockStatus(row['clock_status']),
+      freshnessState: _parseFreshness(row['freshness_state']),
+      freshnessReason: _asTrimmedString(row['freshness_reason']),
+      freshnessCheckedAt: _parseUtc(row['freshness_checked_at']),
     );
   }
 
@@ -45,6 +57,9 @@ class CloudReadingSnapshot {
   final DateTime? measuredAt;
   final DateTime? receivedAt;
   final CloudClockStatus clockStatus;
+  final CloudFreshnessState freshnessState;
+  final String? freshnessReason;
+  final DateTime? freshnessCheckedAt;
 
   String get temperatureText =>
       _channelText(temperatureStatus, temperatureC, '°C');
@@ -56,6 +71,26 @@ class CloudReadingSnapshot {
     CloudClockStatus.unsynced => 'Clock not synced',
     CloudClockStatus.unknown => 'Clock status unknown',
   };
+
+  String get freshnessLabel => switch (freshnessState) {
+    CloudFreshnessState.fresh => 'Reading fresh',
+    CloudFreshnessState.stale => 'Reading stale',
+    CloudFreshnessState.unknown => 'Freshness unknown',
+  };
+
+  /// Farmer-facing translation of the server's reason code. The app does not
+  /// derive freshness itself; unknown reason codes stay visible as-is.
+  String? get freshnessDetail {
+    final reason = freshnessReason;
+    if (reason == null || reason.isEmpty) return null;
+    return switch (reason) {
+      'older_than_threshold' => 'Outside the allowed freshness window.',
+      'no_measured_at' => 'No measurement time was supplied.',
+      'clock_unsynced' => 'The device clock was not synced.',
+      'future_measured_at' => 'Measurement time is ahead of server time.',
+      _ => 'Reason: $reason',
+    };
+  }
 
   /// Clearly labelled age from the best actual timestamp, without declaring a
   /// freshness threshold. A measurement time is used only while the row says
@@ -114,6 +149,20 @@ class CloudReadingSnapshot {
       'unsynced' => CloudClockStatus.unsynced,
       _ => CloudClockStatus.unknown,
     };
+  }
+
+  static CloudFreshnessState _parseFreshness(Object? value) {
+    return switch ('${value ?? ''}'.trim().toLowerCase()) {
+      'fresh' => CloudFreshnessState.fresh,
+      'stale' => CloudFreshnessState.stale,
+      _ => CloudFreshnessState.unknown,
+    };
+  }
+
+  static String? _asTrimmedString(Object? value) {
+    if (value is! String) return null;
+    final trimmed = value.trim();
+    return trimmed.isEmpty ? null : trimmed;
   }
 
   static DateTime? _parseUtc(Object? value) {
@@ -501,6 +550,8 @@ class _CloudReadingCard extends StatelessWidget {
             valueKey: 'cloud-clock-status',
           ),
           const SizedBox(height: 12),
+          _FreshnessLine(reading: reading),
+          const SizedBox(height: 8),
           Semantics(
             liveRegion: true,
             child: Row(
@@ -522,6 +573,68 @@ class _CloudReadingCard extends StatelessWidget {
                     ),
                   ),
                 ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _FreshnessLine extends StatelessWidget {
+  const _FreshnessLine({required this.reading});
+
+  final CloudReadingSnapshot reading;
+
+  @override
+  Widget build(BuildContext context) {
+    final (icon, color) = switch (reading.freshnessState) {
+      CloudFreshnessState.fresh => (
+        Icons.verified_outlined,
+        AppColors.success,
+      ),
+      CloudFreshnessState.stale => (
+        Icons.warning_amber_outlined,
+        AppColors.warning,
+      ),
+      CloudFreshnessState.unknown => (
+        Icons.help_outline,
+        AppColors.textSecondary,
+      ),
+    };
+    final detail = reading.freshnessDetail;
+    return Semantics(
+      liveRegion: true,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 18, color: color),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  reading.freshnessLabel,
+                  key: const ValueKey('cloud-freshness-state'),
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: color,
+                  ),
+                ),
+                if (detail != null) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    detail,
+                    key: const ValueKey('cloud-freshness-reason'),
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ],
               ],
             ),
           ),

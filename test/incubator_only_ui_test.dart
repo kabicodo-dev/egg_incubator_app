@@ -30,6 +30,11 @@ Map<String, dynamic> _active() => {
   'status': 'Active',
 };
 
+bool _isReadOnlyRequest(http.BaseRequest request) =>
+    request.method == 'GET' ||
+    (request.method == 'POST' &&
+        request.url.path.endsWith('/rpc/latest_reading'));
+
 class _ReadOnlyApi extends http.BaseClient {
   List<Map<String, dynamic>> sessions = [];
   final List<http.BaseRequest> requests = [];
@@ -37,6 +42,15 @@ class _ReadOnlyApi extends http.BaseClient {
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
     requests.add(request);
+    if (request.method == 'POST' &&
+        request.url.path.endsWith('/rpc/latest_reading')) {
+      return http.StreamedResponse(
+        Stream.value(utf8.encode('[]')),
+        200,
+        headers: {'content-type': 'application/json'},
+        request: request,
+      );
+    }
     if (request.method != 'GET') {
       throw StateError('This route audit must not write data');
     }
@@ -113,7 +127,7 @@ void main() {
   });
 
   tearDown(() {
-    expect(api.requests.every((request) => request.method == 'GET'), isTrue);
+    expect(api.requests.every(_isReadOnlyRequest), isTrue);
   });
 
   Future<void> settle(WidgetTester tester) async {
@@ -217,9 +231,11 @@ void main() {
     tester,
   ) async {
     await open(tester, HistoryScreen(service: SupabaseService()));
-    expect(find.text('Batch #41'), findsOneWidget);
-    await tester.ensureVisible(find.text('Batch #41'));
-    await tester.tap(find.text('Batch #41'));
+    // Oldest first: the January completed batch is #1 (row id 41 is not shown).
+    expect(find.text('Batch #1'), findsOneWidget);
+    expect(find.text('Batch #41'), findsNothing);
+    await tester.ensureVisible(find.text('Batch #1'));
+    await tester.tap(find.text('Batch #1'));
     await settle(tester);
     expect(find.text('5 / 8 eggs hatched'), findsOneWidget);
     final details = find.text('View details').last;

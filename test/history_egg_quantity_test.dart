@@ -117,8 +117,11 @@ void main() {
     // The saved amount (egg_quantity = 8) is visible on the batch card.
     // UI-01: this batch is still Active, so the card reads as an ongoing
     // incubation - never as a finished 0% hatch result.
-    expect(find.text('Incubation History'), findsOneWidget);
-    expect(find.text('Batch #7'), findsOneWidget);
+    expect(
+      find.text('View and search your previous batches.'),
+      findsOneWidget,
+    );
+    expect(find.text('Batch #1'), findsOneWidget);
     expect(find.textContaining('Chicken ·'), findsOneWidget);
     expect(find.text('Batch open \u00B7 8 eggs set'), findsOneWidget);
     expect(find.text('0 / 8 eggs hatched'), findsNothing);

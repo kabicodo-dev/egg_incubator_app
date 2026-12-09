@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/batch_data.dart';
+import '../models/farmer_notice.dart';
 import '../models/species_data.dart';
 import '../screens/incubation/active_incubation_screen.dart';
 import '../screens/shared_access/monitor_incubation_view.dart';
@@ -12,6 +13,8 @@ import '../services/shared_workspace_service.dart';
 import '../services/shared_workspace_binding.dart';
 import '../models/shared_session_id.dart';
 import '../screens/shared_access/shared_session_screen.dart';
+import '../theme/app_theme.dart';
+import '../widgets/common/farmer_notice_card.dart';
 
 /// Every entry point resolves a fresh account-scoped row. Caller-provided rows
 /// and cached batch models never choose an owner route or authorize an action.
@@ -133,6 +136,98 @@ class _AccountIncubationRouteState extends State<AccountIncubationRoute> {
       child: Text(
         'This incubation is unavailable for this account. '
         'Return to Home and refresh your shared access.',
+      ),
+    ),
+  );
+}
+
+/// Read-only route for a batch this account can already read as a monitor.
+///
+/// Listings that fall back when `shared_get_workspace` is absent still read the
+/// same account-scoped session rows, so a listed shared batch is not
+/// "unavailable": its exact session id goes straight to the existing monitor
+/// view. No owner screen is ever substituted, no extra read is made here, and
+/// the server still decides what this account may read or submit.
+class MonitorIncubationRoute extends StatefulWidget {
+  const MonitorIncubationRoute({
+    super.key,
+    required this.sessionId,
+    required this.eggQuantity,
+    this.status,
+    this.api,
+  });
+
+  /// Exact session identity: a legacy int or a [SharedSessionId]. An identity
+  /// wider than the int-based view stays unavailable instead of being rounded.
+  final Object sessionId;
+  final int eggQuantity;
+  final String? status;
+
+  /// Injected for tests/callers that already hold the access port.
+  final SharedAccessApi? api;
+
+  @override
+  State<MonitorIncubationRoute> createState() => _MonitorIncubationRouteState();
+}
+
+class _MonitorIncubationRouteState extends State<MonitorIncubationRoute> {
+  late final SharedAccessApi? _api = widget.api ?? _resolveApi();
+
+  static SharedAccessApi? _resolveApi() {
+    try {
+      return SharedAccessController(
+        SharedIncubationAccessService(Supabase.instance.client),
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  int? get _legacyId {
+    final id = widget.sessionId;
+    if (id is int) return id > 0 ? id : null;
+    if (id is SharedSessionId) return id.exactLegacyInt;
+    return null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final id = _legacyId;
+    final api = _api;
+    if (id == null || api == null) return _notOpened(id);
+    return MonitorIncubationView(
+      api: api,
+      sessionId: id,
+      originalQuantity: widget.eggQuantity,
+      ownerLabel: 'the owner',
+      isMonitor: true,
+      resultEntryEnabled: widget.status == 'Active',
+      onBack: () => Navigator.of(context).maybePop(),
+    );
+  }
+
+  /// Honest wording for the rare case where the monitor view cannot even be
+  /// built: the listed batch is still shared, it is simply not opened here.
+  Widget _notOpened(int? id) => Scaffold(
+    appBar: AppBar(title: const Text('Incubation')),
+    body: SafeArea(
+      child: ListView(
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        children: [
+          FarmerNoticeCard(
+            notice: FarmerNotice(
+              title: 'Shared view not opened',
+              message: id == null
+                  ? 'This shared batch is still listed for this account. '
+                        'The monitor view could not be opened on this device. '
+                        'No other batch was substituted.'
+                  : 'Batch #$id is still shared with this account. The monitor '
+                        'view could not be opened on this device. No other '
+                        'batch was substituted.',
+              tone: FarmerNoticeTone.information,
+            ),
+          ),
+        ],
       ),
     ),
   );

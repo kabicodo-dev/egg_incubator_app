@@ -324,11 +324,29 @@ void main() {
     });
   }
 
-  for (final entry in <FarmerNoticeTone, (Color, IconData)>{
-    FarmerNoticeTone.warning: (AppColors.warning, Icons.warning_amber_rounded),
-    FarmerNoticeTone.error: (AppColors.danger, Icons.error_outline),
-    FarmerNoticeTone.success: (AppColors.success, Icons.check_circle_outline),
-    FarmerNoticeTone.information: (AppColors.textSecondary, Icons.info_outline),
+  for (final entry in <FarmerNoticeTone, (Color, Color, IconData)>{
+    FarmerNoticeTone.warning: (
+      AppColors.warning,
+      AppColors.warning,
+      Icons.warning_amber_rounded,
+    ),
+    FarmerNoticeTone.error: (
+      AppColors.danger,
+      AppColors.danger,
+      Icons.error_outline,
+    ),
+    FarmerNoticeTone.success: (
+      AppColors.success,
+      AppColors.success,
+      Icons.check_circle_outline,
+    ),
+    // Information keeps a neutral icon but a dark heading: a placeholder must
+    // not read as a muted or failed state.
+    FarmerNoticeTone.information: (
+      AppColors.textSecondary,
+      AppColors.textPrimary,
+      Icons.info_outline,
+    ),
   }.entries) {
     testWidgets('${entry.key} has a matching colour, icon and clear message', (
       tester,
@@ -346,8 +364,12 @@ void main() {
         scale: 2,
       );
       expect(
-        tester.widget<Icon>(find.byIcon(entry.value.$2)).color,
+        tester.widget<Icon>(find.byIcon(entry.value.$3)).color,
         entry.value.$1,
+      );
+      expect(
+        tester.widget<Text>(find.text('Example status')).style!.color,
+        entry.value.$2,
       );
       expect(find.text('What happened. What to do next.'), findsOneWidget);
       expect(tester.takeException(), isNull);
