@@ -86,6 +86,9 @@ retransmit their important messages.
   `EVT,COMPLETE` retransmission until ACK.
 - **Fail-safe:** three consecutive DHT22 read failures turn bulb, fan, and both
   humidifiers OFF and start the fault beep. Control resumes on a good reading.
+  **The saved bench build overrides this** with
+  `FAULT_KEEP_BULB_HUMIDIFIER_ON = true`: the bulb and humidifiers stay ON during
+  a sensor fault, and the fan stays OFF.
 - **Persistence:** egg selection and Day-1 date are stored in EEPROM
   (`magic 0xE6` at address 0) and survive power loss.
 
@@ -151,7 +154,7 @@ Known limitations carried over from the handoff:
 - One pending reading is kept in RAM on the ESP32; a reboot loses it.
 - The Uno prints a full status block every 4 s on USB serial; the LCD is the
   primary local display.
-- `HUMIDIFIER1_ENABLED` is `false`, so D5 stays OFF even if wired.
+- The saved bench build sets `HUMIDIFIER1_ENABLED = true`, so D5 follows D6.
 
 ## Bench validation — 2026-12-09
 
@@ -179,6 +182,28 @@ Known limitations carried over from the handoff:
   The DHT22 was not connected on the bench, so three failed reads correctly
   engaged the fail-safe. No egg was selected because the ESP32 did not send an
   `EGG,...` line.
+
+### Bench override flash — 2026-12-10
+
+The currently flashed Uno source has:
+
+- `HUMIDIFIER1_ENABLED = true` — D5 turns on together with the D6 humidifier.
+- `FAULT_KEEP_BULB_HUMIDIFIER_ON = true` — on a DHT22 fault, the bulb (D10) and
+  both humidifier relays (D5/D6) stay ON; the fan (D12) stays OFF.
+
+Verified on `COM3` (`19778 bytes of flash verified`) with this boot output:
+
+```text
+Humidifier 1 (D5): ENABLED
+...
+ERROR: Failed to read DHT22!
+Bulb, Humidifiers: ON (bench override), Fan: OFF - SENSOR ERROR
+```
+
+> **Safety:** this bypasses the normal sensor fail-safe. The bulb is a heater
+> running without temperature feedback. Supervise the incubator and disconnect
+> power if it overheats. Set `FAULT_KEEP_BULB_HUMIDIFIER_ON = false` and
+> `HUMIDIFIER1_ENABLED = false` to restore the original behaviour.
 
 **PlatformIO network note:** on this machine the registry's toolchain package
 redirects to a GitHub release asset that was throttled below 1 KB/s, so the
@@ -208,6 +233,13 @@ To make telemetry work: flash the repo v2 firmware
 the DS1307, connect the DHT22, and verify the Uno A3 → 1k/2k divider → GPIO16 /
 GPIO17 → A0 link at 9600 8N1. The legacy sketch in this folder will not ingest
 on the current backend even with working hardware.
+
+**2026-12-10 update:** the CP2102 ESP32 (MAC `34:5f:45:a8:9f:a8`) was flashed
+with `esp32-smarthatch.ino` configured for MAIN `suopuhgtwyqkpupzvdng` and WiFi
+`ellainewifi`. Anon INSERT was granted on `public.sensor_readings` and a test
+insert returned HTTP 201 (test row deleted). The board still brownout-resets when
+WiFi starts and currently drops off USB, so no hardware readings have been
+ingested.
 
 ## Safety
 

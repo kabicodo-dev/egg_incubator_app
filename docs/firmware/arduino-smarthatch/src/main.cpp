@@ -52,7 +52,12 @@ const byte INCUBATOR_HUMIDIFIER1_RELAY_PIN = 5;
 
 // true  = humidifier 1 (D5) follows the humidifier
 // false = humidifier 1 (D5) stays OFF all the time
-const bool HUMIDIFIER1_ENABLED = false;
+const bool HUMIDIFIER1_ENABLED = true;
+
+// BENCH OVERRIDE: when the DHT22 fails, keep the bulb and humidifier ON
+// instead of switching them OFF. This bypasses the normal fail-safe, so the
+// heater/humidifier must be supervised. Set to false to restore fail-safe OFF.
+const bool FAULT_KEEP_BULB_HUMIDIFIER_ON = true;
 
 #define RELAY_ACTIVE_LOW true
 
@@ -713,17 +718,28 @@ void enterSensorFault() {
   lastHumidity = NAN;
   buzzerFaultAlarm = true;
 
-  // FAIL SAFE: nothing runs without a valid reading.
-  relayOFF(INCUBATOR_BULB_RELAY_PIN);
-  incubatorBulbIsON = false;
-  humidifierRelaysOff();
-  humidifierIsON = false;
+  // FAIL SAFE: nothing runs without a valid reading, unless the bench
+  // override is enabled (then the bulb and humidifier stay ON).
+  if (FAULT_KEEP_BULB_HUMIDIFIER_ON) {
+    relayON(INCUBATOR_BULB_RELAY_PIN);
+    incubatorBulbIsON = true;
+    humidifierRelaysOn();
+    humidifierIsON = true;
+  } else {
+    relayOFF(INCUBATOR_BULB_RELAY_PIN);
+    incubatorBulbIsON = false;
+    humidifierRelaysOff();
+    humidifierIsON = false;
+  }
   relayOFF(INCUBATOR_FAN_RELAY_PIN);
   fanIsON = false;
 
   Serial.println(F("--------------------------------"));
   Serial.println(F("ERROR: Failed to read DHT22!"));
-  Serial.println(F("Bulb, Fan, Humidifiers: OFF - SENSOR ERROR"));
+  if (FAULT_KEEP_BULB_HUMIDIFIER_ON)
+    Serial.println(F("Bulb, Humidifiers: ON (bench override), Fan: OFF - SENSOR ERROR"));
+  else
+    Serial.println(F("Bulb, Fan, Humidifiers: OFF - SENSOR ERROR"));
   Serial.println(F("Check sensor wiring."));
   Serial.println(F("--------------------------------"));
 
@@ -944,6 +960,14 @@ void setup() {
   relayOFF(INCUBATOR_HUMIDIFIER_RELAY_PIN);
   relayOFF(INCUBATOR_HUMIDIFIER1_RELAY_PIN);
   relayOFF(INCUBATOR_BULB_RELAY_PIN);
+
+  // Bench override: bring the bulb and humidifier ON immediately at boot.
+  if (FAULT_KEEP_BULB_HUMIDIFIER_ON) {
+    relayON(INCUBATOR_BULB_RELAY_PIN);
+    incubatorBulbIsON = true;
+    humidifierRelaysOn();
+    humidifierIsON = true;
+  }
 
   pinMode(INCUBATOR_BUZZER_PIN, OUTPUT);
   buzzerOFF();
