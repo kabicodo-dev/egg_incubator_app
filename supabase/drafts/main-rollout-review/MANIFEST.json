@@ -1,0 +1,53 @@
+{
+  "status": "LOCAL_REVIEW_ONLY_NOT_HOSTED_APPROVAL",
+  "hash_encoding": "UTF-8 with CRLF normalized to LF",
+  "base": "feb6b7a26e33d9c5cb01aff376a529ab8496e140",
+  "candidate": {
+    "bytes": 64623,
+    "sha256": "3531432f9f9e4a69a63580e842d02218858b5627ff92c499ec1055da5467e31e"
+  },
+  "inputs": [
+    {
+      "order": 1,
+      "path": "supabase/drafts/main-rollout-review/preconditions.sql",
+      "sha256": "c4eff3b33ac11ce232271cae422b77a831c7c8c77f9716946237f2ae87876e73",
+      "selection": "whole file; remove standalone transaction boundaries"
+    },
+    {
+      "order": 2,
+      "path": "supabase/migrations/20261107120000_shared_incubation_access.sql",
+      "sha256": "efcde4c94704ebc4ca453105d0f890c3a634e2747d92dd97cfd589719ec53f32",
+      "selection": "additive base: owner column through internal write helpers; omit client RPCs/RLS/grants"
+    },
+    {
+      "order": 3,
+      "path": "supabase/drafts/shared-access-review/containment.sql",
+      "sha256": "e2decc11568e8272de85614d22f8e09a98711ca56ec50a749e3489d7b60ddaa6",
+      "selection": "whole file; remove standalone transaction boundaries"
+    },
+    {
+      "order": 4,
+      "path": "supabase/drafts/shared-access-review/batch_access.sql",
+      "sha256": "8f4b7bcfae7760de304bf1dbfd7268dc33958610f6675c64b68efe03b26b26e7",
+      "selection": "whole file; remove standalone transaction boundaries"
+    },
+    {
+      "order": 5,
+      "path": "supabase/drafts/shared-access-review/workspace_read.sql",
+      "sha256": "d19dbc44643b240d183000a336c8ad676734b844e32af2addc0e65197764052b",
+      "selection": "whole file; remove standalone transaction boundaries"
+    },
+    {
+      "order": 6,
+      "path": "supabase/drafts/shared-access-review/access_history_read.sql",
+      "sha256": "87748320fc2ab95acdc6aee182727224cae87d45f7b58a26a0657be687f4bf28",
+      "selection": "whole file; remove standalone transaction boundaries"
+    },
+    {
+      "order": 7,
+      "path": "supabase/drafts/main-rollout-review/finalize.sql",
+      "sha256": "17164b3af40f6692c9432e2bfab810ce3414b82efef8db85f3976bc1601a78f7",
+      "selection": "whole file; remove standalone transaction boundaries"
+    }
+  ]
+}
