@@ -1,5 +1,17 @@
 # Main rollout execution packet — 2026-12-07
 
+> **WITHDRAWN FROM EXECUTION — superseded planning boundary, 2026-12-07.**
+> This historical packet contains obsolete session-4 references and stale
+> production assumptions. Kath confirms id 4 was deleted with approval.
+> Preserve existing completed id 5: Chicken, 6 eggs incubated, 4 hatched,
+> 26 October–18 November 2026. Never recreate id 4, create a replacement
+> historical batch, or send Start for id 5.
+> Preparation only is authorized. Reconcile Cha's latest reviewed work,
+> fresh read-only production evidence and Ally's unchanged supplied firmware
+> in one shared plan before preparing final SQL. No execution approval exists.
+> See `V2_DATABASE_APP_PLAN_2026-12-07.md`. Historical text below is retained
+> for traceability, NOT as current instructions or verified current facts.
+
 **Status: PREPARED FOR REVIEW. NOT APPROVED. NOT EXECUTED.**
 
 Nothing in this document has been run against the production project. No backup
