@@ -30,6 +30,12 @@ enum HardwareStatusPillState {
 ///
 /// Place it as the last child of a [Stack] over the scrolling content; it is
 /// safe-area aware and aligns itself to the bottom centre.
+///
+/// Every state paints an **opaque** surface. A translucent tint let the screen
+/// content behind the floating pill show through its own text, which made the
+/// label unreadable; the surfaces below are the same opaque solids the notice
+/// cards use (`FarmerNoticeStyle`), so the pill looks identical over the cream
+/// page, a white card or a reading row.
 class HardwareStatusPill extends StatelessWidget {
   const HardwareStatusPill({
     super.key,
@@ -66,6 +72,26 @@ class HardwareStatusPill extends StatelessWidget {
     HardwareStatusPillState.unknown => 'Unknown',
   };
 
+  // ── Opaque state surfaces ───────────────────────────────────────────────
+  //
+  // Every value is fully opaque (alpha 0xFF). A translucent tint let the app
+  // content behind the floating pill show through its own label. The surfaces
+  // and borders repeat the notice-card tones (`FarmerNoticeStyle`), so a green
+  // "Online" here matches a green success notice. Labels keep their existing
+  // strong colours; measured WCAG contrast of the primary label on its surface:
+  //
+  //   Online   #2E7D32 on #F0F7F0 = 4.70:1
+  //   Offline  #9A5B00 on #FFF3DA = 4.93:1
+  //   Unknown  #5A5A5E on #F4F1EB = 6.09:1
+  //
+  // (Secondary detail text stays #5A5A5E: 6.30:1 / 6.24:1 / 6.09:1.)
+  static const Color _onlineSurface = Color(0xFFF0F7F0);
+  static const Color _onlineBorder = Color(0xFFB9D9BA);
+  static const Color _offlineSurface = Color(0xFFFFF3DA);
+  static const Color _offlineBorder = Color(0xFFE8C27E);
+  static const Color _unknownSurface = Color(0xFFF4F1EB);
+  static const Color _unknownBorder = Color(0xFFDCD4C8);
+
   /// Secondary text: the measured time, or an honest statement that there is
   /// nothing to measure yet. It never substitutes receipt time for a missing
   /// measurement time.
@@ -87,20 +113,20 @@ class HardwareStatusPill extends StatelessWidget {
       HardwareStatusPillState.online => (
         Icons.sensors,
         AppColors.success,
-        AppColors.success.withValues(alpha: 0.10),
-        AppColors.success.withValues(alpha: 0.45),
+        _onlineSurface,
+        _onlineBorder,
       ),
       HardwareStatusPillState.offline => (
         Icons.sensors_off,
         AppColors.warning,
-        AppColors.warning.withValues(alpha: 0.10),
-        AppColors.warning.withValues(alpha: 0.45),
+        _offlineSurface,
+        _offlineBorder,
       ),
       HardwareStatusPillState.unknown => (
         Icons.help_outline,
         AppColors.textSecondary,
-        AppColors.card,
-        AppColors.borderWarm,
+        _unknownSurface,
+        _unknownBorder,
       ),
     };
     return SafeArea(
@@ -123,7 +149,11 @@ class HardwareStatusPill extends StatelessWidget {
               color: background,
               borderRadius: BorderRadius.circular(AppRadius.badge),
               border: Border.all(color: border),
-              boxShadow: AppShadows.card,
+              // Lifted past the plain card shadow: the pill floats over live
+              // content and its tinted surface sits close to the cream page, so
+              // the existing 4% card shadow was not enough to separate them.
+              // Same elevation as the floating navigation pill.
+              boxShadow: AppShadows.navigationPill,
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
