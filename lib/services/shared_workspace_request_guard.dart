@@ -6,7 +6,11 @@ import 'account_auth_service.dart';
 
 /// A safe failure with no provider response, account identity or credentials.
 class SharedWorkspaceUnavailable implements Exception {
-  const SharedWorkspaceUnavailable();
+  const SharedWorkspaceUnavailable({this.transient = false});
+
+  /// True only for a short-lived auth/transport condition that is worth one
+  /// automatic retry. A real account change is never transient.
+  final bool transient;
 
   @override
   String toString() =>
@@ -15,9 +19,10 @@ class SharedWorkspaceUnavailable implements Exception {
 
 /// The shared-workspace RPC is absent from this backend deployment.
 ///
-/// This is the only failure that permits Home/History to read owned sessions
-/// through the legacy service. [code] keeps the PostgREST reason classifiable
-/// without exposing any provider payload.
+/// [code] keeps the PostgREST reason classifiable without exposing any provider
+/// payload. Home/History may read the same account-scoped rows through the
+/// legacy service after any failed workspace read, but that fallback never
+/// widens access: the same client and the server's RLS still apply.
 class WorkspaceRpcMissing implements Exception {
   const WorkspaceRpcMissing([this.code]);
 
@@ -30,21 +35,21 @@ class WorkspaceRpcMissing implements Exception {
 /// Binds asynchronous shared reads to one verified local account session.
 ///
 /// Server authorization is still required for every RPC. No role, ownership or
-/// admin capability is derived from local Auth metadata. A session event
-/// invalidates pending responses even when the same account signs back in.
+/// admin capability is derived from local Auth metadata. Only a real account
+/// change (a different user id or a sign-out) invalidates pending responses;
+/// a token refresh for the same account does not.
 final class SharedWorkspaceRequestGuard {
   SharedWorkspaceRequestGuard(this._auth) {
-    final initialStatus = _auth.status;
-    final initialAccount = _account;
-    var firstEvent = true;
+    // Bind to the account present now. A duplicate current-status snapshot or
+    // a TOKEN_REFRESHED event keeps this identity, so it must not invalidate an
+    // in-flight read.
+    _lastAccount = _account;
     _subscription = _auth.statusChanges.listen(
       (status) {
-        // AccountAuthService starts each subscription with a current snapshot,
-        // not a new session. Do not reject the first read for that snapshot.
-        final initialSnapshot =
-            firstEvent && status == initialStatus && _account == initialAccount;
-        firstEvent = false;
-        if (!initialSnapshot) _generation++;
+        final account = status == AccountAuthStatus.signedIn ? _account : null;
+        if (account == _lastAccount) return;
+        _lastAccount = account;
+        _generation++;
       },
       onError: (Object error, StackTrace stack) => _invalidate(),
       onDone: _invalidate,
@@ -53,6 +58,7 @@ final class SharedWorkspaceRequestGuard {
 
   final AccountAuthenticator _auth;
   StreamSubscription<AccountAuthStatus>? _subscription;
+  String? _lastAccount;
   int _generation = 0;
   bool _closed = false;
   Object get sessionToken => (_generation, _account, _closed);
@@ -77,24 +83,37 @@ final class SharedWorkspaceRequestGuard {
     try {
       final response = await request();
       if (_account != account || _generation != generation) {
-        throw const SharedWorkspaceUnavailable();
+        throw _staleRead(account);
       }
       return response;
     } catch (error) {
       // A session change always wins over any provider/transport detail.
       if (_account != account || _generation != generation) {
-        throw const SharedWorkspaceUnavailable();
+        throw _staleRead(account);
       }
       if (error is PostgrestException && _isMissingRpc(error)) {
         throw WorkspaceRpcMissing(error.code);
       }
       // Never surface stale-account/provider payloads through error messages.
-      throw const SharedWorkspaceUnavailable();
+      throw SharedWorkspaceUnavailable(
+        transient: isTransientWorkspaceFailure(error),
+      );
     }
   }
 
-  /// Only a genuinely absent RPC is recoverable by the narrow owned-batch read.
-  /// Network, auth and every other provider failure stay unavailable.
+  /// The response is discarded either way. A same-account re-bind (for example
+  /// an expiry event followed by a token refresh) is worth one retry; a
+  /// different user or a signed-out session is not.
+  SharedWorkspaceUnavailable _staleRead(String? account) {
+    final current = _account;
+    return SharedWorkspaceUnavailable(
+      transient: current != null && current == account,
+    );
+  }
+
+  /// Only a genuinely absent RPC is classified as missing. Every other
+  /// provider failure stays unavailable so the caller cannot mistake it for a
+  /// supported fallback.
   static bool _isMissingRpc(PostgrestException error) {
     final code = error.code?.trim();
     if (code == 'PGRST202' || code == '404') return true;
@@ -111,4 +130,26 @@ final class SharedWorkspaceRequestGuard {
     _subscription?.cancel();
     _subscription = null;
   }
+}
+
+/// Classifies a provider/transport failure as a short-lived condition worth
+/// one automatic retry. It never changes authorization: the retry still uses
+/// the same session and server policy. No provider payload is retained.
+bool isTransientWorkspaceFailure(Object? error) {
+  if (error is SharedWorkspaceUnavailable) return error.transient;
+  if (error is WorkspaceRpcMissing) return false;
+  if (error is AuthRetryableFetchException) return true;
+  if (error is TimeoutException) return true;
+  if (error is AuthException) {
+    final status = int.tryParse(error.statusCode ?? '');
+    return status == null || status >= 500;
+  }
+  if (error is PostgrestException) {
+    // Permission/ownership and missing-function responses carry a code. A
+    // code-less PostgREST failure is a transport/server availability
+    // transition, so one short retry is safe.
+    final code = error.code?.trim();
+    return code == null || code.isEmpty;
+  }
+  return false;
 }

@@ -111,7 +111,7 @@ void main() {
   });
 
   test('an invalid quantity is never inserted', () async {
-    for (final value in [0, -1, 61, 999]) {
+    for (final value in [0, -1, 25, 999]) {
       final before = api.sessionInsertCount;
 
       await expectLater(
@@ -155,8 +155,8 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
 
-      // 1. Quantity screen: pick the maximum capacity.
-      await tester.tap(find.text('Maximum (60 eggs)'));
+      // 1. Quantity screen: type the maximum capacity.
+      await tester.enterText(find.byType(TextField), '24');
       await tester.pump();
 
       await tester.tap(find.widgetWithText(ElevatedButton, 'Continue'));
@@ -165,7 +165,7 @@ void main() {
 
       // 2. Checklist shows the same amount.
       expect(find.text('Incubation Checklist'), findsOneWidget);
-      expect(find.text('60 eggs \u2022 21 days'), findsOneWidget);
+      expect(find.text('24 eggs \u2022 21 days'), findsOneWidget);
 
       // 3. Complete the checklist and start the incubation.
       for (var i = 0; i < 4; i++) {

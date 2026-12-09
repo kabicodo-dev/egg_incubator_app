@@ -27,20 +27,16 @@ class IncubationSetupScreen extends StatefulWidget {
 
 class _IncubationSetupScreenState extends State<IncubationSetupScreen> {
   SpeciesData? _selectedSpecies;
-  int _eggCount = SupabaseService.maxCapacity;
+  int? _eggCount;
   int _currentStep = 1;
   List<SpeciesData> _speciesList = defaultSpeciesList;
 
-  // Quantity state: [_eggCount] is the amount being chosen, [_customMode]
-  // tracks the Custom choice (it reveals the typed amount), and
-  // [_quantityError] holds the farmer-friendly message shown under the field
-  // while a typed amount cannot be used. The setup screen offers only two
-  // choices: "Maximum" (the full 60-egg capacity) and "Custom" (a whole
-  // number from 1 to 60). Maximum is pre-selected.
-  final TextEditingController _customEggController = TextEditingController(
-    text: '${SupabaseService.maxCapacity}',
-  );
-  bool _customMode = false;
+  // Quantity state: [_eggCount] is the amount the farmer typed (null until
+  // they do), and [_quantityError] holds the farmer-friendly message shown
+  // under the field while the entry cannot be used. There is a single
+  // "Number of eggs" field; the screen never fills it in or picks a choice
+  // for the farmer, so Continue stays disabled until they type 1 to 24.
+  final TextEditingController _eggCountController = TextEditingController();
   String? _quantityError;
 
   // P6.1 - one active incubation: while a batch is incubating this screen
@@ -61,48 +57,31 @@ class _IncubationSetupScreenState extends State<IncubationSetupScreen> {
 
   @override
   void dispose() {
-    _customEggController.dispose();
+    _eggCountController.dispose();
     super.dispose();
   }
 
-  /// Continue is only offered for a quantity SmartHatch can incubate.
+  /// Continue is only offered for a typed quantity SmartHatch can incubate.
   bool get _quantityIsValid =>
       _quantityError == null &&
-      SupabaseService.eggQuantityError(_eggCount) == null;
+      _eggCount != null &&
+      SupabaseService.eggQuantityError(_eggCount!) == null;
 
-  /// Quick choice "Maximum": fill the incubator with all 60 eggs.
-  void _selectMaximum() {
-    setState(() {
-      _eggCount = SupabaseService.maxCapacity;
-      _customMode = false;
-      _quantityError = null;
-      _customEggController.text = '${SupabaseService.maxCapacity}';
-    });
-  }
-
-  /// Custom choice: keep the current amount and show the typed entry.
-  void _selectCustomChoice() {
-    setState(() {
-      _customMode = true;
-      _quantityError = SupabaseService.eggQuantityError(_eggCount);
-    });
-  }
-
-  // The typed amount is the only place an unusable value (empty, 0, below the
+  // The single field is the only place an unusable value (empty, 0, below the
   // minimum or above the capacity) can appear, so the message shows right
-  // where the farmer fixes it.
-  void _onCustomEggCountChanged(String raw) {
+  // where the farmer fixes it. Typed digits are never clamped on save.
+  void _onEggCountChanged(String raw) {
     final text = raw.trim();
     setState(() {
       if (text.isEmpty) {
-        _eggCount = 0;
-        _quantityError = 'Please enter the number of eggs.';
+        _eggCount = null;
+        _quantityError = SupabaseService.eggQuantityMessage;
         return;
       }
       final parsed = int.tryParse(text);
-      _eggCount = parsed ?? 0;
+      _eggCount = parsed;
       _quantityError = parsed == null
-          ? 'Please enter a whole number of eggs.'
+          ? SupabaseService.eggQuantityMessage
           : SupabaseService.eggQuantityError(parsed);
     });
   }
@@ -462,33 +441,9 @@ class _IncubationSetupScreenState extends State<IncubationSetupScreen> {
             ),
           const SizedBox(height: 24),
 
-          // Only two choices: fill the incubator (Maximum) or type a custom
-          // amount. The typed field appears for Custom only.
-          Text(
-            'Egg quantity',
-            style: TextStyle(fontSize: 13, color: Colors.grey.shade500),
-          ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            children: [
-              _buildQuantityChoice(
-                label: 'Maximum (${SupabaseService.maxCapacity} eggs)',
-                isSelected: !_customMode,
-                onSelected: _selectMaximum,
-              ),
-              _buildQuantityChoice(
-                label: 'Custom',
-                isSelected: _customMode,
-                onSelected: _selectCustomChoice,
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-
-          // Custom amount: only shown for the Custom choice.
-          if (_customMode) _buildCustomQuantity(),
+          // One field only: the farmer types the amount. Nothing is
+          // pre-selected or auto-filled.
+          _buildEggQuantityField(),
 
           const SizedBox(height: 16),
           SizedBox(
@@ -502,7 +457,7 @@ class _IncubationSetupScreenState extends State<IncubationSetupScreen> {
                         MaterialPageRoute(
                           builder: (_) => IncubationChecklistScreen(
                             species: _selectedSpecies!,
-                            eggCount: _eggCount,
+                            eggCount: _eggCount!,
                             service: widget.service,
                             onChangeSpecies: () {
                               Navigator.of(context).pop();
@@ -535,107 +490,77 @@ class _IncubationSetupScreenState extends State<IncubationSetupScreen> {
     );
   }
 
-  // One selectable quantity choice (ChoiceChip keeps the selected state and
-  // accessibility semantics obvious).
-  Widget _buildQuantityChoice({
-    required String label,
-    required bool isSelected,
-    required VoidCallback onSelected,
-  }) {
-    return ChoiceChip(
-      label: Text(label),
-      selected: isSelected,
-      onSelected: (_) => onSelected(),
-      showCheckmark: false,
-      selectedColor: const Color(0xFFFDF3EC),
-      backgroundColor: Colors.white,
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      labelStyle: TextStyle(
-        fontSize: 15,
-        fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-        color: isSelected ? AppColors.primaryDarkPressed : Colors.black87,
-      ),
-      side: BorderSide(
-        color: isSelected ? const Color(0xFFE8752A) : Colors.grey.shade200,
-        width: isSelected ? 2 : 1,
-      ),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-    );
-  }
-
-  // Custom amount entry with the farmer-friendly message shown underneath.
-  Widget _buildCustomQuantity() {
-    return Padding(
-      padding: const EdgeInsets.only(top: 20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          TextField(
-            controller: _customEggController,
-            keyboardType: TextInputType.number,
-            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-            onChanged: _onCustomEggCountChanged,
-            style: const TextStyle(fontSize: 15),
-            decoration: InputDecoration(
-              labelText: 'Custom quantity',
-              labelStyle: TextStyle(fontSize: 14, color: Colors.grey.shade600),
-              hintText:
-                  'Type ${SupabaseService.minBatchSize} to ${SupabaseService.maxCapacity}',
-              hintStyle: TextStyle(color: Colors.grey.shade400, fontSize: 15),
-              suffixText: 'eggs',
-              suffixStyle: TextStyle(color: Colors.grey.shade500, fontSize: 14),
-              filled: true,
-              fillColor: Colors.white,
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 16,
-                vertical: 14,
-              ),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(14),
-                borderSide: BorderSide(color: Colors.grey.shade200),
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(14),
-                borderSide: BorderSide(color: Colors.grey.shade200),
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(14),
-                borderSide: const BorderSide(
-                  color: Color(0xFFE8752A),
-                  width: 1.5,
-                ),
+  // Single quantity field with the farmer-friendly message shown underneath.
+  // Only numeric characters can be entered; a sign or decimal point is kept
+  // visible and rejected by the 1-24 rule instead of being silently rewritten
+  // into a different amount.
+  Widget _buildEggQuantityField() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        TextField(
+          controller: _eggCountController,
+          keyboardType: TextInputType.number,
+          inputFormatters: [
+            FilteringTextInputFormatter.allow(RegExp(r'[0-9.-]')),
+          ],
+          onChanged: _onEggCountChanged,
+          style: const TextStyle(fontSize: 15),
+          decoration: InputDecoration(
+            labelText: 'Number of eggs',
+            labelStyle: TextStyle(fontSize: 14, color: Colors.grey.shade600),
+            hintText:
+                '${SupabaseService.minBatchSize} to ${SupabaseService.maxCapacity}',
+            hintStyle: TextStyle(color: Colors.grey.shade400, fontSize: 15),
+            suffixText: 'eggs',
+            suffixStyle: TextStyle(color: Colors.grey.shade500, fontSize: 14),
+            filled: true,
+            fillColor: Colors.white,
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 16,
+              vertical: 14,
+            ),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: BorderSide(color: Colors.grey.shade200),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: BorderSide(color: Colors.grey.shade200),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: const BorderSide(
+                color: Color(0xFFE8752A),
+                width: 1.5,
               ),
             ),
           ),
+        ),
 
-          // Farmer-friendly validation message for an unusable amount.
-          if (_quantityError != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 10),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(
-                    Icons.error_outline,
-                    size: 17,
-                    color: Colors.red.shade400,
-                  ),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      _quantityError!,
-                      style: TextStyle(
-                        fontSize: 13,
-                        height: 1.35,
-                        color: Colors.red.shade400,
-                      ),
+        // Farmer-friendly validation message for an unusable amount.
+        if (_quantityError != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.error_outline, size: 17, color: Colors.red.shade400),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    _quantityError!,
+                    style: TextStyle(
+                      fontSize: 13,
+                      height: 1.35,
+                      color: Colors.red.shade400,
                     ),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
-        ],
-      ),
+          ),
+      ],
     );
   }
 

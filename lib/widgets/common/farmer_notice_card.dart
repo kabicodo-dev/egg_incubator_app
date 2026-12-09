@@ -89,43 +89,87 @@ class FarmerNoticeStyle {
 }
 
 /// Separate, accessible outcome/status card. Colour always has an icon + words.
-class FarmerNoticeCard extends StatelessWidget {
+///
+/// Every tone is dismissible by the farmer. A dismissal is local to this widget
+/// instance: it only hides the card on screen and never deletes data, calls the
+/// API or marks anything as resolved. A genuinely different notice (different
+/// title/message) lifts the dismissal, so fresh feedback is never swallowed.
+class FarmerNoticeCard extends StatefulWidget {
   const FarmerNoticeCard({super.key, required this.notice, this.titleKey});
+
   final FarmerNotice notice;
   final Key? titleKey;
 
   @override
+  State<FarmerNoticeCard> createState() => _FarmerNoticeCardState();
+}
+
+class _FarmerNoticeCardState extends State<FarmerNoticeCard> {
+  /// Card inner padding, kept identical to the previous layout.
+  static const double _cardPadding = 16;
+
+  /// Touch target for the close control. It stays 44x44 at every text scale.
+  static const double _dismissTargetSize = 44;
+
+  /// Tooltip and screen-reader text for the close control.
+  static const String _dismissLabel = 'Dismiss';
+
+  bool _dismissed = false;
+
+  /// Identity of the notice this dismissal applies to. Changed copy counts as a
+  /// new notice; a rebuild with the same copy keeps the farmer's dismissal.
+  static String _contentOf(FarmerNotice notice) =>
+      '${notice.title}\u0000${notice.message}';
+
+  @override
+  void didUpdateWidget(FarmerNoticeCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_contentOf(oldWidget.notice) != _contentOf(widget.notice)) {
+      _dismissed = false;
+    }
+  }
+
+  void _dismiss() => setState(() => _dismissed = true);
+
+  @override
   Widget build(BuildContext context) {
-    final style = FarmerNoticeStyle.of(notice.tone);
+    if (_dismissed) {
+      return const SizedBox.shrink();
+    }
+    final style = FarmerNoticeStyle.of(widget.notice.tone);
     return Semantics(
       liveRegion: true,
       child: Container(
         width: double.infinity,
-        padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
           color: style.surfaceColor,
           border: Border.all(color: style.borderColor),
           borderRadius: BorderRadius.circular(16),
         ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        child: Stack(
           children: [
-            Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: style.iconSurfaceColor,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Icon(style.icon, color: style.iconColor, size: 26),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
+            // Notice text comes before the close control in the semantics tree,
+            // so the message is read first and Dismiss is announced last.
+            Padding(
+              padding: const EdgeInsets.all(_cardPadding),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  // Icon and close control share the card's top band, so the
+                  // text below keeps the full width: at 320 px and 2.0 text
+                  // scale it wraps taller instead of being squeezed sideways.
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: style.iconSurfaceColor,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(style.icon, color: style.iconColor, size: 26),
+                  ),
+                  const SizedBox(height: 8),
                   Text(
-                    notice.title,
-                    key: titleKey,
+                    widget.notice.title,
+                    key: widget.titleKey,
                     style: TextStyle(
                       color: style.titleColor,
                       fontSize: 16,
@@ -134,13 +178,40 @@ class FarmerNoticeCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    notice.message,
+                    widget.notice.message,
                     style: const TextStyle(
                       color: AppColors.textPrimary,
                       height: 1.4,
                     ),
                   ),
                 ],
+              ),
+            ),
+            Positioned(
+              top: _cardPadding,
+              right: _cardPadding,
+              child: SizedBox(
+                width: _dismissTargetSize,
+                height: _dismissTargetSize,
+                // The tooltip is visual only; the button carries the same text
+                // as its semantics label so it is announced exactly once.
+                child: Tooltip(
+                  message: _dismissLabel,
+                  excludeFromSemantics: true,
+                  child: IconButton(
+                    onPressed: _dismiss,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints.tightFor(
+                      width: _dismissTargetSize,
+                      height: _dismissTargetSize,
+                    ),
+                    iconSize: 22,
+                    icon: Semantics(
+                      label: _dismissLabel,
+                      child: Icon(Icons.close, color: style.iconColor),
+                    ),
+                  ),
+                ),
               ),
             ),
           ],

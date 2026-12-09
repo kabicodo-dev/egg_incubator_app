@@ -109,5 +109,27 @@ void main() {
     );
     expect(error, isA<SharedWorkspaceUnavailable>());
     expect(error, isNot(isA<WorkspaceRpcMissing>()));
+    expect((error as SharedWorkspaceUnavailable).transient, isFalse);
+  });
+
+  test(
+    'a same-account token refresh does not discard an in-flight read',
+    () async {
+      final response = Completer<String>();
+      final pending = guard.read(() => response.future);
+      // TOKEN_REFRESHED / duplicate current snapshot: same user id, not a new
+      // account session.
+      statusChanges.add(AccountAuthStatus.signedIn);
+      response.complete('scoped record');
+      expect(await pending, 'scoped record');
+    },
+  );
+
+  test('a transient transport failure is marked for one retry', () async {
+    final error = await guardedFailure(
+      () async => throw TimeoutException('connection timed out'),
+    );
+    expect(error, isA<SharedWorkspaceUnavailable>());
+    expect((error as SharedWorkspaceUnavailable).transient, isTrue);
   });
 }

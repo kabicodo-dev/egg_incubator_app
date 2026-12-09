@@ -300,6 +300,17 @@ class CloudMonitoringReadings extends StatelessWidget {
   }
 }
 
+/// One observed state of [CloudMonitoringSection].
+///
+/// It exists so a caller can present the very snapshot this section already
+/// loaded instead of issuing a second read.
+typedef CloudMonitoringView = ({
+  CloudReadingSnapshot? reading,
+  bool loading,
+  bool failed,
+  bool signedOut,
+});
+
 /// Loads one batch-scoped cloud row exactly once. There is deliberately no
 /// automatic retry: a failed read stays a failed read until the screen is
 /// rebuilt, so stale data can never appear fresh by retrying.
@@ -309,11 +320,16 @@ class CloudMonitoringSection extends StatefulWidget {
     required this.service,
     required this.sessionId,
     this.now,
+    this.onStateChanged,
   });
 
   final SupabaseService service;
   final int sessionId;
   final DateTime Function()? now;
+
+  /// Reports the state produced by this section's single read. Callers must
+  /// read the outcome from here; they must not call `getLatestReading` again.
+  final ValueChanged<CloudMonitoringView>? onStateChanged;
 
   @override
   State<CloudMonitoringSection> createState() => _CloudMonitoringSectionState();
@@ -360,6 +376,18 @@ class _CloudMonitoringSectionState extends State<CloudMonitoringSection> {
         _loading = false;
       });
     }
+    if (mounted) _publishState();
+  }
+
+  /// Hands the settled state to the caller. This never triggers another read;
+  /// it only lets the screen present the same snapshot elsewhere.
+  void _publishState() {
+    widget.onStateChanged?.call((
+      reading: _reading,
+      loading: _loading,
+      failed: _failed,
+      signedOut: _signedOut,
+    ));
   }
 
   @override

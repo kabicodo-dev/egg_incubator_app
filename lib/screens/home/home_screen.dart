@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import '../../models/shared_session_id.dart';
 import '../../navigation/incubation_routes.dart';
@@ -22,9 +24,11 @@ import 'package:egg_incubator_app/screens/history/history_screen.dart';
 import 'package:egg_incubator_app/screens/incubation/incubation_setup_screen.dart';
 import 'package:egg_incubator_app/screens/profile/profile_screen.dart';
 import 'package:egg_incubator_app/screens/species/species_screen.dart';
+import 'package:egg_incubator_app/widgets/cloud_monitoring_readings.dart';
 import 'package:egg_incubator_app/widgets/common/section_label.dart';
 import 'package:egg_incubator_app/widgets/common/warm_background.dart';
 import 'package:egg_incubator_app/widgets/common/status_badge.dart';
+import 'package:egg_incubator_app/widgets/hardware/hardware_status_pill.dart';
 import 'package:egg_incubator_app/widgets/hardware/live_incubator_status_card.dart';
 import 'package:egg_incubator_app/widgets/species_illustration.dart';
 
@@ -40,6 +44,7 @@ class HomeScreen extends StatefulWidget {
     this.service,
     this.workspaceReader,
     this.sharedAccessApi,
+    this.now,
   });
   final SupabaseService? service;
   final SharedWorkspaceReader? workspaceReader;
@@ -48,11 +53,15 @@ class HomeScreen extends StatefulWidget {
 
   final InterruptionInspectionController? inspectionController;
 
+  /// Optional clock seam for deterministic tests of the reading refresh. It
+  /// never feeds a freshness decision: the server classifies every reading.
+  final DateTime Function()? now;
+
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   late final InterruptionInspectionController _inspectionController;
   List<BatchData> _batches = [];
   bool _loading = true;
@@ -65,6 +74,35 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _initialized = false;
   int _request = 0;
 
+  /// The Active batch's cloud snapshot, loaded by this screen's bounded
+  /// refresh. The floating pill reads only this, so no rebuild ever issues a
+  /// read and no phone-side value is ever substituted.
+  CloudReadingSnapshot? _activeReading;
+  DateTime? _activeReadingAt;
+  bool _readingLoading = false;
+  bool _readingUnavailable = false;
+  bool _readingInFlight = false;
+
+  /// Identity of the batch the reading state above belongs to. A different
+  /// Active batch never inherits the previous batch's snapshot.
+  int? _readingBatchId;
+  Timer? _readingTimer;
+  bool _appVisible = true;
+  SupabaseService? _boundReadingService;
+
+  /// Bounded refresh cadence while Home is actually on screen. There is no
+  /// background polling: the timer is cancelled on pause, on an inactive tab
+  /// and on dispose.
+  static const readingRefreshInterval = Duration(seconds: 30);
+
+  /// The server's own `latest_reading` freshness window, mirrored only to stop
+  /// presenting an older successful classification once refreshes fail. It
+  /// never assigns a state: Online/Offline/Unknown still come only from the
+  /// server's `freshness_state`.
+  static const readingValidityWindow = Duration(minutes: 2);
+
+  DateTime _now() => (widget.now ?? DateTime.now)();
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -76,7 +114,12 @@ class _HomeScreenState extends State<HomeScreen> {
       _loadData();
     }
     final active = TabShell.isActive(context);
-    if (active && !_tabActive) _loadData();
+    if (active && !_tabActive) {
+      _loadData();
+    } else if (!active) {
+      // An inactive tab is not being watched: stop the bounded refresh.
+      _stopReadingRefresh();
+    }
     _tabActive = active;
   }
 
@@ -85,6 +128,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _inspectionController =
         widget.inspectionController ?? InterruptionInspectionController();
     _inspectionController.refresh();
@@ -96,16 +140,195 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    super.didChangeAppLifecycleState(state);
+    if (state == AppLifecycleState.resumed) {
+      _appVisible = true;
+      if (_tabActive) {
+        // One immediate re-read on return, then the bounded cadence resumes.
+        _readActiveBatchReading();
+        _startReadingRefresh();
+      }
+      return;
+    }
+    // Paused/hidden/detached: no background polling.
+    _appVisible = false;
+    _stopReadingRefresh();
+  }
+
+  @override
   void dispose() {
     _request++;
+    WidgetsBinding.instance.removeObserver(this);
+    _stopReadingRefresh();
     if (widget.workspaceReader == null) _workspaceReader?.dispose();
     _arduino.removeListener(_onArduinoChanged);
     if (widget.inspectionController == null) _inspectionController.dispose();
     super.dispose();
   }
 
-  Future<void> _loadData() async {
+  /// P6.2 - at most ONE batch is ever Active (enforced in the service and by
+  /// the database index), so the first Active row IS the current batch.
+  BatchData? get _activeBatch => _batches.cast<BatchData?>().firstWhere(
+    (b) => b!.status == 'Active',
+    orElse: () => null,
+  );
+
+  /// The same service path `CloudMonitoringSection` uses: one batch-scoped
+  /// `getLatestReading` call on the account's own client. The workspace path
+  /// binds the legacy service to the reader's client, so Home never creates a
+  /// second client or session.
+  SupabaseService? get _readingService {
+    final injected = widget.service ?? _fallbackService;
+    if (injected != null) return injected;
+    final reader = _workspaceReader;
+    if (reader == null) return null;
+    return _boundReadingService ??= SupabaseService(client: reader.client);
+  }
+
+  /// Exact numeric session id the reading RPC takes, or null when the identity
+  /// cannot be expressed as one. A shared identity is never rounded.
+  static int? _readingSessionId(BatchData batch) {
+    final id = batch.id;
+    if (id is int) return id;
+    if (id is SharedSessionId) return id.exactLegacyInt;
+    return null;
+  }
+
+  /// The batch-scoped session id currently described by the pill, if any.
+  int? get _activeReadingSessionId {
+    final batch = _activeBatch;
+    return batch == null ? null : _readingSessionId(batch);
+  }
+
+  /// Starts the 30 s re-read while Home is actually visible with an Active
+  /// batch. Always cancels an existing timer first, so re-entering the screen
+  /// never stacks a second cadence.
+  void _startReadingRefresh() {
+    _stopReadingRefresh();
+    if (!mounted || !_appVisible || !_tabActive) return;
+    if (_activeReadingSessionId == null) return;
+    _readingTimer = Timer.periodic(readingRefreshInterval, (_) {
+      _readActiveBatchReading();
+    });
+  }
+
+  void _stopReadingRefresh() {
+    _readingTimer?.cancel();
+    _readingTimer = null;
+  }
+
+  /// True when the last successful read can no longer be presented: its
+  /// server classification was made longer ago than the server's own window.
+  bool get _readingExpired {
+    final at = _activeReadingAt;
+    if (_activeReading == null || at == null) return false;
+    return _now().difference(at) > readingValidityWindow;
+  }
+
+  /// What the pill may show. An aged-out snapshot is withheld instead of being
+  /// presented as a current classification.
+  CloudReadingSnapshot? get _pillReading =>
+      _readingExpired ? null : _activeReading;
+
+  /// Lines the pill up with the Active batch: clears a snapshot that belongs
+  /// to another batch, (re)starts the bounded refresh and performs one read.
+  Future<void> _syncActiveReading() async {
+    if (!mounted) return;
+    final sessionId = _activeReadingSessionId;
+    if (sessionId == null) {
+      // No Active batch to describe: no read, no timer, and no pill at all
+      // (so no batch is ever given a misleading "Unknown").
+      _stopReadingRefresh();
+      if (_readingBatchId != null ||
+          _activeReading != null ||
+          _activeReadingAt != null ||
+          _readingLoading ||
+          _readingUnavailable) {
+        setState(() {
+          _readingBatchId = null;
+          _activeReading = null;
+          _activeReadingAt = null;
+          _readingLoading = false;
+          _readingUnavailable = false;
+        });
+      }
+      return;
+    }
+    if (sessionId != _readingBatchId) {
+      setState(() {
+        _readingBatchId = sessionId;
+        _activeReading = null;
+        _activeReadingAt = null;
+        _readingUnavailable = false;
+      });
+    }
+    _startReadingRefresh();
+    await _readActiveBatchReading();
+  }
+
+  /// One batch-scoped `getLatestReading` call through the same service path
+  /// `CloudMonitoringSection` uses. Reads never overlap: a tick that arrives
+  /// while a read is in flight is skipped rather than queued.
+  Future<void> _readActiveBatchReading() async {
+    if (!mounted || _readingInFlight) return;
+    final sessionId = _activeReadingSessionId;
+    if (sessionId == null) return;
+    final service = _readingService;
+    if (service == null) {
+      // The snapshot cannot be requested at all; that is a state of this
+      // screen, never evidence that the hardware is offline.
+      setState(() {
+        _readingLoading = false;
+        _readingUnavailable = true;
+      });
+      return;
+    }
+    _readingInFlight = true;
+    setState(() {
+      _readingLoading = true;
+      _readingUnavailable = false;
+    });
+    CloudReadingSnapshot? reading;
+    var failed = false;
+    try {
+      final row = await service.getLatestReading(sessionId: sessionId);
+      reading = row == null ? null : CloudReadingSnapshot.fromRow(row);
+    } on CloudReadingsSignedOutException {
+      // No signed-in verified account is not a sensor or service failure, but
+      // there is still no new reading to show.
+      failed = true;
+    } catch (_) {
+      failed = true;
+    } finally {
+      _readingInFlight = false;
+    }
+    if (!mounted) return;
+    // A load that replaced the Active batch while this read was in flight must
+    // not apply its row to the new batch.
+    if (sessionId != _activeReadingSessionId) return;
+    setState(() {
+      _readingLoading = false;
+      if (failed) {
+        // Keep the last successful server classification: a failed refresh is
+        // not a stale sensor, and `_readingExpired` retires it once it is too
+        // old to present.
+        _readingUnavailable = true;
+      } else {
+        _activeReading = reading;
+        _activeReadingAt = _now();
+        _readingUnavailable = false;
+      }
+    });
+  }
+
+  /// One short automatic retry after a transient auth/network failure. The
+  /// screen never loops, and a genuine failure is still shown to the farmer.
+  static const _recoveryRetryDelay = Duration(milliseconds: 400);
+
+  Future<void> _loadData({bool allowRetry = true}) async {
     final request = ++_request;
+    Object? failure;
     try {
       final reader = _workspaceReader;
       final workspace = reader == null ? null : await reader.load();
@@ -135,37 +358,72 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
             );
           _loading = false;
+          // Never leave a stale error card above freshly loaded records.
           _loadError = null;
           _fallbackNotice = null;
           _fallbackService = null;
         });
+        await _syncActiveReading();
       }
-    } on WorkspaceRpcMissing {
-      await _loadFallbackSessions(request);
-    } catch (_) {
+      return;
+    } on WorkspaceRpcMissing catch (error) {
+      failure = error;
+    } catch (error) {
+      failure = error;
+    }
+    if (!mounted || request != _request) return;
+
+    // A failed workspace read gets one account-scoped fallback attempt so the
+    // farmer does not have to tap Home again. It uses the same client and the
+    // server still scopes every row; this never widens access.
+    final fallbackFailure = await _loadFallbackSessions(request);
+    if (!mounted || request != _request) return;
+    if (fallbackFailure == null) {
+      await _syncActiveReading();
+      return;
+    }
+
+    if (allowRetry &&
+        (isTransientWorkspaceFailure(failure) ||
+            isTransientWorkspaceFailure(fallbackFailure))) {
+      await Future<void>.delayed(_recoveryRetryDelay);
       if (mounted && request == _request) {
-        setState(() {
-          _loading = false;
-          _batches = [];
-          _roles.clear();
-          _fallbackNotice = null;
-          _fallbackService = null;
-          _loadError = const FarmerNotice(
-            title: 'Batch records could not be loaded',
-            message:
-                'The app could not retrieve your saved batches. Check your internet connection and reopen Home. Incubator operation is not confirmed by this screen.',
-            tone: FarmerNoticeTone.error,
-          );
-        });
+        await _loadData(allowRetry: false);
       }
+      return;
+    }
+
+    if (mounted && request == _request) {
+      setState(() {
+        _loading = false;
+        _batches = [];
+        _roles.clear();
+        _fallbackNotice = null;
+        _fallbackService = null;
+        // No batch list means no Active batch to describe, so the floating
+        // pill is not shown and its previous state is dropped.
+        _readingBatchId = null;
+        _activeReading = null;
+        _activeReadingAt = null;
+        _readingLoading = false;
+        _readingUnavailable = false;
+        _loadError = const FarmerNotice(
+          title: 'Batch records could not be loaded',
+          message:
+              'The app could not retrieve your saved batches. Check your internet connection and try again. Incubator operation is not confirmed by this screen.',
+          tone: FarmerNoticeTone.error,
+        );
+      });
+      _stopReadingRefresh();
     }
   }
 
-  /// Narrow recovery: only an absent shared-workspace RPC reads the same
-  /// account-scoped session rows through the legacy service on the same client.
-  /// Owned batches and batches shared with this account as a monitor are both
-  /// kept; nothing extra is fetched and the server still scopes every row.
-  Future<void> _loadFallbackSessions(int request) async {
+  /// Narrow recovery: reads the same account-scoped session rows through the
+  /// legacy service on the same client. Owned batches and batches shared with
+  /// this account as a monitor are both kept; nothing extra is fetched and the
+  /// server still scopes every row. Returns the failure when it could not read,
+  /// or null when it succeeded (or the request was superseded).
+  Future<Object?> _loadFallbackSessions(int request) async {
     try {
       final reader = _workspaceReader;
       if (reader == null) throw StateError('Account scope required');
@@ -189,32 +447,17 @@ class _HomeScreenState extends State<HomeScreen> {
           _loading = false;
           _loadError = null;
           _fallbackService = service;
+          // Neutral, one-line information: records are present and readable.
           _fallbackNotice = const FarmerNotice(
-            title: 'Shared workspace unavailable',
-            message:
-                'Showing your batches and incubations shared with you. '
-                'A shared incubation opens the monitor view until the backend '
-                'workspace summary is available.',
+            title: 'Batches',
+            message: 'Showing your batches and incubations shared with you.',
             tone: FarmerNoticeTone.information,
           );
         });
       }
-    } catch (_) {
-      if (mounted && request == _request) {
-        setState(() {
-          _loading = false;
-          _batches = [];
-          _roles.clear();
-          _fallbackNotice = null;
-          _fallbackService = null;
-          _loadError = const FarmerNotice(
-            title: 'Batch records could not be loaded',
-            message:
-                'The app could not retrieve your saved batches. Check your internet connection and reopen Home. Incubator operation is not confirmed by this screen.',
-            tone: FarmerNoticeTone.error,
-          );
-        });
-      }
+      return null;
+    } catch (error) {
+      return error;
     }
   }
 
@@ -343,10 +586,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
     // P6.2 - at most ONE batch is ever Active (enforced in the service and
     // by the database index), so the first Active row IS the current batch.
-    final activeBatch = _batches.cast<BatchData?>().firstWhere(
-      (b) => b!.status == 'Active',
-      orElse: () => null,
-    );
+    final activeBatch = _activeBatch;
     // "Last Batch" shows only the most recently COMPLETED batch - an
     // incubating batch is never presented as a finished result.
     final lastCompleted = completedBatches.isNotEmpty
@@ -354,219 +594,246 @@ class _HomeScreenState extends State<HomeScreen> {
         : null;
 
     return WarmBackground(
-      child: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.lg,
-            AppSpacing.md,
-            AppSpacing.lg,
-            AppSpacing.xl,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _HomeHeader(
-                onProfileTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => ProfileScreen(
-                        workspaceReader: _workspaceReader,
-                        service: widget.service,
-                      ),
-                    ),
-                  );
-                },
+      child: Stack(
+        children: [
+          SafeArea(
+            child: SingleChildScrollView(
+              padding: EdgeInsets.fromLTRB(
+                AppSpacing.lg,
+                AppSpacing.md,
+                AppSpacing.lg,
+                // Room for the floating pill so the last card always clears
+                // it instead of hiding behind it. The pill's two lines can
+                // wrap at a large text scale, so the reserved space grows with
+                // the scale rather than clipping text behind the pill.
+                activeBatch == null
+                    ? AppSpacing.xl
+                    : 96.0 * MediaQuery.textScalerOf(context).scale(1),
               ),
-              const SizedBox(height: 24),
-
-              if (widget.notice != null) ...[
-                FarmerNoticeCard(notice: widget.notice!),
-                const SizedBox(height: 20),
-              ],
-              if (_loadError != null) ...[
-                FarmerNoticeCard(notice: _loadError!),
-                const SizedBox(height: 20),
-              ],
-              if (_fallbackNotice != null) ...[
-                FarmerNoticeCard(notice: _fallbackNotice!),
-                const SizedBox(height: 20),
-              ],
-
-              // Primary action: a full-width pill in the readable dark orange
-              // with white AA-contrast labels. The label is flexible, so the
-              // button can never overflow on narrow screens - it shortens with
-              // an ellipsis instead.
-              //
-              // P6.2 - one active batch: while a batch is incubating, Home
-              // offers only "View Active Incubation"; "Start New Incubation"
-              // appears solely when no batch is running.
-              if (activeBatch != null) ...[
-                const SectionLabel(text: 'CURRENT INCUBATION'),
-                const SizedBox(height: 10),
-                _CurrentIncubationCard(
-                  batch: activeBatch,
-                  onTap: () async {
-                    await Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => _details(activeBatch)),
-                    );
-                    if (mounted) _loadData();
-                  },
-                ),
-                const SizedBox(height: 16),
-                _primaryPill(
-                  icon: Icons.visibility_outlined,
-                  label: 'View Active Incubation',
-                  onPressed: () async {
-                    await Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => _details(activeBatch)),
-                    );
-                    if (mounted) _loadData();
-                  },
-                ),
-              ] else if (hasOwnedBatch)
-                _primaryPill(
-                  icon: Icons.add,
-                  label: 'Start a new incubation',
-                  onPressed: () async {
-                    await Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => const IncubationSetupScreen(),
-                      ),
-                    );
-                    // Returning from setup/starting a batch refreshes Home so
-                    // the Current Incubation card appears immediately.
-                    if (mounted) _loadData();
-                  },
-                ),
-              const SizedBox(height: 24),
-
-              for (final batch in _batches.where(
-                (b) => b.status == 'Active' && b.id != activeBatch?.id,
-              )) ...[
-                _CurrentIncubationCard(
-                  batch: batch,
-                  onTap: () async {
-                    await Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => _details(batch)),
-                    );
-                    if (mounted) _loadData();
-                  },
-                ),
-                const SizedBox(height: 16),
-              ],
-              if (hasOwnedBatch && _workspaceReader == null) ...[
-                InterruptionInspectionWarning(
-                  controller: _inspectionController,
-                ),
-                const SizedBox(height: 16),
-                // Live incubator status (visible on the dashboard, no navigation needed)
-                LiveIncubatorStatusCard(controller: _arduino),
-              ],
-              if (_workspaceReader != null && activeBatch != null)
-                const FarmerNoticeCard(
-                  notice: FarmerNotice(
-                    title: 'Readings unavailable',
-                    message:
-                        'Session-linked readings and turning are unavailable. '
-                        'Saved batch status does not confirm current incubator operation.',
-                    tone: FarmerNoticeTone.information,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _HomeHeader(
+                    onProfileTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => ProfileScreen(
+                            workspaceReader: _workspaceReader,
+                            service: widget.service,
+                          ),
+                        ),
+                      );
+                    },
                   ),
-                ),
-              const SizedBox(height: 24),
+                  const SizedBox(height: 24),
 
-              const SectionLabel(text: 'OVERVIEW'),
-              const SizedBox(height: 10),
-              _OverviewCards(
-                totalBatches: '$totalBatches',
-                bestSuccess: '${(bestRate * 100).round()}%',
-                topSpecies: topSpecies,
-                onTotalBatchesTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => HistoryScreen(
-                        workspaceReader: _workspaceReader,
-                        service: widget.service,
-                        sharedAccessApi: widget.sharedAccessApi,
+                  if (widget.notice != null) ...[
+                    FarmerNoticeCard(notice: widget.notice!),
+                    const SizedBox(height: 20),
+                  ],
+                  if (_loadError != null) ...[
+                    FarmerNoticeCard(notice: _loadError!),
+                    const SizedBox(height: 20),
+                  ],
+                  if (_fallbackNotice != null) ...[
+                    FarmerNoticeCard(notice: _fallbackNotice!),
+                    const SizedBox(height: 20),
+                  ],
+
+                  // Primary action: a full-width pill in the readable dark orange
+                  // with white AA-contrast labels. The label is flexible, so the
+                  // button can never overflow on narrow screens - it shortens with
+                  // an ellipsis instead.
+                  //
+                  // P6.2 - one active batch: while a batch is incubating, Home
+                  // offers only "View Active Incubation"; "Start New Incubation"
+                  // appears solely when no batch is running.
+                  if (activeBatch != null) ...[
+                    const SectionLabel(text: 'CURRENT INCUBATION'),
+                    const SizedBox(height: 10),
+                    _CurrentIncubationCard(
+                      batch: activeBatch,
+                      onTap: () async {
+                        await Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => _details(activeBatch),
+                          ),
+                        );
+                        if (mounted) _loadData();
+                      },
+                    ),
+                    const SizedBox(height: 16),
+                    _primaryPill(
+                      icon: Icons.visibility_outlined,
+                      label: 'View Active Incubation',
+                      onPressed: () async {
+                        await Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => _details(activeBatch),
+                          ),
+                        );
+                        if (mounted) _loadData();
+                      },
+                    ),
+                  ] else if (hasOwnedBatch)
+                    _primaryPill(
+                      icon: Icons.add,
+                      label: 'Start a new incubation',
+                      onPressed: () async {
+                        await Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const IncubationSetupScreen(),
+                          ),
+                        );
+                        // Returning from setup/starting a batch refreshes Home so
+                        // the Current Incubation card appears immediately.
+                        if (mounted) _loadData();
+                      },
+                    ),
+                  const SizedBox(height: 24),
+
+                  for (final batch in _batches.where(
+                    (b) => b.status == 'Active' && b.id != activeBatch?.id,
+                  )) ...[
+                    _CurrentIncubationCard(
+                      batch: batch,
+                      onTap: () async {
+                        await Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (_) => _details(batch)),
+                        );
+                        if (mounted) _loadData();
+                      },
+                    ),
+                    const SizedBox(height: 16),
+                  ],
+                  if (hasOwnedBatch && _workspaceReader == null) ...[
+                    InterruptionInspectionWarning(
+                      controller: _inspectionController,
+                    ),
+                    const SizedBox(height: 16),
+                    // Live incubator status (visible on the dashboard, no navigation needed)
+                    LiveIncubatorStatusCard(controller: _arduino),
+                  ],
+                  if (_workspaceReader != null && activeBatch != null)
+                    const FarmerNoticeCard(
+                      notice: FarmerNotice(
+                        title: 'Readings unavailable',
+                        message:
+                            'Session-linked readings and turning are unavailable. '
+                            'Saved batch status does not confirm current incubator operation.',
+                        tone: FarmerNoticeTone.information,
                       ),
                     ),
-                  );
-                },
-                onBestSuccessTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => HistoryScreen(
-                        workspaceReader: _workspaceReader,
-                        service: widget.service,
-                        sharedAccessApi: widget.sharedAccessApi,
+                  const SizedBox(height: 24),
+
+                  const SectionLabel(text: 'OVERVIEW'),
+                  const SizedBox(height: 10),
+                  _OverviewCards(
+                    totalBatches: '$totalBatches',
+                    bestSuccess: '${(bestRate * 100).round()}%',
+                    topSpecies: topSpecies,
+                    onTotalBatchesTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => HistoryScreen(
+                            workspaceReader: _workspaceReader,
+                            service: widget.service,
+                            sharedAccessApi: widget.sharedAccessApi,
+                          ),
+                        ),
+                      );
+                    },
+                    onBestSuccessTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => HistoryScreen(
+                            workspaceReader: _workspaceReader,
+                            service: widget.service,
+                            sharedAccessApi: widget.sharedAccessApi,
+                          ),
+                        ),
+                      );
+                    },
+                    onTopSpeciesTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const SpeciesScreen(),
+                        ),
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 24),
+
+                  // P6.2 - only a COMPLETED batch is shown as a finished result;
+                  // active batches live in the Current Incubation card above.
+                  const SectionLabel(text: 'LAST COMPLETED BATCH'),
+                  const SizedBox(height: 10),
+                  if (_loading)
+                    const Center(child: CircularProgressIndicator())
+                  else if (lastCompleted != null)
+                    _LastBatchCard(
+                      batch: lastCompleted,
+                      onTap: () async {
+                        await Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => _details(lastCompleted),
+                          ),
+                        );
+                        if (mounted) _loadData();
+                      },
+                    )
+                  else
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(AppSpacing.xl),
+                      decoration: BoxDecoration(
+                        color: AppColors.card,
+                        borderRadius: BorderRadius.circular(AppRadius.card),
+                        border: Border.all(
+                          color: AppColors.primaryDark.withValues(alpha: 0.12),
+                        ),
+                      ),
+                      child: Center(
+                        child: Text(
+                          _batches.isEmpty
+                              ? 'No batches are assigned to this account yet.'
+                              : 'No completed batches yet. Your hatch results '
+                                    'will appear here.',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontSize: 14,
+                            height: 1.4,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
                       ),
                     ),
-                  );
-                },
-                onTopSpeciesTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => const SpeciesScreen()),
-                  );
-                },
+                  const SizedBox(height: 24),
+                ],
               ),
-              const SizedBox(height: 24),
-
-              // P6.2 - only a COMPLETED batch is shown as a finished result;
-              // active batches live in the Current Incubation card above.
-              const SectionLabel(text: 'LAST COMPLETED BATCH'),
-              const SizedBox(height: 10),
-              if (_loading)
-                const Center(child: CircularProgressIndicator())
-              else if (lastCompleted != null)
-                _LastBatchCard(
-                  batch: lastCompleted,
-                  onTap: () async {
-                    await Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => _details(lastCompleted),
-                      ),
-                    );
-                    if (mounted) _loadData();
-                  },
-                )
-              else
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(AppSpacing.xl),
-                  decoration: BoxDecoration(
-                    color: AppColors.card,
-                    borderRadius: BorderRadius.circular(AppRadius.card),
-                    border: Border.all(
-                      color: AppColors.primaryDark.withValues(alpha: 0.12),
-                    ),
-                  ),
-                  child: Center(
-                    child: Text(
-                      _batches.isEmpty
-                          ? 'No batches are assigned to this account yet.'
-                          : 'No completed batches yet. Your hatch results '
-                                'will appear here.',
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        fontSize: 14,
-                        height: 1.4,
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
-                  ),
-                ),
-              const SizedBox(height: 24),
-            ],
+            ),
           ),
-        ),
+          // Floating hardware status pill. It is shown only while an Active
+          // batch exists (there is nothing honest to describe otherwise) and
+          // reports only the server's freshness classification of that
+          // batch's latest reading. The shell keeps the bottom navigation in
+          // its own Scaffold slot, so this floats above it, never over it.
+          if (activeBatch != null)
+            HardwareStatusPill(
+              reading: _pillReading,
+              loading: _readingLoading,
+              unavailable: _readingUnavailable || _readingExpired,
+            ),
+        ],
       ),
     );
   }

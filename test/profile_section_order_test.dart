@@ -5,6 +5,7 @@ import 'package:egg_incubator_app/models/shared_incubation_access_models.dart';
 import 'package:egg_incubator_app/screens/profile/profile_screen.dart';
 import 'package:egg_incubator_app/screens/shared_access/shared_access_contract.dart';
 import 'package:egg_incubator_app/services/supabase_service.dart';
+import 'package:egg_incubator_app/widgets/common/profile_option.dart';
 
 /// Hand-written fake of the owner-facing port: these placement tests never
 /// open a shared-access screen, so no Supabase client or network is used.
@@ -193,6 +194,61 @@ void main() {
     expect(
       _top(tester, find.text('Shared access')),
       lessThan(_top(tester, find.text('No batch to share yet'))),
+    );
+  });
+
+  testWidgets('removed placeholder options no longer appear in Profile', (
+    tester,
+  ) async {
+    await _pumpProfile(tester, sessions: [_session(11)]);
+
+    expect(tester.takeException(), isNull);
+    for (final label in <String>[
+      'Dark Mode',
+      'Language',
+      'Temperature Unit',
+      'Help & Support',
+      'Privacy Policy',
+    ]) {
+      expect(find.text(label), findsNothing, reason: '$label was removed');
+    }
+    // The placeholder copy those entries relied on is gone too.
+    expect(find.textContaining('not available yet'), findsNothing);
+    expect(find.textContaining('future version'), findsNothing);
+  });
+
+  testWidgets('remaining Profile options keep the intended order', (
+    tester,
+  ) async {
+    await _pumpProfile(tester, sessions: [_session(11)]);
+
+    expect(tester.takeException(), isNull);
+    // Edit Profile, Account, Invitations, Shared access, Invite a monitor,
+    // Notifications and App Version.
+    expect(find.byType(ProfileOption), findsNWidgets(7));
+
+    expect(
+      _top(tester, find.text('SHARED ACCESS')),
+      lessThan(_top(tester, find.text('SETTINGS'))),
+    );
+    expect(
+      _top(tester, find.text('SETTINGS')),
+      lessThan(_top(tester, find.text('Notifications'))),
+    );
+    expect(
+      _top(tester, find.text('Notifications')),
+      lessThan(_top(tester, find.text('ABOUT'))),
+    );
+    expect(
+      _top(tester, find.text('ABOUT')),
+      lessThan(_top(tester, find.text('App Version'))),
+    );
+    // The divider separates the options from the sign-out action.
+    final divider = find.byType(Divider);
+    expect(divider, findsOneWidget);
+    expect(
+      _top(tester, find.text('App Version')),
+      lessThan(_top(tester, divider)),
     );
   });
 }
