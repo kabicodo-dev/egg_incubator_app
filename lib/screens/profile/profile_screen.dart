@@ -419,12 +419,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     const SectionLabel(text: 'ACCOUNT'),
                     const SizedBox(height: 10),
                     ProfileOption(
-                      icon: Icons.mail_outline,
-                      title: 'Invitations',
-                      subtitle: 'Accept and open incubations shared with you',
-                      onTap: _openInvitations,
-                    ),
-                    ProfileOption(
                       icon: Icons.edit_outlined,
                       title: 'Edit Profile',
                       onTap: _openEditProfile,
@@ -444,6 +438,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     const SizedBox(height: 16),
                     const SectionLabel(text: 'SHARED ACCESS'),
                     const SizedBox(height: 10),
+                    ProfileOption(
+                      key: const Key('profile-invitations'),
+                      icon: Icons.mail_outline,
+                      title: 'Invitations',
+                      subtitle: 'Accept and open incubations shared with you',
+                      onTap: _openInvitations,
+                    ),
                     ProfileOption(
                       icon: Icons.group_outlined,
                       title: 'Shared access',

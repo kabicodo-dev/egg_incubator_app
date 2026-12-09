@@ -4,6 +4,7 @@ import '../../services/shared_workspace_service.dart';
 import '../../services/shared_workspace_binding.dart';
 import '../../services/shared_workspace_request_guard.dart';
 import '../shared_access/shared_session_screen.dart';
+import '../shared_access/shared_access_contract.dart';
 import 'package:egg_incubator_app/services/supabase_service.dart';
 import 'package:egg_incubator_app/theme/app_theme.dart';
 import 'package:egg_incubator_app/models/batch_data.dart';
@@ -22,9 +23,15 @@ import '../../navigation/incubation_routes.dart';
 // ══════════════════════════════════════════════
 
 class HistoryScreen extends StatefulWidget {
-  const HistoryScreen({super.key, this.service, this.workspaceReader});
+  const HistoryScreen({
+    super.key,
+    this.service,
+    this.workspaceReader,
+    this.sharedAccessApi,
+  });
   final SupabaseService? service;
   final SharedWorkspaceReader? workspaceReader;
+  final SharedAccessApi? sharedAccessApi;
 
   @override
   State<HistoryScreen> createState() => _HistoryScreenState();
@@ -137,7 +144,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
         });
       }
     } on WorkspaceRpcMissing {
-      await _loadOwnedFallback(request);
+      await _loadFallbackSessions(request);
     } catch (_) {
       if (mounted && request == _request) {
         setState(() {
@@ -152,40 +159,48 @@ class _HistoryScreenState extends State<HistoryScreen> {
     }
   }
 
-  /// Narrow recovery: only an absent shared-workspace RPC reads owned rows
-  /// through the legacy service on the same client. Shared detail still
-  /// requires the missing RPC and is not faked here.
-  Future<void> _loadOwnedFallback(int request) async {
+  /// Narrow recovery: only an absent shared-workspace RPC reads the same
+  /// account-scoped session rows through the legacy service on the same client.
+  /// Owned batches and batches shared with this account as a monitor are both
+  /// kept; nothing extra is fetched and the server still scopes every row.
+  Future<void> _loadFallbackSessions(int request) async {
     try {
       final reader = _workspaceReader;
       if (reader == null) throw StateError('Account scope required');
       // Bind the legacy read to the same client the guarded reader uses.
       final service = widget.service ?? SupabaseService(client: reader.client);
       final sessions = await service.getSessions();
-      final owned = sessions
-          .where((s) => (s['_access_role'] as String? ?? 'owner') != 'monitor')
-          .toList();
+      final batches = _fallbackBatches(sessions);
       if (mounted && request == _request) {
         setState(() {
-          _batches = BatchData.numberedForDisplay(
-            owned.map(BatchData.fromSession).toList(),
-          );
+          _batches = batches;
           _pendingResults
             ..clear()
             ..addAll(
-              owned
+              sessions
                   .where(
                     (s) => s['_result_status'] == 'pending_owner_confirmation',
                   )
                   .map((s) => s['id'] as int),
             );
-          _monitorSessions.clear();
+          _monitorSessions
+            ..clear()
+            ..addAll(
+              sessions
+                  .where(
+                    (s) =>
+                        (s['_access_role'] as String? ?? 'owner') == 'monitor',
+                  )
+                  .map((s) => s['id'] as int),
+            );
           _loading = false;
           _loadFailed = false;
           _fallbackNotice = const FarmerNotice(
             title: 'Shared workspace unavailable',
             message:
-                'Showing only your owned batches. Shared/monitor batches cannot be opened until the backend is updated.',
+                'Showing your batches and incubations shared with you. '
+                'A shared incubation opens the monitor view until the backend '
+                'workspace summary is available.',
             tone: FarmerNoticeTone.information,
           );
         });
@@ -202,6 +217,34 @@ class _HistoryScreenState extends State<HistoryScreen> {
         });
       }
     }
+  }
+
+  /// Owned rows keep the derived "Batch #N" label. A shared/monitor row never
+  /// reuses the owner's numbering: it keeps its exact session label, which is
+  /// also the identity its monitor view opens.
+  static List<BatchData> _fallbackBatches(List<Map<String, dynamic>> sessions) {
+    final owned = sessions
+        .where((s) => (s['_access_role'] as String? ?? 'owner') != 'monitor')
+        .map(BatchData.fromSession)
+        .toList();
+    final labels = <int, String>{
+      for (final batch in BatchData.numberedForDisplay(owned))
+        batch.id as int: batch.batchNumber,
+    };
+    final batches = <BatchData>[];
+    for (final session in sessions) {
+      final batch = BatchData.fromSession(session);
+      final monitor =
+          (session['_access_role'] as String? ?? 'owner') == 'monitor';
+      batches.add(
+        monitor
+            ? batch
+            : batch.withBatchNumber(
+                labels[batch.id as int] ?? batch.batchNumber,
+              ),
+      );
+    }
+    return batches;
   }
 
   /// Applies the search text and the status/species/date filters to an
@@ -785,8 +828,11 @@ class _HistoryScreenState extends State<HistoryScreen> {
                                                 reader: _workspaceReader!,
                                               )
                                             : _monitorSessions.contains(b.id)
-                                            ? AccountIncubationRoute(
-                                                sessionId: b.id as int,
+                                            ? MonitorIncubationRoute(
+                                                sessionId: b.id,
+                                                eggQuantity: b.eggsTotal,
+                                                status: b.status,
+                                                api: widget.sharedAccessApi,
                                               )
                                             : BatchDetailsScreen(batch: b),
                                       ),

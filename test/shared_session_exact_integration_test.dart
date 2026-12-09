@@ -411,7 +411,7 @@ void main() {
       },
     );
     testWidgets(
-      '${home ? 'Home' : 'History'} falls back to owned sessions for a missing workspace RPC (PGRST202/404)',
+      '${home ? 'Home' : 'History'} keeps owned and shared-with-you sessions for a missing workspace RPC (PGRST202/404)',
       (tester) async {
         final legacy = OwnedSessionsService([
           ownedSessionRow(),
@@ -427,14 +427,21 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(legacy.reads, 1);
-        // Owned fallback still numbers the account's batch per account: the
-        // owned row (id 7) is #1, and the monitor row (id 8) stays hidden.
+        // The owned fallback still numbers the account's owned batch per
+        // account (id 7 is #1); the shared/monitor row (id 8) stays visible
+        // and keeps its exact session label instead of the owner numbering.
         expect(find.textContaining('Batch #1'), findsWidgets);
-        expect(find.textContaining('Batch #8'), findsNothing);
+        expect(find.textContaining('Batch #8'), findsWidgets);
         expect(find.text('Shared workspace unavailable'), findsOneWidget);
         expect(
-          find.textContaining('Showing only your owned batches'),
+          find.textContaining(
+            'Showing your batches and incubations shared with you',
+          ),
           findsOneWidget,
+        );
+        expect(
+          find.textContaining('Showing only your owned batches'),
+          findsNothing,
         );
         expect(find.textContaining('could not be loaded'), findsNothing);
       },

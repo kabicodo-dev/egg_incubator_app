@@ -5,6 +5,7 @@ import '../../services/shared_workspace_service.dart';
 import '../../services/shared_workspace_binding.dart';
 import '../../services/shared_workspace_request_guard.dart';
 import '../shared_access/shared_session_screen.dart';
+import '../shared_access/shared_access_contract.dart';
 import '../../models/farmer_notice.dart';
 import '../../widgets/common/farmer_notice_card.dart';
 import 'package:egg_incubator_app/navigation/main_navigation.dart';
@@ -38,9 +39,11 @@ class HomeScreen extends StatefulWidget {
     this.notice,
     this.service,
     this.workspaceReader,
+    this.sharedAccessApi,
   });
   final SupabaseService? service;
   final SharedWorkspaceReader? workspaceReader;
+  final SharedAccessApi? sharedAccessApi;
   final FarmerNotice? notice;
 
   final InterruptionInspectionController? inspectionController;
@@ -138,7 +141,7 @@ class _HomeScreenState extends State<HomeScreen> {
         });
       }
     } on WorkspaceRpcMissing {
-      await _loadOwnedFallback(request);
+      await _loadFallbackSessions(request);
     } catch (_) {
       if (mounted && request == _request) {
         setState(() {
@@ -158,28 +161,25 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  /// Narrow recovery: only an absent shared-workspace RPC reads owned rows
-  /// through the legacy service on the same client. Shared detail still
-  /// requires the missing RPC and is not faked here.
-  Future<void> _loadOwnedFallback(int request) async {
+  /// Narrow recovery: only an absent shared-workspace RPC reads the same
+  /// account-scoped session rows through the legacy service on the same client.
+  /// Owned batches and batches shared with this account as a monitor are both
+  /// kept; nothing extra is fetched and the server still scopes every row.
+  Future<void> _loadFallbackSessions(int request) async {
     try {
       final reader = _workspaceReader;
       if (reader == null) throw StateError('Account scope required');
       // Bind the legacy read to the same client the guarded reader uses.
       final service = widget.service ?? SupabaseService(client: reader.client);
       final sessions = await service.getSessions();
-      final owned = sessions
-          .where((s) => (s['_access_role'] as String? ?? 'owner') != 'monitor')
-          .toList();
+      final batches = _fallbackBatches(sessions);
       if (mounted && request == _request) {
         setState(() {
-          _batches = BatchData.numberedForDisplay(
-            owned.map(BatchData.fromSession).toList(),
-          );
+          _batches = batches;
           _roles
             ..clear()
             ..addEntries(
-              owned.map(
+              sessions.map(
                 (s) => MapEntry<Object, String>(
                   s['id'] as int,
                   s['_access_role'] as String? ?? 'owner',
@@ -192,7 +192,9 @@ class _HomeScreenState extends State<HomeScreen> {
           _fallbackNotice = const FarmerNotice(
             title: 'Shared workspace unavailable',
             message:
-                'Showing only your owned batches. Shared/monitor batches cannot be opened until the backend is updated.',
+                'Showing your batches and incubations shared with you. '
+                'A shared incubation opens the monitor view until the backend '
+                'workspace summary is available.',
             tone: FarmerNoticeTone.information,
           );
         });
@@ -216,16 +218,56 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  /// Owned rows keep the derived "Batch #N" label. A shared/monitor row never
+  /// reuses the owner's numbering: it keeps its exact session label, which is
+  /// also the identity its monitor view opens.
+  static List<BatchData> _fallbackBatches(List<Map<String, dynamic>> sessions) {
+    final owned = sessions
+        .where((s) => (s['_access_role'] as String? ?? 'owner') != 'monitor')
+        .map(BatchData.fromSession)
+        .toList();
+    final labels = <int, String>{
+      for (final batch in BatchData.numberedForDisplay(owned))
+        batch.id as int: batch.batchNumber,
+    };
+    final batches = <BatchData>[];
+    for (final session in sessions) {
+      final batch = BatchData.fromSession(session);
+      final monitor =
+          (session['_access_role'] as String? ?? 'owner') == 'monitor';
+      batches.add(
+        monitor
+            ? batch
+            : batch.withBatchNumber(
+                labels[batch.id as int] ?? batch.batchNumber,
+              ),
+      );
+    }
+    return batches;
+  }
+
   Widget _details(BatchData batch) {
     // Owned rows reached through the narrow fallback use the legacy route,
     // bound to the same Supabase client the workspace reader already holds.
     final service = widget.service ?? _fallbackService;
-    return batch.id is SharedSessionId
-        ? SharedSessionScreen(
-            id: batch.id as SharedSessionId,
-            reader: _workspaceReader!,
-          )
-        : batch.status == 'Active'
+    if (batch.id is SharedSessionId) {
+      return SharedSessionScreen(
+        id: batch.id as SharedSessionId,
+        reader: _workspaceReader!,
+      );
+    }
+    // A batch shared with this account as a monitor is never an owner route and
+    // is never "unavailable" while its row is listed: open the existing
+    // read-only monitor view with the exact session id.
+    if (_roles[batch.id] == 'monitor') {
+      return MonitorIncubationRoute(
+        sessionId: batch.id,
+        eggQuantity: batch.eggsTotal,
+        status: batch.status,
+        api: widget.sharedAccessApi,
+      );
+    }
+    return batch.status == 'Active'
         ? activeIncubationScreenForBatch(batch, service: service)
         : BatchDetailsScreen(batch: batch);
   }
@@ -450,6 +492,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       builder: (_) => HistoryScreen(
                         workspaceReader: _workspaceReader,
                         service: widget.service,
+                        sharedAccessApi: widget.sharedAccessApi,
                       ),
                     ),
                   );
@@ -461,6 +504,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       builder: (_) => HistoryScreen(
                         workspaceReader: _workspaceReader,
                         service: widget.service,
+                        sharedAccessApi: widget.sharedAccessApi,
                       ),
                     ),
                   );
