@@ -153,6 +153,62 @@ Known limitations carried over from the handoff:
   primary local display.
 - `HUMIDIFIER1_ENABLED` is `false`, so D5 stays OFF even if wired.
 
+## Bench validation — 2026-12-09
+
+### Arduino Uno (COM3)
+
+- Built with PlatformIO Core 6.2.0, `atmelavr` platform, AVR toolchain 7.3.0.
+- Memory: **RAM 920 / 2048 bytes (44.9%)**, **flash 19,752 / 32,256 bytes
+  (61.2%)**.
+- Uploaded and verified on `COM3` (`19752 bytes of flash verified`).
+- Boot serial output:
+
+  ```text
+  SMARTHATCH - EGG PROFILE VERSION
+  DHT22: D2  Fan: D12  Humidifier: D6  Bulb: D10
+  Humidifier 1: D5  Buzzer: D7  Servo: D3
+  ESP32 UART: A0 (RX) / A3 (TX) @ 9600
+  Humidifier 1 (D5): DISABLED (always OFF)
+  No egg selected (waiting for EGG line from ESP32)
+  DHT22 read failed, retrying
+  DHT22 read failed, retrying
+  ERROR: Failed to read DHT22!
+  Bulb, Fan, Humidifiers: OFF - SENSOR ERROR
+  ```
+
+  The DHT22 was not connected on the bench, so three failed reads correctly
+  engaged the fail-safe. No egg was selected because the ESP32 did not send an
+  `EGG,...` line.
+
+**PlatformIO network note:** on this machine the registry's toolchain package
+redirects to a GitHub release asset that was throttled below 1 KB/s, so the
+first `pio run` stalled at `Downloading 0%`. The build was completed with
+PlatformIO configured to use the locally installed Arduino IDE AVR
+toolchain/core/avrdude as `symlink://` packages (each with a minimal
+`package.json`). On a normal network the pinned `platformio.ini` is
+self-contained; the local-package workaround is not part of the committed
+project.
+
+### ESP32 telemetry (COM5, 192.168.1.19)
+
+Telemetry is **not good**:
+
+- The board is powered and joins WiFi, but it is running a **pre-handoff
+  sketch**, not `esp32-smarthatch.ino`: there are no `[status]` or `POST` lines.
+- The DS1307 is not detected on GPIO21/22; the serial log repeats
+  `RTC ERROR: DS1307 not found` every 5 s.
+- No Uno `{"t1":..,"h1":..}` or `EVT,...` line reaches it in this state. The
+  Uno has no DHT22 reading and no RTC, and the GPIO16/17 UART link is unproven.
+- TEST `public.incubation_sensor_readings` has no new rows. The newest row is
+  still the 2026-12-08 curl bench proof (`firmware_version = bench-1`), so no
+  hardware reading has been ingested.
+
+To make telemetry work: flash the repo v2 firmware
+(`arduino/SmartHatch_ESP32_Ingest/`) with real WiFi credentials, fix or replace
+the DS1307, connect the DHT22, and verify the Uno A3 → 1k/2k divider → GPIO16 /
+GPIO17 → A0 link at 9600 8N1. The legacy sketch in this folder will not ingest
+on the current backend even with working hardware.
+
 ## Safety
 
 Bench only. Flash with the heater/bulb load disconnected and no eggs in the
