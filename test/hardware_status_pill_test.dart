@@ -48,6 +48,25 @@ Text _detail(WidgetTester tester) => tester.widget<Text>(
   find.byKey(const ValueKey('hardware-status-pill-detail')),
 );
 
+/// The pill's own decorated container, i.e. the surface the label sits on.
+BoxDecoration _pillDecoration(WidgetTester tester) =>
+    tester
+            .widget<Container>(
+              find.byKey(const ValueKey('hardware-status-pill')),
+            )
+            .decoration!
+        as BoxDecoration;
+
+/// WCAG 2.x contrast ratio between two opaque colours, computed from the
+/// colours the widget actually paints rather than from quoted constants.
+double _contrastRatio(Color foreground, Color background) {
+  final a = foreground.computeLuminance();
+  final b = background.computeLuminance();
+  final lighter = a > b ? a : b;
+  final darker = a > b ? b : a;
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
 Future<void> _showPill(
   WidgetTester tester,
   Widget pill, {
@@ -417,6 +436,100 @@ void main() {
       );
       expect(rect.left, greaterThanOrEqualTo(0));
       expect(rect.right, lessThanOrEqualTo(320));
+    });
+  });
+
+  // The owner reported the floating pill as unreadable over app content: its
+  // surface was a 10% alpha tint, so the text behind it showed through the pill.
+  // Every state must now paint an opaque tinted solid that still keeps the
+  // primary label at WCAG AA (>= 4.5:1).
+  group('pill surface is opaque over the screen content', () {
+    final states = <(Widget, String, Color, Color, double)>[
+      (
+        HardwareStatusPill(reading: _snapshot(_row(freshnessState: 'fresh'))),
+        'Online',
+        const Color(0xFFF0F7F0),
+        const Color(0xFFB9D9BA),
+        4.70, // #2E7D32 on #F0F7F0
+      ),
+      (
+        HardwareStatusPill(reading: _snapshot(_row(freshnessState: 'stale'))),
+        'Offline',
+        const Color(0xFFFFF3DA),
+        const Color(0xFFE8C27E),
+        4.93, // #9A5B00 on #FFF3DA
+      ),
+      (
+        const HardwareStatusPill(reading: null),
+        'Unknown',
+        const Color(0xFFF4F1EB),
+        const Color(0xFFDCD4C8),
+        6.09, // #5A5A5E on #F4F1EB
+      ),
+    ];
+
+    testWidgets('each state paints a solid surface with alpha 255', (
+      tester,
+    ) async {
+      for (final (pill, stateLabel, surface, _, _) in states) {
+        await _showPill(tester, pill);
+        expect(_label(tester).data, stateLabel);
+        final decoration = _pillDecoration(tester);
+        expect(
+          decoration.color,
+          surface,
+          reason: '$stateLabel must use its opaque tinted solid',
+        );
+        expect(
+          decoration.color!.a,
+          1,
+          reason: '$stateLabel surface must be fully opaque (alpha 255)',
+        );
+        // Alpha 255 in 8-bit terms: the value a BoxDecoration would composite
+        // as an untransparent paint.
+        expect((decoration.color!.a * 255).round(), 255);
+      }
+    });
+
+    testWidgets('each state keeps a solid border and a separating shadow', (
+      tester,
+    ) async {
+      for (final (pill, stateLabel, _, border, _) in states) {
+        await _showPill(tester, pill);
+        final decoration = _pillDecoration(tester);
+        final side = (decoration.border! as Border).top;
+        expect(side.color, border, reason: '$stateLabel border colour');
+        expect(
+          side.color.a,
+          1,
+          reason: '$stateLabel border must be fully opaque (alpha 255)',
+        );
+        expect(
+          decoration.boxShadow,
+          isNotEmpty,
+          reason: 'the floating pill must still lift off the content',
+        );
+      }
+    });
+
+    testWidgets('the primary label keeps >= 4.5:1 on every surface', (
+      tester,
+    ) async {
+      for (final (pill, stateLabel, _, _, expectedRatio) in states) {
+        await _showPill(tester, pill);
+        final label = _label(tester);
+        final ratio = _contrastRatio(
+          label.style!.color!,
+          _pillDecoration(tester).color!,
+        );
+        expect(
+          ratio,
+          greaterThanOrEqualTo(4.5),
+          reason: '$stateLabel label contrast ${ratio.toStringAsFixed(2)}:1',
+        );
+        // The quoted ratio and the painted colours must not drift apart.
+        expect(ratio, closeTo(expectedRatio, 0.01));
+      }
     });
   });
 }
