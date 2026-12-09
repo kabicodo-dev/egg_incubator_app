@@ -1,3 +1,0 @@
-# Vendor hashes cover exact upstream bytes, independent of Windows checkout.
-# Keep upstream formatting too; do not "fix" integrity-pinned vendor whitespace.
-vendor/** -text -whitespace

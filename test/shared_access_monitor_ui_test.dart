@@ -9,6 +9,13 @@ import 'package:flutter_test/flutter_test.dart';
 /// Hand-written fake of the shared-access port. No Supabase, credentials or
 /// network are used; result submission is passed into the card directly.
 class _FakeSharedAccessApi implements SharedAccessApi {
+  _FakeSharedAccessApi({
+    this.ownerUserId = 'owner-user-id',
+    this.ownerUserIdRedacted = false,
+  });
+
+  final String? ownerUserId;
+  final bool ownerUserIdRedacted;
   final int activeMonitorCount = 1;
   Object? accessFailure;
   int listAccessCalls = 0;
@@ -18,7 +25,8 @@ class _FakeSharedAccessApi implements SharedAccessApi {
     listAccessCalls += 1;
     if (accessFailure != null) throw accessFailure!;
     return AccessList(
-      ownerUserId: 'owner-user-id',
+      ownerUserId: ownerUserId,
+      ownerUserIdRedacted: ownerUserIdRedacted,
       members: const [
         IncubationMember(
           membershipId: 'm1',
@@ -397,6 +405,36 @@ void main() {
 
     expect(calls, [5]);
     expect(find.text('Sent to the owner for confirmation.'), findsOneWidget);
+  });
+
+  testWidgets('a redacted owner id still renders with a neutral label', (
+    tester,
+  ) async {
+    final api = _FakeSharedAccessApi(
+      ownerUserId: null,
+      ownerUserIdRedacted: true,
+    );
+    await _pumpView(tester, api: api, isMonitor: true, ownerLabel: '');
+
+    expect(tester.takeException(), isNull);
+    expect(api.listAccessCalls, 1);
+    expect(find.byType(MonitorBanner), findsOneWidget);
+    expect(find.textContaining("Owner's incubator"), findsOneWidget);
+    expect(find.text('Shared by Owner.'), findsOneWidget);
+    expect(find.text('Owner'), findsWidgets);
+    expect(_submitButton, findsOneWidget);
+  });
+
+  testWidgets('a raw account id is never shown as the owner label', (
+    tester,
+  ) async {
+    const accountId = '0b9f0c4e-6f8a-4d3e-9a11-2c7d6e5f4a3b';
+    final api = _FakeSharedAccessApi();
+    await _pumpView(tester, api: api, isMonitor: true, ownerLabel: accountId);
+
+    expect(tester.takeException(), isNull);
+    expect(find.textContaining(accountId), findsNothing);
+    expect(find.textContaining("Owner's incubator"), findsOneWidget);
   });
 
   testWidgets('an access failure shows safe wording and no result form', (

@@ -21,6 +21,7 @@ import 'package:egg_incubator_app/screens/incubation/incubation_setup_screen.dar
 import 'package:egg_incubator_app/screens/profile/profile_screen.dart';
 import 'package:egg_incubator_app/screens/species/species_screen.dart';
 import 'package:egg_incubator_app/widgets/common/section_label.dart';
+import 'package:egg_incubator_app/widgets/common/warm_background.dart';
 import 'package:egg_incubator_app/widgets/common/status_badge.dart';
 import 'package:egg_incubator_app/widgets/hardware/live_incubator_status_card.dart';
 import 'package:egg_incubator_app/widgets/species_illustration.dart';
@@ -234,207 +235,213 @@ class _HomeScreenState extends State<HomeScreen> {
         ? completedBatches.first
         : null;
 
-    return SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(
-          AppSpacing.lg,
-          AppSpacing.md,
-          AppSpacing.lg,
-          AppSpacing.xl,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _HomeHeader(
-              onProfileTap: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => ProfileScreen(
-                      workspaceReader: _workspaceReader,
-                      service: widget.service,
-                    ),
-                  ),
-                );
-              },
-            ),
-            const SizedBox(height: 24),
-
-            if (widget.notice != null) ...[
-              FarmerNoticeCard(notice: widget.notice!),
-              const SizedBox(height: 20),
-            ],
-            if (_loadError != null) ...[
-              FarmerNoticeCard(notice: _loadError!),
-              const SizedBox(height: 20),
-            ],
-
-            // Primary action: a full-width pill in the readable dark orange
-            // with white AA-contrast labels. The label is flexible, so the
-            // button can never overflow on narrow screens - it shortens with
-            // an ellipsis instead.
-            //
-            // P6.2 - one active batch: while a batch is incubating, Home
-            // offers only "View Active Incubation"; "Start New Incubation"
-            // appears solely when no batch is running.
-            if (activeBatch != null) ...[
-              const SectionLabel(text: 'CURRENT INCUBATION'),
-              const SizedBox(height: 10),
-              _CurrentIncubationCard(
-                batch: activeBatch,
-                onTap: () async {
-                  await Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => _details(activeBatch)),
-                  );
-                  if (mounted) _loadData();
-                },
-              ),
-              const SizedBox(height: 16),
-              _primaryPill(
-                icon: Icons.visibility_outlined,
-                label: 'View Active Incubation',
-                onPressed: () async {
-                  await Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => _details(activeBatch)),
-                  );
-                  if (mounted) _loadData();
-                },
-              ),
-            ] else if (hasOwnedBatch)
-              _primaryPill(
-                icon: Icons.add,
-                label: 'Start a new incubation',
-                onPressed: () async {
-                  await Navigator.push(
+    return WarmBackground(
+      child: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.lg,
+            AppSpacing.md,
+            AppSpacing.lg,
+            AppSpacing.xl,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _HomeHeader(
+                onProfileTap: () {
+                  Navigator.push(
                     context,
                     MaterialPageRoute(
-                      builder: (_) => const IncubationSetupScreen(),
+                      builder: (_) => ProfileScreen(
+                        workspaceReader: _workspaceReader,
+                        service: widget.service,
+                      ),
                     ),
                   );
-                  // Returning from setup/starting a batch refreshes Home so
-                  // the Current Incubation card appears immediately.
-                  if (mounted) _loadData();
                 },
               ),
-            const SizedBox(height: 24),
+              const SizedBox(height: 24),
 
-            for (final batch in _batches.where(
-              (b) => b.status == 'Active' && b.id != activeBatch?.id,
-            )) ...[
-              _CurrentIncubationCard(
-                batch: batch,
-                onTap: () async {
-                  await Navigator.push(
+              if (widget.notice != null) ...[
+                FarmerNoticeCard(notice: widget.notice!),
+                const SizedBox(height: 20),
+              ],
+              if (_loadError != null) ...[
+                FarmerNoticeCard(notice: _loadError!),
+                const SizedBox(height: 20),
+              ],
+
+              // Primary action: a full-width pill in the readable dark orange
+              // with white AA-contrast labels. The label is flexible, so the
+              // button can never overflow on narrow screens - it shortens with
+              // an ellipsis instead.
+              //
+              // P6.2 - one active batch: while a batch is incubating, Home
+              // offers only "View Active Incubation"; "Start New Incubation"
+              // appears solely when no batch is running.
+              if (activeBatch != null) ...[
+                const SectionLabel(text: 'CURRENT INCUBATION'),
+                const SizedBox(height: 10),
+                _CurrentIncubationCard(
+                  batch: activeBatch,
+                  onTap: () async {
+                    await Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => _details(activeBatch)),
+                    );
+                    if (mounted) _loadData();
+                  },
+                ),
+                const SizedBox(height: 16),
+                _primaryPill(
+                  icon: Icons.visibility_outlined,
+                  label: 'View Active Incubation',
+                  onPressed: () async {
+                    await Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => _details(activeBatch)),
+                    );
+                    if (mounted) _loadData();
+                  },
+                ),
+              ] else if (hasOwnedBatch)
+                _primaryPill(
+                  icon: Icons.add,
+                  label: 'Start a new incubation',
+                  onPressed: () async {
+                    await Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const IncubationSetupScreen(),
+                      ),
+                    );
+                    // Returning from setup/starting a batch refreshes Home so
+                    // the Current Incubation card appears immediately.
+                    if (mounted) _loadData();
+                  },
+                ),
+              const SizedBox(height: 24),
+
+              for (final batch in _batches.where(
+                (b) => b.status == 'Active' && b.id != activeBatch?.id,
+              )) ...[
+                _CurrentIncubationCard(
+                  batch: batch,
+                  onTap: () async {
+                    await Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => _details(batch)),
+                    );
+                    if (mounted) _loadData();
+                  },
+                ),
+                const SizedBox(height: 16),
+              ],
+              if (hasOwnedBatch && _workspaceReader == null) ...[
+                InterruptionInspectionWarning(
+                  controller: _inspectionController,
+                ),
+                const SizedBox(height: 16),
+                // Live incubator status (visible on the dashboard, no navigation needed)
+                LiveIncubatorStatusCard(controller: _arduino),
+              ],
+              if (_workspaceReader != null && activeBatch != null)
+                const FarmerNoticeCard(
+                  notice: FarmerNotice(
+                    title: 'Readings unavailable',
+                    message:
+                        'Session-linked readings and turning are unavailable. '
+                        'Saved batch status does not confirm current incubator operation.',
+                    tone: FarmerNoticeTone.information,
+                  ),
+                ),
+              const SizedBox(height: 24),
+
+              const SectionLabel(text: 'OVERVIEW'),
+              const SizedBox(height: 10),
+              _OverviewCards(
+                totalBatches: '$totalBatches',
+                bestSuccess: '${(bestRate * 100).round()}%',
+                topSpecies: topSpecies,
+                onTotalBatchesTap: () {
+                  Navigator.push(
                     context,
-                    MaterialPageRoute(builder: (_) => _details(batch)),
+                    MaterialPageRoute(
+                      builder: (_) => HistoryScreen(
+                        workspaceReader: _workspaceReader,
+                        service: widget.service,
+                      ),
+                    ),
                   );
-                  if (mounted) _loadData();
                 },
-              ),
-              const SizedBox(height: 16),
-            ],
-            if (hasOwnedBatch && _workspaceReader == null) ...[
-              InterruptionInspectionWarning(controller: _inspectionController),
-              const SizedBox(height: 16),
-              // Live incubator status (visible on the dashboard, no navigation needed)
-              LiveIncubatorStatusCard(controller: _arduino),
-            ],
-            if (_workspaceReader != null && activeBatch != null)
-              const FarmerNoticeCard(
-                notice: FarmerNotice(
-                  title: 'Readings unavailable',
-                  message:
-                      'Session-linked readings and turning are unavailable. '
-                      'Saved batch status does not confirm current incubator operation.',
-                  tone: FarmerNoticeTone.information,
-                ),
-              ),
-            const SizedBox(height: 24),
-
-            const SectionLabel(text: 'OVERVIEW'),
-            const SizedBox(height: 10),
-            _OverviewCards(
-              totalBatches: '$totalBatches',
-              bestSuccess: '${(bestRate * 100).round()}%',
-              topSpecies: topSpecies,
-              onTotalBatchesTap: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => HistoryScreen(
-                      workspaceReader: _workspaceReader,
-                      service: widget.service,
-                    ),
-                  ),
-                );
-              },
-              onBestSuccessTap: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => HistoryScreen(
-                      workspaceReader: _workspaceReader,
-                      service: widget.service,
-                    ),
-                  ),
-                );
-              },
-              onTopSpeciesTap: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const SpeciesScreen()),
-                );
-              },
-            ),
-            const SizedBox(height: 24),
-
-            // P6.2 - only a COMPLETED batch is shown as a finished result;
-            // active batches live in the Current Incubation card above.
-            const SectionLabel(text: 'LAST COMPLETED BATCH'),
-            const SizedBox(height: 10),
-            if (_loading)
-              const Center(child: CircularProgressIndicator())
-            else if (lastCompleted != null)
-              _LastBatchCard(
-                batch: lastCompleted,
-                onTap: () async {
-                  await Navigator.push(
+                onBestSuccessTap: () {
+                  Navigator.push(
                     context,
-                    MaterialPageRoute(builder: (_) => _details(lastCompleted)),
+                    MaterialPageRoute(
+                      builder: (_) => HistoryScreen(
+                        workspaceReader: _workspaceReader,
+                        service: widget.service,
+                      ),
+                    ),
                   );
-                  if (mounted) _loadData();
                 },
-              )
-            else
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(AppSpacing.xl),
-                decoration: BoxDecoration(
-                  color: AppColors.card,
-                  borderRadius: BorderRadius.circular(AppRadius.card),
-                  border: Border.all(
-                    color: AppColors.primaryDark.withValues(alpha: 0.12),
+                onTopSpeciesTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const SpeciesScreen()),
+                  );
+                },
+              ),
+              const SizedBox(height: 24),
+
+              // P6.2 - only a COMPLETED batch is shown as a finished result;
+              // active batches live in the Current Incubation card above.
+              const SectionLabel(text: 'LAST COMPLETED BATCH'),
+              const SizedBox(height: 10),
+              if (_loading)
+                const Center(child: CircularProgressIndicator())
+              else if (lastCompleted != null)
+                _LastBatchCard(
+                  batch: lastCompleted,
+                  onTap: () async {
+                    await Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => _details(lastCompleted),
+                      ),
+                    );
+                    if (mounted) _loadData();
+                  },
+                )
+              else
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(AppSpacing.xl),
+                  decoration: BoxDecoration(
+                    color: AppColors.card,
+                    borderRadius: BorderRadius.circular(AppRadius.card),
+                    border: Border.all(
+                      color: AppColors.primaryDark.withValues(alpha: 0.12),
+                    ),
                   ),
-                ),
-                child: Center(
-                  child: Text(
-                    _batches.isEmpty
-                        ? 'No batches are assigned to this account yet.'
-                        : 'No completed batches yet. Your hatch results '
-                              'will appear here.',
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontSize: 14,
-                      height: 1.4,
-                      color: AppColors.textSecondary,
+                  child: Center(
+                    child: Text(
+                      _batches.isEmpty
+                          ? 'No batches are assigned to this account yet.'
+                          : 'No completed batches yet. Your hatch results '
+                                'will appear here.',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        height: 1.4,
+                        color: AppColors.textSecondary,
+                      ),
                     ),
                   ),
                 ),
-              ),
-            const SizedBox(height: 24),
-          ],
+              const SizedBox(height: 24),
+            ],
+          ),
         ),
       ),
     );
@@ -641,7 +648,7 @@ class _HomeHeader extends StatelessWidget {
                       style: TextStyle(
                         fontSize: 24,
                         fontWeight: FontWeight.w700,
-                        color: AppColors.textPrimary,
+                        color: AppColors.primaryDarkPressed,
                         height: 1.2,
                       ),
                     ),
@@ -796,9 +803,7 @@ class _OverviewCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: AppColors.card,
         borderRadius: BorderRadius.circular(AppRadius.card),
-        border: Border.all(
-          color: AppColors.primaryDark.withValues(alpha: 0.10),
-        ),
+        border: Border.all(color: AppColors.borderWarm),
         boxShadow: AppShadows.card,
       ),
       child: Column(
@@ -962,7 +967,7 @@ class _LastBatchCard extends StatelessWidget {
                   ),
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 14),
-                    child: Divider(height: 1, color: const Color(0x14000000)),
+                    child: Divider(height: 1, color: AppColors.borderWarm),
                   ),
                   Row(
                     children: [
@@ -994,7 +999,7 @@ class _LastBatchCard extends StatelessWidget {
                       Container(
                         width: 1,
                         height: 36,
-                        color: const Color(0x1F000000),
+                        color: AppColors.borderWarm,
                       ),
                       const SizedBox(width: 16),
                       Expanded(

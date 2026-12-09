@@ -4,6 +4,16 @@ Recorded: 2026-11-01 (documentation date, **not** the incubation start date).
 This records Kath's statements and supplied responses. No controller, app,
 database or equipment operation was performed to prepare this record.
 
+> **Update 2026-12-07:** Kath reports this batch **started 26 October 2026
+> and completed on 18 November 2026, hatching 4 of 6 eggs** (owner-reported;
+> not independently verified). The incubator is now **off** after batch
+> completion. Recorded in the production History table (`incubator_sessions`,
+> row id 5) on 2026-12-07 with Kath's explicit approval; the pre-existing test
+> row (id 4) was untouched. The batch is no longer running, so
+> running-batch physical protections below are historical for this batch.
+> Record-integrity rules (no replayed Start, duplicate registration or invented
+> evidence) and hardware safety prerequisites remain unchanged.
+
 ## Current operating context — attributed to Kath
 
 - Eggs are already incubating under the standalone Arduino controller.

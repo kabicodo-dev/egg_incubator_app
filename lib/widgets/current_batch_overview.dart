@@ -19,6 +19,8 @@ class CurrentBatchOverview extends StatelessWidget {
     required this.reading,
     this.time,
     this.turning,
+    this.showReadings = true,
+    this.includeReadingNotices = true,
   });
   final SpeciesData species;
   final String batchId;
@@ -27,13 +29,20 @@ class CurrentBatchOverview extends StatelessWidget {
   final ConfirmedIncubationTime? time;
   final EggTurningProgress? turning;
 
+  /// When false, the caller renders its own batch-scoped cloud readings.
+  /// Local controller/serial telemetry is not used by the farmer monitoring
+  /// view; this keeps the old dial section available for other callers.
+  final bool showReadings;
+  final bool includeReadingNotices;
+
   bool get hasTemperature =>
       reading.canShowReportedValues && reading.temperature?.isFinite == true;
   bool get hasHumidity =>
       reading.canShowReportedValues && reading.humidity?.isFinite == true;
 
   List<FarmerNotice> get notices {
-    if (reading.state == ActualReadingState.disconnected) {
+    if (includeReadingNotices &&
+        reading.state == ActualReadingState.disconnected) {
       return const [
         FarmerNotice(
           title: 'Incubator disconnected',
@@ -43,7 +52,8 @@ class CurrentBatchOverview extends StatelessWidget {
         ),
       ];
     }
-    if (!hasTemperature &&
+    if (includeReadingNotices &&
+        !hasTemperature &&
         !hasHumidity &&
         time?.day == null &&
         turning?.hasValidCounts != true) {
@@ -57,7 +67,7 @@ class CurrentBatchOverview extends StatelessWidget {
       ];
     }
     return [
-      if (!hasTemperature || !hasHumidity)
+      if (includeReadingNotices && (!hasTemperature || !hasHumidity))
         FarmerNotice(
           title: reading.state == ActualReadingState.disconnected
               ? 'Incubator disconnected'
@@ -222,76 +232,78 @@ class CurrentBatchOverview extends StatelessWidget {
                     );
             },
           ),
-          const SizedBox(height: 20),
-          Semantics(
-            liveRegion: true,
-            child: Row(
-              key: const ValueKey('overview-reading-freshness'),
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(
-                  reading.canShowReportedValues
-                      ? Icons.update
-                      : Icons.warning_amber_rounded,
-                  color: reading.canShowReportedValues
-                      ? AppColors.textSecondary
-                      : AppColors.warning,
-                  size: 22,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    reading.label,
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      color: reading.canShowReportedValues
-                          ? AppColors.textSecondary
-                          : AppColors.warning,
+          if (showReadings) ...[
+            const SizedBox(height: 20),
+            Semantics(
+              liveRegion: true,
+              child: Row(
+                key: const ValueKey('overview-reading-freshness'),
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    reading.canShowReportedValues
+                        ? Icons.update
+                        : Icons.warning_amber_rounded,
+                    color: reading.canShowReportedValues
+                        ? AppColors.textSecondary
+                        : AppColors.warning,
+                    size: 22,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      reading.label,
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: reading.canShowReportedValues
+                            ? AppColors.textSecondary
+                            : AppColors.warning,
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-          const SizedBox(height: 12),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              Widget temperature() => ReadingDialTile(
-                label: 'Temperature',
-                formattedValue: reading.valueText(reading.temperature, '°C'),
-                valueKey: 'actual-temperature',
-                value: hasTemperature ? reading.temperature : null,
-                scaleMaximum: 50,
-                scaleUnit: '°C',
-              );
-              Widget humidity() => ReadingDialTile(
-                label: 'Humidity',
-                formattedValue: reading.valueText(reading.humidity, '%'),
-                valueKey: 'actual-humidity',
-                value: hasHumidity ? reading.humidity : null,
-                scaleMaximum: 100,
-                scaleUnit: '% RH',
-              );
-              return constraints.maxWidth < 280 ||
-                      MediaQuery.textScalerOf(context).scale(14) > 21
-                  ? Column(
-                      children: [
-                        temperature(),
-                        const SizedBox(height: 8),
-                        humidity(),
-                      ],
-                    )
-                  : Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(child: temperature()),
-                        const SizedBox(width: 12),
-                        Expanded(child: humidity()),
-                      ],
-                    );
-            },
-          ),
+            const SizedBox(height: 12),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                Widget temperature() => ReadingDialTile(
+                  label: 'Temperature',
+                  formattedValue: reading.valueText(reading.temperature, '°C'),
+                  valueKey: 'actual-temperature',
+                  value: hasTemperature ? reading.temperature : null,
+                  scaleMaximum: 50,
+                  scaleUnit: '°C',
+                );
+                Widget humidity() => ReadingDialTile(
+                  label: 'Humidity',
+                  formattedValue: reading.valueText(reading.humidity, '%'),
+                  valueKey: 'actual-humidity',
+                  value: hasHumidity ? reading.humidity : null,
+                  scaleMaximum: 100,
+                  scaleUnit: '% RH',
+                );
+                return constraints.maxWidth < 280 ||
+                        MediaQuery.textScalerOf(context).scale(14) > 21
+                    ? Column(
+                        children: [
+                          temperature(),
+                          const SizedBox(height: 8),
+                          humidity(),
+                        ],
+                      )
+                    : Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(child: temperature()),
+                          const SizedBox(width: 12),
+                          Expanded(child: humidity()),
+                        ],
+                      );
+              },
+            ),
+          ],
           const Divider(height: 32, color: AppColors.borderWarm),
           const Row(
             children: [

@@ -1,0 +1,307 @@
+# SmartHatch Security Implementation Tracker
+
+**Purpose:** Central documentation tracker for all SmartHatch security implementation work (GitHub issues #48–#56). This file is documentation only. It does not implement any security fixes and does not modify application or database functionality.
+
+**Scope:** Read-only planning and tracking. No implementation authorization is granted by this document.
+
+---
+
+## A. Overall Status
+
+**Status:** PLANNING — design decisions approved on November 30, 2026; RLS/database implementation not yet authorized. Authentication Revision 3 (app-level) is Implemented — Static Review Accepted — Local Flutter Validation Complete — Live Supabase Verification Pending.
+
+- All five GitHub issues (#48, #50, #51, #52, #56) remain open per existing reconciliation evidence.
+- No security implementation has been executed against TEST Supabase. The MAIN privilege-hardening REVOKE statements were manually executed against MAIN only (project suopuhgtwyqkpupzvdng) via the Supabase SQL Editor; the migration file itself was not applied through the Supabase migration mechanism.
+- App-level authentication source changes (Revision 3) have been made; no RLS/database security implementation has been executed against TEST Supabase.
+- The migration file `supabase/migrations/20261130110000_privilege_hardening.sql` exists but was not applied through the migration system; its two REVOKE statements were manually executed on MAIN; this document records that work.
+- The November 30, 2026 authorization model is a design approval only, not implementation authorization.
+- Authentication Revision 3 (app-level auth service, AuthGate wiring, anonymous-session handling, concurrency protection, and tests) is Implemented — Static Review Accepted — Local Flutter Validation Complete — Live Supabase Verification Pending. Local Flutter analysis and tests were executed on November 30, 2026 (analyzer: 10 informational findings only, no warnings or errors; complete Flutter test suite 589/589 passed). Real Supabase authentication behavior was not verified; live Supabase verification remains pending.
+
+---
+
+## B. Per-Issue Implementation Tracking
+
+### #48 — SEC-01 RLS hardening
+
+| Field | Value |
+|-------|-------|
+| Status | IN PROGRESS — TEST owner-only matrix applied and verified 2026-12-03; MAIN and repository baseline reconciliation pending |
+| Corresponding task | SEC-01 |
+| Scope | RLS hardening across MAIN legacy tables |
+| Approved design | 7-point verified-account + trusted-hardware authorization model (November 30, 2026) |
+
+**Evidence (read-only, completed):**
+
+- 13 permissive RLS policies individually verified in historical migration `supabase/migrations/20260929070513_remote_schema.sql` (lines 166–214).
+- Policy #1 on `incubator_sessions` applies to ALL commands and has `USING (true)` and `WITH CHECK (true)`.
+- Other policies have their own individual roles, commands, and conditions. No inspected policy references `auth.uid()` or ownership.
+- Individual policy expressions were not invented or generalized beyond what was inspected.
+- RLS enable (lines 218–227) and `GRANT ALL` (lines 404–448) documented in the same migration.
+- Defense-in-depth table-level privilege revocations previously executed:
+  - C-4: `sensor_readings` INSERT revoked for `anon` and `authenticated` on MAIN and TEST.
+  - Round 44: `incubator_sessions` DELETE revoked on MAIN.
+  - Round 46: `active_settings` DELETE and `incubator_presets` INSERT/UPDATE/DELETE revoked on MAIN.
+- Live privilege changes are NOT migration changes unless a corresponding migration is verified.
+- RLS policies remain 100% permissive; `service_role` bypasses RLS but not table privileges.
+
+**2026-12-03 — TEST implementation (owner-only):**
+
+- Applied `20261203000000_sec04_owner_completion_guard.sql` and
+  `20261203000100_sec01_authorization_hardening.sql` to `smarthatch-test`
+  (both in one transaction with `20261202000001_..._column_privileges.sql`).
+- Owner identity now requires a confirmed email; session INSERT/SELECT require a
+  verified owner or active monitor; `active_settings` is owner-owned and
+  owner-writable; settings/readings/presets/notifications are verified-only.
+- 14-case rollback-only matrix passed: owner completes; non-owner and anonymous
+  are denied; protected field rewrites and DELETE are denied; reopening is
+  denied; monitor submission stays provisional; monitor approval is denied;
+  owner approval completes the batch; unverified reads return zero rows.
+- Flutter: `flutter analyze --no-pub lib test` clean; full suite 591/591 passed.
+- Evidence: `docs/security/2026-12-03-test-owner-authorization.md`.
+
+**Not yet implemented on MAIN.** The SHARE-01 baseline
+(`20261107120000_shared_incubation_access.sql`) is applied on TEST but is missing
+from this repository, so the repository still cannot reproduce TEST from
+migrations. MAIN remains on the legacy permissive profile until a separately
+scoped production change with backup/rollback.
+
+### #50 — SEC-03 key exposure and rotation
+
+| Field | Value |
+|-------|-------|
+| Status | PLANNING — repository exposure assessment complete; rotation decision pending |
+| Corresponding task | SEC-03 |
+| Scope | Historical credential exposure assessment; key rotation decision and execution |
+
+**Completed (read-only):**
+
+- Historical exposure assessment: commit `0d25b17` (Sep 28, 2026) added SUPABASE_URL and SUPABASE_ANON_KEY to `.env`. The `.env` file is untracked in Git (`git ls-files .env` → empty) but exists on disk. `.env.example` is tracked and contains the public anon key and project URL.
+- SEC-02 confirmed resolved: `.env` is already untracked; `docs/SECURITY-TASKS.md` line 35 is out of date claiming `.env` is tracked.
+- Project ID: `suopuhgtwyqkpupzvdng`. Key type confirmed (P-5, high confidence) as `anon` (public key) via base64-value search — not full payload decode; no signature/current-validity test performed.
+- Repository exposure assessment finalized (`.kilo/plans/1796092666651-smarthatch-repository-exposure-assessment.md`): P-1–P-5 resolved; historical `.env` JWT classified high-confidence `anon` (public key); no `service_role` value detected, privileged-key exposure not confirmed; LOW severity; no rotation required solely on this evidence.
+
+**Workstream dependency (Correction B):**
+
+- Repository-access review and historical exposure assessment may proceed independently.
+- The final rotate-or-accept decision and any actual key rotation follow SEC-01 implementation and verification, together with the required team decision.
+- Repository-access review does NOT wait for SEC-01.
+
+### #51 — SEC-04 session/settings integrity — completeSession() guard
+
+| Field | Value |
+|-------|-------|
+| Status | VERIFIED — Proposal 1 and Proposal 2 both implemented and verified |
+| Corresponding task | SEC-04 |
+| Scope | `completeSession()` application-level completion guard + `active_settings` singleton integrity |
+
+**Evidence (read-only, completed):**
+
+- `completeSession()` at `lib/services/supabase_service.dart:241-255` now filters by session ID and `status = 'Active'`, uses `.select('id')` to retrieve affected rows, and throws `SessionNotActiveException(sessionId)` when no row is returned.
+- `SessionNotActiveException` defined at `lib/services/supabase_service.dart:309-315`.
+- `finish_batch_dialog.dart` catches the exception generically (line 109) and shows "Save not confirmed" without falsely confirming completion.
+- `updateActiveSettings()` at `lib/services/supabase_service.dart:88-121` catches `PostgrestException` with code `23505` on INSERT, rereads the winner row, and applies the update to it by ID.
+- Four settings fields preserved during recovery: `egg_type`, `target_temperature`, `target_humidity`, `incubation_days`.
+- Unrelated `23505` violations also trigger recovery (documented limitation — constraint-specific matching not verifiable from installed package source).
+- Targeted tests: `test/session_ownership_audit_test.dart` 13 passed, 0 failed; `test/active_batch_finish_test.dart` 21 passed, 0 failed. Combined 34/34.
+- Tests run against a fake Supabase REST API, not live MAIN or TEST databases. Production database verification remains outstanding for Proposal 1. For Proposal 2, the singleton index was applied to MAIN and post-migration verification confirmed `active_settings_singleton` exists.
+- Test evidence is user-reported; Kilo did not independently execute these tests.
+
+**Separation (Correction C):**
+
+- Item 1: `completeSession()` application-level completion guard and prevention of repeated completion or overwriting completed results — addressed here under #51 (Proposal 1 verified).
+- Item 2: `active_settings` singleton integrity — addressed here under #51 (Proposal 2 verified — MAIN migration applied).
+
+**Proposal 1 and Proposal 2 both implemented and verified under SEC-04 / issue #51.**
+
+**2026-12-03 — live TEST verification (post-application):**
+
+- Applied `20261202000001_sec04_session_completion_column_privileges.sql` and
+  `20261203000000_sec04_owner_completion_guard.sql` to `smarthatch-test`.
+- Completion now requires the verified owner and an `Active -> Completed`
+  transition. `egg_type`, `egg_quantity`, `start_date`, `temperature` and
+  `owner_user_id` cannot be rewritten by a client; client DELETE is denied.
+- `Completed -> Active` is rejected (0 rows). `active_settings` now has the
+  `active_settings_singleton` unique index on TEST and cannot hold two rows.
+- The stale G2 characterization test was rewritten to assert the new contract
+  (one INSERT, one PATCH, one stored row) instead of the old two-row gap.
+- `flutter analyze --no-pub lib test` clean; full suite 591/591 passed.
+- Evidence: `docs/security/2026-12-03-test-owner-authorization.md`.
+
+### #52 — SEC-05 sensor-ingestion security
+
+| Field | Value |
+|-------|-------|
+| Status | PLANNING / IN PROGRESS — trusted ingestion design remains outstanding |
+| Corresponding task | SEC-05 |
+| Scope | Sensor-ingestion security |
+
+**Evidence (read-only, completed):**
+
+- `C-4` revoked `INSERT` on `public.sensor_readings` for `anon` and `authenticated` on both MAIN and TEST.
+- C-4 is a defense-in-depth table-level privilege revocation, NOT proof that SEC-05 is complete.
+- A trusted sensor-ingestion path remains an outstanding design/implementation concern.
+
+**Limitations:**
+
+- Trusted hardware identity, device attribution, and secure ingestion bridge status: not recovered from existing tracker evidence — requires confirmation.
+- Do not claim that hardware authentication, device attribution, or a secure ingestion bridge is implemented.
+- Do not claim a particular original status, gate identifier, or acceptance criterion for #52 unless it can be recovered from existing evidence.
+
+### #56 — SEC-01 architecture and authorization design
+
+| Field | Value |
+|-------|-------|
+| Status | PLANNING (design approved) |
+| Corresponding task | SEC-05 (per reconciliation), SEC-01 authorization model |
+| Scope | Authorization model and architecture decisions |
+
+**Approved November 30, 2026 (design decisions only):**
+
+1. Public users may read only explicitly selected current incubator status information.
+2. Historical sensor readings and batch history require a verified registered account.
+3. Starting an incubation session requires a verified registered account.
+4. Changing incubation settings requires a verified registered account.
+5. Completing an incubation session requires a verified registered account.
+6. Recording hatch counts requires a verified registered account.
+7. Hardware commands and sensor ingestion require a trusted hardware identity, not merely a signed-in user.
+
+**Preserved constraints:**
+
+- Anonymous Supabase Auth users do not qualify as verified registered users.
+- Login does not automatically assign incubator ownership or authorize hardware.
+- Shared global-batch architecture remains unchanged.
+- Ownership columns, ownership assignment, multiple active batches, and machine-centric architecture are not approved.
+- MAIN retains its four legacy tables: `active_settings`, `incubator_presets`, `incubator_sessions`, and `sensor_readings`.
+- Do not migrate the five TEST-only `incubation_*` tables wholesale.
+
+**Not yet implemented:** Any RLS policy or database constraint reflecting these decisions. App-level auth wiring is implemented (Revision 3 — Static Review Accepted — Local Flutter Validation Complete; Live Supabase Verification Pending); RLS enforcement remains outstanding.
+
+---
+
+## C. Approved Authorization Model
+
+Same seven rules and seven preserved constraints as listed under #56 above. These are design approvals only, not implementation authorization.
+
+**Auth state observed in source (read-only, Revision 3):**
+
+- Status: **Implemented — Static Review Accepted — Local Flutter Validation Complete — Live Supabase Verification Pending.**
+- `AuthGate` is wired into production startup via `lib/app.dart` (gated content; the missing-configuration path bypasses the gate).
+- Automatic anonymous sign-in is removed; `AccountAuthService` is wired in `lib/main.dart`.
+- `signUp`/`signIn`/`signOut` are implemented in `lib/services/account_auth_service.dart` with synchronous concurrency protection (`_beginAuth`), shared sign-in/sign-up exclusion, anonymous-session local sign-out (`SignOutScope.local`) before explicit authentication, valid registered-session replacement protection, and expired/null-expiry session handling.
+- Static review ACCEPTED (no critical findings; no product-code warnings; minor optional test-hardening suggestions only). Local Flutter validation was executed on November 30, 2026: `flutter analyze --no-pub` reported 10 informational findings (all in two archived Dart review files under `docs/integration/cha-execution/`), with no warnings or errors; the complete Flutter test suite passed 589/589. Real Supabase authentication behavior was NOT verified; live Supabase verification remains pending.
+
+---
+
+## D. Workstream Dependencies
+
+**Corrected dependency diagram (Correction E):**
+
+```
+#56 ──→ #48
+#50 (repository-access review) ── independent, may proceed independently
+#50 (rotation decision + execution) ──→ follows SEC-01 implementation + verification + team decision
+#51 ── independent workstream
+#52 ── independent workstream, subject to Ally's hardware architecture confirmation
+```
+
+**Key corrections:**
+
+- #56 informs #48.
+- #51 is an independent workstream (does not depend on #48).
+- #52 is an independent workstream, subject to Ally's hardware architecture confirmation (does not depend on #48).
+- #50 rotation follows SEC-01 implementation and verification plus the team decision.
+- #50 repository-access review may proceed independently.
+
+**Outstanding external inputs:**
+
+- Kath's frontend response (verified account UI, registration, email verification, AuthGate wiring).
+- Ally's hardware architecture response (trusted hardware identity, command authorization, transport architecture).
+
+---
+
+## E. Outstanding Targeted Checks
+
+1. **`getLatestReading()` exact query inspection** — exact selected columns unresolved until verified. Actual database columns: `current_temperature`, `current_humidity`, `recorded_at`. UI lookup keys previously identified: `temperature`/`temp` and `humidity`/`relative_humidity`. Potential mismatch requires targeted source inspection. Do not claim the mismatch is conclusively confirmed without verifying the exact query.
+
+2. **Existing `active_settings` rows and dependencies** — read-only inspection required before proposing a singleton constraint.
+
+3. **Read-only Git working-tree inspection before future modifications** — verify working tree state before any implementation begins.
+
+4. **Kath's frontend response** — verified account UI, registration, email verification, AuthGate wiring.
+
+5. **Ally's hardware architecture response** — trusted hardware identity, command authorization, transport architecture.
+
+---
+
+## F. Implementation Approval Gates
+
+| Gate | Prerequisite | Status |
+|------|-------------|--------|
+| G-1 | Read-only `getLatestReading()` query inspection completed | Pending |
+| G-2 | Read-only `active_settings` rows + dependencies inspection completed | Pending |
+| G-3 | Read-only Git working-tree inspection completed | Pending |
+| G-4 | Kath frontend input received (verified account UI, registration, email verification, AuthGate wiring) | Pending |
+| G-5 | Ally hardware architecture input received (trusted hardware identity, command authorization, transport) | Pending |
+| G-6 | SEC-01 RLS policy rewrite designed against approved authorization model | Pending |
+| G-7 | SEC-01 RLS implementation authorized | Pending |
+| G-8 | SEC-03 rotate-or-accept team decision (after SEC-01 implementation + verification) | Pending |
+| G-9 | SEC-04 `completeSession()` guard implemented | Implemented and verified — Proposal 1 targeted tests passed (30/30: `session_ownership_audit_test.dart` 9/9, `active_batch_finish_test.dart` 21/21) |
+| G-10 | SEC-04 `active_settings` singleton constraint | Implemented and verified — Proposal 2 settings-recovery tests passed (4/4); singleton unique index applied and verified on MAIN |
+
+**Rule:** Approval to investigate does not authorize implementation. Each gate requires explicit user/go-ahead before implementation begins.
+
+---
+
+## G. Central Progress Table
+
+| Issue | Task | Status | Evidence Basis | Next Gate |
+|-------|------|--------|----------------|-----------|
+| #48 | SEC-01 RLS hardening | IN PROGRESS - TEST verified 2026-12-03 | TEST owner-only matrix applied: verified-email owner checks, owner-only completion, owner-owned `active_settings`, verified-only reads. MAIN not migrated; SHARE-01 baseline missing from repo. | G-6, G-7 |
+| #50 | SEC-03 key exposure and rotation | PLANNING — exposure assessment complete | Historical exposure documented (commit `0d25b17`, untracked `.env`, tracked `.env.example`); finalized assessment P-1–P-5 resolved, anon key, no privileged exposure confirmed (see .kilo/plans/1796092666651-smarthatch-repository-exposure-assessment.md) | G-8 |
+| #51 | SEC-04 `completeSession()` guard | VERIFIED - Proposal 1 and Proposal 2 implemented; live TEST verified 2026-12-03 | `completeSession()` requires `status = 'Active'`; throws `SessionNotActiveException` on zero affected rows. TEST: verified-owner + `Active -> Completed` policy, column-level UPDATE grants, DELETE denied, reopen denied, `active_settings_singleton` applied. Full suite 591/591; analyzer clean. | G-9, G-10 |
+| #52 | SEC-05 sensor-ingestion security | PLANNING / IN PROGRESS — trusted ingestion design remains outstanding | `C-4` revoked `INSERT` on `public.sensor_readings` for `anon` and `authenticated` on MAIN and TEST — a mitigation, not proof of completion. Trusted sensor-ingestion path remains outstanding. | Requires confirmation |
+| #56 | SEC-01 architecture + authorization design | PLANNING (design approved); app-level auth Implemented — Static Review Accepted — Local Flutter Validation Complete — Live Supabase Verification Pending | 7-point model approved Nov 30, 2026; Revision 3 auth static review accepted; local Flutter validation complete (analyzer: 10 informational findings only, no warnings/errors; complete suite 589/589 passed); live Supabase verification pending | G-6 |
+
+---
+
+## Evidence-Based Completed Work (do not repeat)
+
+- SEC-02: `.env` untracked confirmed; `.env` on disk confirmed; `.gitignore` lines 2–4 verified; `.env.example` tracked confirmed.
+- SEC-03 historical exposure: commit `0d25b17` credential addition documented; rotation order documented (after SEC-01); finalized in `.kilo/plans/1796092666651-smarthatch-repository-exposure-assessment.md` (P-1–P-5 resolved).
+- SEC-01 full RLS audit report and corrected addendum produced.
+- Flutter query inspection: all 6 methods in `supabase_service.dart` documented.
+- Authentication implementation inspection (historical, pre-Revision 3): AuthGate was not wired; anonymous sign-in was the default; verified users were identical to anonymous under the then-current policies. Superseded by Revision 3.
+- Authentication integration readiness review (historical): previously NOT READY FOR INTEGRATION PLANNING. Superseded by Revision 3 — app-level authentication is now Implemented — Static Review Accepted — Local Flutter Validation Complete — Live Supabase Verification Pending; RLS/database enforcement remains outstanding.
+- Local Flutter validation (November 30, 2026): `flutter analyze --no-pub` → 10 informational findings (all in two archived Dart review files under `docs/integration/cha-execution/`), no warnings or errors; `test/account_auth_service_test.dart` 29/29; `test/admin_preview_test.dart` 4/4 (preview uses `bypassAuthGate: true`); `test/hardware_console_sim_test.dart` 11/11 (fake PATCH returns HTTP 200 with an ID representation row matching `.select('id')`); complete suite `flutter test --no-pub` 589/589. Local validation only — live Supabase behavior not verified.
+- Deep-link and email verification redirect inspection: NOT READY FOR REDIRECT IMPLEMENTATION PLANNING.
+- Phase A documentation reconciliation: full inventory and reconciliation table completed.
+- Phase A.1 external backup verification: backup exists externally at `C:\EggIncubator\backups\main_20261127_012259\`, SHA-256 verified; no restore performed.
+- GitHub Security Issues Reconciliation: all five issues analyzed; all remain open per existing evidence.
+- MAIN privilege hardening: The REVOKE statements from `supabase/migrations/20261130110000_privilege_hardening.sql` were manually executed against MAIN (project suopuhgtwyqkpupzvdng) via the Supabase SQL Editor. Revoked TRUNCATE from anon and authenticated on all four legacy tables (active_settings, incubator_presets, incubator_sessions, sensor_readings); revoked DELETE from anon and authenticated on sensor_readings. Post-application verification: all eight TRUNCATE checks false; both DELETE checks false; service_role DELETE and TRUNCATE true on all four tables; SELECT/INSERT/UPDATE unchanged. TEST untouched. No application source code changed.
+
+---
+
+## Backup and Recovery Qualifications
+
+**External logical backup:** `C:\EggIncubator\backups\main_20261127_012259\`
+
+- Logical backup files and SHA-256 checks were verified.
+- Restore rehearsal was blocked by insufficient available RAM.
+- No production restore validation was completed.
+- Do not move, modify, or restore the backup.
+
+---
+
+## Limitations Preserved
+
+- GitHub issue acceptance criteria were not retrieved through the API in the Kilo report. This limitation does NOT mean the issue pages were never reviewed by other means.
+- Exact columns selected by `getLatestReading()` not fully verified — reader mismatch partially verified only.
+- SEC-04 Proposal 1 targeted tests (30/30 passed) run against a fake Supabase REST API, not live MAIN or TEST databases. Production database verification (real PostgREST `.update().eq().select()` behavior under concurrency and network failure) remains outstanding.
+- SEC-04 Proposal 2: `updateActiveSettings()` catches any `23505` unique-violation error code, not exclusively the `active_settings_singleton` constraint. Constraint-specific identification was not verifiable from the installed package source. Acceptable for current schema (only one insert-conflict constraint exists), but would need revisiting if additional unique constraints are added to `active_settings`.
+- TEST database was not migrated. The complete Flutter test suite passed 589/589 locally on November 30, 2026 (`flutter test --no-pub`); this does not verify live Supabase behavior.
+- Key type in `.env` history confirmed (P-5, high confidence) as `anon` via base64-value search, not full payload decode; no signature/current-validity test performed.
+- Authentication Revision 3: source implemented and static review accepted; local Flutter analysis and tests executed on November 30, 2026 (analyzer: 10 informational findings only, no warnings or errors; complete Flutter test suite 589/589 passed). Real Supabase authentication behavior not verified. Live Supabase verification pending.
+
+---
+
+*End of tracker. Documentation only — no implementation performed.*

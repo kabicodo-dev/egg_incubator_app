@@ -247,7 +247,7 @@ void main() {
       );
       expect(find.text('—/21'), findsOneWidget);
       expect(find.text('App-derived · Day 1'), findsNothing);
-      expect(find.text('No incubator updates'), findsOneWidget);
+      expect(find.text('No readings received yet'), findsOneWidget);
       expect(find.text('Normal'), findsNothing);
       expect(find.text('Everything looks good'), findsNothing);
       expect(find.byIcon(Icons.check_circle), findsNothing);

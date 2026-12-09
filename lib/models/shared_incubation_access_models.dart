@@ -156,6 +156,9 @@ class IncubationMember {
     this.sessionId,
     this.exactSessionId,
     this.canAccept,
+    this.inviterRole,
+    this.batchSpecies,
+    this.batchEggQuantity,
   });
 
   final String membershipId;
@@ -170,7 +173,32 @@ class IncubationMember {
   final SharedSessionId? exactSessionId;
   final bool? canAccept;
 
+  /// Role held by the account that created the invitation, when the server
+  /// includes it. Null means unknown: the UI never invents an inviter.
+  final AccessRole? inviterRole;
+
+  /// Optional batch summary carried by discovery payloads. Pending invitations
+  /// deliberately grant no session read, so these stay null in that case.
+  final String? batchSpecies;
+  final int? batchEggQuantity;
+
+  bool get isExpired {
+    if (status == MembershipStatus.expired) return true;
+    if (status != MembershipStatus.pending) return false;
+    // The server's `can_accept` is authoritative when it is present: it already
+    // accounts for expiry. The local date is only a fallback.
+    final serverAllows = canAccept;
+    if (serverAllows != null) return !serverAllows;
+    final expiry = expiresAt;
+    return expiry != null && !expiry.isAfter(DateTime.now());
+  }
+
+  /// A pending invitation that the recipient may still accept.
+  bool get isOpenInvitation => status == MembershipStatus.pending && !isExpired;
+
   factory IncubationMember.fromJson(Map<String, dynamic> json) {
+    final inviterToken =
+        json['inviter_role'] ?? json['invited_by_role'] ?? json['owner_role'];
     return IncubationMember(
       membershipId: _requiredString(json, const [
         'membership_id',
@@ -196,6 +224,10 @@ class IncubationMember {
                 (json['session_id'] as int) <= 9007199254740991
           ? json['session_id'] as int
           : null,
+      canAccept: json['can_accept'] is bool ? json['can_accept'] as bool : null,
+      inviterRole: _declaredRole(inviterToken),
+      batchSpecies: _stringValue(json['egg_type']),
+      batchEggQuantity: _intValue(json['egg_quantity']),
     );
   }
 }
@@ -203,22 +235,65 @@ class IncubationMember {
 /// Owner plus the monitor memberships currently known for one batch.
 class AccessList {
   const AccessList({
-    required this.ownerUserId,
+    this.ownerUserId,
+    this.ownerUserIdRedacted = false,
     required this.members,
     required this.activeMonitorCount,
+    this.monitorCount,
     this.monitorLimit = 5,
   });
 
-  final String ownerUserId;
+  /// Owner account id, or null when the server withheld it.
+  ///
+  /// Null is a distinct "not provided" value, never an empty string or a
+  /// guessed account. [ownerUserIdRedacted] records that the omission was
+  /// deliberate (monitor view), so consumers must not treat it as a match.
+  final String? ownerUserId;
+
+  /// True when the payload deliberately withheld [ownerUserId].
+  final bool ownerUserIdRedacted;
+
   final List<IncubationMember> members;
+
+  /// True only when this payload carries a usable owner id and [userId] is that
+  /// owner. A redacted or absent owner id is never a match and is never guessed.
+  bool isOwnedBy(String? userId) {
+    final owner = ownerUserId;
+    if (ownerUserIdRedacted || owner == null) return false;
+    final candidate = userId?.trim();
+    if (candidate == null || candidate.isEmpty) return false;
+    return owner == candidate;
+  }
+
+  /// Count of accepted/active monitor rows when the server or caller declares
+  /// it. Used only as a fallback for [slotsUsed].
   final int activeMonitorCount;
+
+  /// Server-declared monitor slots in use (`monitor_count`), which SHARE-01
+  /// defines as unexpired pending invitations plus accepted active monitors.
+  final int? monitorCount;
+
   final int monitorLimit;
 
+  /// Slots the server enforces. Prefers the explicit combined count, then the
+  /// member rows, then a declared active count. Never silently reports fewer
+  /// occupied slots than the rows that are visible.
+  int get slotsUsed {
+    final declared = monitorCount;
+    if (declared != null && declared >= 0) return declared;
+    final openRows = members
+        .where(
+          (member) =>
+              member.role == AccessRole.monitor &&
+              (member.status == MembershipStatus.pending ||
+                  member.status == MembershipStatus.active),
+        )
+        .length;
+    if (openRows > 0) return openRows;
+    return activeMonitorCount < 0 ? 0 : activeMonitorCount;
+  }
+
   factory AccessList.fromJson(Map<String, dynamic> json) {
-    final ownerUserId = _requiredString(json, const [
-      'owner_user_id',
-      'ownerUserId',
-    ], 'Access list');
     final rawMembers = json['members'] ?? json['items'] ?? const <dynamic>[];
     if (rawMembers is! List) {
       throw const FormatException('Access list members must be a list.');
@@ -233,6 +308,28 @@ class AccessList {
       members.add(IncubationMember.fromJson(map));
     }
 
+    final ownerRedacted =
+        _flagValue(json['owner_user_id_redacted']) ||
+        _flagValue(json['ownerUserIdRedacted']);
+    // An explicit redaction always wins: a leaked id is never resurrected and a
+    // withheld one is never guessed from member rows.
+    var ownerUserId = ownerRedacted
+        ? null
+        : _stringValue(json['owner_user_id']) ??
+              _stringValue(json['ownerUserId']);
+    if (!ownerRedacted && ownerUserId == null) {
+      // Legacy payloads may omit the top-level id but include an owner row.
+      for (final member in members) {
+        if (member.role == AccessRole.owner && member.userId != null) {
+          ownerUserId = member.userId;
+          break;
+        }
+      }
+    }
+    if (!ownerRedacted && ownerUserId == null) {
+      throw const FormatException('Access list is missing owner_user_id.');
+    }
+
     final computedActive = members
         .where(
           (member) =>
@@ -241,13 +338,18 @@ class AccessList {
         )
         .length;
     final declaredActive = _intValue(json['active_monitor_count']);
+    final declaredOpen = _intValue(json['monitor_count']);
     final activeCount = declaredActive ?? computedActive;
     final declaredLimit = _intValue(json['monitor_limit']);
 
     return AccessList(
       ownerUserId: ownerUserId,
+      ownerUserIdRedacted: ownerRedacted,
       members: List<IncubationMember>.unmodifiable(members),
       activeMonitorCount: activeCount < 0 ? 0 : activeCount,
+      monitorCount: declaredOpen != null && declaredOpen >= 0
+          ? declaredOpen
+          : null,
       monitorLimit: declaredLimit != null && declaredLimit > 0
           ? declaredLimit
           : 5,
@@ -337,6 +439,17 @@ class IncubationNotification {
         : null;
   }
 
+  /// Membership the invitation notification refers to, when well formed.
+  String? get matchingMembershipId {
+    final value = payload['membership_id'];
+    return value is String &&
+            RegExp(
+              r'^[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$',
+            ).hasMatch(value)
+        ? value
+        : null;
+  }
+
   factory IncubationNotification.fromJson(Map<String, dynamic> json) {
     final rawPayload = json['payload'];
     final payload = rawPayload is Map
@@ -394,8 +507,9 @@ class SharedAccessException implements Exception {
     SharedAccessFailure.notAuthorized =>
       'You do not have permission to do that.',
     SharedAccessFailure.monitorLimitReached =>
-      'This incubator already has the maximum of 5 monitors. '
-          'Remove one before inviting another.',
+      'This incubator already has the maximum of 5 monitor slots in use '
+          '(active and pending). Remove a monitor or wait for a pending '
+          'invitation to expire.',
     SharedAccessFailure.invitationExpired =>
       'That invitation has expired. Ask the owner to send a new one.',
     SharedAccessFailure.emailNotVerified =>
@@ -430,11 +544,43 @@ bool isValidEggCount(int count, int originalQuantity) {
   return count <= originalQuantity;
 }
 
+/// Neutral label for showing an owner to a monitor.
+///
+/// A blank value or a raw account id (UUID) becomes "Owner"; the id is never
+/// rendered. A caller-supplied display name such as "Kath" is kept.
+String sharedOwnerDisplayLabel(String? value) {
+  final label = value?.trim() ?? '';
+  if (label.isEmpty || _looksLikeAccountId(label)) return 'Owner';
+  return label;
+}
+
 // ── Defensive JSON helpers ──
 
 String _normalizeToken(Object? value) {
   if (value is String) return value.trim().toLowerCase();
   return '';
+}
+
+bool _flagValue(Object? value) {
+  if (value is bool) return value;
+  if (value is String) return value.trim().toLowerCase() == 'true';
+  return false;
+}
+
+bool _looksLikeAccountId(String value) {
+  return RegExp(
+    r'^[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$',
+  ).hasMatch(value);
+}
+
+/// A role declared by the server, or null when the value is unknown. Unknown
+/// tokens are never guessed into a privileged role.
+AccessRole? _declaredRole(Object? value) {
+  return switch (_normalizeToken(value)) {
+    'owner' || 'admin' => AccessRole.owner,
+    'monitor' => AccessRole.monitor,
+    _ => null,
+  };
 }
 
 Map<String, dynamic>? _asMap(Object? value) {

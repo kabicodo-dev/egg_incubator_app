@@ -8,12 +8,14 @@ import 'package:egg_incubator_app/widgets/common/status_badge.dart';
 
 import 'shared_access_contract.dart';
 
-/// Owner notification center for shared-incubator access.
+/// Owner and recipient notification center for shared-incubator access.
 ///
 /// Notifications are persistent records, not snackbars. Actionable
 /// [NotificationType.resultPending] items can be approved or disapproved
-/// inline after a confirmation dialog. The screen never navigates away by
-/// itself after a review; the owner stays in the list.
+/// inline after a confirmation dialog. [NotificationType.invitation] items
+/// carry an Accept action for the recipient; acceptance is the same server RPC
+/// used by the Invitations screen. The screen never navigates away by itself
+/// after an action; the account stays in the list.
 class NotificationsScreen extends StatefulWidget {
   const NotificationsScreen({
     super.key,
@@ -21,12 +23,18 @@ class NotificationsScreen extends StatefulWidget {
     required this.onOpenIncubation,
     this.canReviewSession,
     this.onOpenExactSession,
+    this.invitations,
   });
 
   final SharedAccessApi controller;
   final ValueChanged<int> onOpenIncubation;
   final Future<bool> Function(int)? canReviewSession;
   final ValueChanged<IncubationNotification>? onOpenExactSession;
+
+  /// Optional recipient port. When omitted, a controller that also implements
+  /// `SharedInvitationsApi` (such as the shared access controller) is used, so
+  /// the existing owner screen wiring keeps working unchanged.
+  final SharedInvitationsApi? invitations;
 
   @override
   State<NotificationsScreen> createState() => _NotificationsScreenState();
@@ -36,11 +44,21 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   List<IncubationNotification> _notifications =
       const <IncubationNotification>[];
   final Set<String> _actionedIds = <String>{};
+  final Set<String> _acceptedInvitationIds = <String>{};
   bool _loading = true;
   bool _loadFailed = false;
   String? _busyId;
   FarmerNotice? _notice;
   Set<int> _ownerSessions = {};
+
+  SharedInvitationsApi? get _invitations {
+    final explicit = widget.invitations;
+    if (explicit != null) return explicit;
+    final controller = widget.controller;
+    return controller is SharedInvitationsApi
+        ? controller as SharedInvitationsApi
+        : null;
+  }
 
   @override
   void initState() {
@@ -126,6 +144,82 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       widget.onOpenExactSession!(notification);
     } else if (notification.sessionId != null) {
       widget.onOpenIncubation(notification.sessionId!);
+    }
+  }
+
+  /// Recipient accepts an invitation from its notification. Uses the same
+  /// server RPC as the Invitations screen and never retries silently.
+  Future<void> _acceptInvitation(IncubationNotification notification) async {
+    if (_busyId != null) return;
+    final invitations = _invitations;
+    if (invitations == null) {
+      setState(
+        () => _notice = const FarmerNotice(
+          title: 'Invitation not available',
+          message:
+              'This app version cannot accept invitations. Open Invitations '
+              'to check the latest status.',
+          tone: FarmerNoticeTone.warning,
+        ),
+      );
+      return;
+    }
+
+    final membershipId = notification.matchingMembershipId;
+    if (membershipId == null) {
+      setState(
+        () => _notice = const FarmerNotice(
+          title: 'Invitation not available',
+          message:
+              'This notification does not include an invitation reference. '
+              'Open Invitations to check its status.',
+          tone: FarmerNoticeTone.error,
+        ),
+      );
+      return;
+    }
+
+    setState(() {
+      _busyId = notification.id;
+      _notice = null;
+    });
+
+    try {
+      final accepted = await invitations.acceptInvitation(membershipId);
+      if (accepted.status != MembershipStatus.active) {
+        throw const SharedAccessException(SharedAccessFailure.unavailable);
+      }
+      if (!mounted) return;
+      _acceptedInvitationIds.add(notification.id);
+      _actionedIds.add(notification.id);
+      _replaceState(notification.id, NotificationState.actioned);
+      setState(() {
+        _busyId = null;
+        _notice = const FarmerNotice(
+          title: 'Invitation accepted',
+          message: 'You can now open this shared incubation as a monitor.',
+          tone: FarmerNoticeTone.success,
+        );
+      });
+      try {
+        await widget.controller.markNotification(
+          notification.id,
+          NotificationState.actioned,
+        );
+      } catch (_) {
+        // The acceptance already succeeded. A failed state update is
+        // reconciled on the next load rather than claiming it failed.
+      }
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _busyId = null;
+        _notice = FarmerNotice(
+          title: 'Invitation not accepted',
+          message: sharedAccessDisplayMessage(error),
+          tone: FarmerNoticeTone.error,
+        );
+      });
     }
   }
 
@@ -383,15 +477,26 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                   _NotificationCard(
                     notification: notification,
                     busy: _busyId == notification.id,
+                    acceptConfirmed: _acceptedInvitationIds.contains(
+                      notification.id,
+                    ),
                     showActions:
                         _ownerSessions.contains(notification.sessionId) &&
                         notification.type == NotificationType.resultPending &&
                         notification.actionState !=
                             NotificationState.actioned &&
                         !_actionedIds.contains(notification.id),
+                    showInviteAction:
+                        notification.type == NotificationType.invitation &&
+                        _invitations != null &&
+                        notification.actionState !=
+                            NotificationState.actioned &&
+                        !_actionedIds.contains(notification.id) &&
+                        !_acceptedInvitationIds.contains(notification.id),
                     onOpen: () => _open(notification),
                     onApprove: () => _approve(notification),
                     onDisapprove: () => _disapprove(notification),
+                    onAcceptInvitation: () => _acceptInvitation(notification),
                   ),
                   const SizedBox(height: AppSpacing.sm),
                 ],
@@ -407,18 +512,27 @@ class _NotificationCard extends StatelessWidget {
   const _NotificationCard({
     required this.notification,
     required this.busy,
+    required this.acceptConfirmed,
     required this.showActions,
+    required this.showInviteAction,
     required this.onOpen,
     required this.onApprove,
     required this.onDisapprove,
+    required this.onAcceptInvitation,
   });
 
   final IncubationNotification notification;
   final bool busy;
+
+  /// The acceptance RPC succeeded for this invitation in this session. Without
+  /// this server evidence the badge never claims acceptance.
+  final bool acceptConfirmed;
   final bool showActions;
+  final bool showInviteAction;
   final VoidCallback onOpen;
   final VoidCallback onApprove;
   final VoidCallback onDisapprove;
+  final VoidCallback onAcceptInvitation;
 
   @override
   Widget build(BuildContext context) {
@@ -496,12 +610,41 @@ class _NotificationCard extends StatelessWidget {
                       ),
                       if (actioned) ...[
                         const SizedBox(height: AppSpacing.sm),
-                        const Align(
+                        Align(
                           alignment: Alignment.centerLeft,
-                          child: StatusBadge(
-                            label: 'Reviewed',
-                            color: AppColors.success,
-                            icon: Icons.check_circle_outline,
+                          child:
+                              notification.type ==
+                                      NotificationType.invitation &&
+                                  !acceptConfirmed
+                              ? const StatusBadge(
+                                  label: 'Handled',
+                                  color: AppColors.textSecondary,
+                                  icon: Icons.task_alt,
+                                )
+                              : StatusBadge(
+                                  label:
+                                      notification.type ==
+                                          NotificationType.invitation
+                                      ? 'Accepted'
+                                      : 'Reviewed',
+                                  color: AppColors.success,
+                                  icon: Icons.check_circle_outline,
+                                ),
+                        ),
+                      ],
+                      if (showInviteAction) ...[
+                        const SizedBox(height: AppSpacing.md),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: ElevatedButton(
+                            key: Key(
+                              'shared-access-accept-invitation-'
+                              '${notification.id}',
+                            ),
+                            onPressed: busy ? null : onAcceptInvitation,
+                            child: Text(
+                              busy ? 'Accepting…' : 'Accept invitation',
+                            ),
                           ),
                         ),
                       ],

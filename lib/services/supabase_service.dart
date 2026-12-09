@@ -374,13 +374,57 @@ class SupabaseService {
 
   // ── Sensor Readings ──
 
-  Future<Map<String, dynamic>?> getLatestReading() async {
-    // No approved session link exists in the legacy readings table. A global
-    // latest row is not evidence for the incubation being viewed, for owners
-    // or monitors. Keep the honest unavailable state until a scoped contract
-    // is supplied; do not guess a sensor session_id column or read endpoint.
-    return null;
+  /// Latest cloud reading for one batch, or null when that batch has none.
+  ///
+  /// The query is explicitly scoped to [sessionId]; a global "latest" row is
+  /// never evidence for the incubation being viewed. The database policy is
+  /// not yet batch-scoped, so this client filter is presentation/data
+  /// isolation, not authorization.
+  ///
+  /// Ordering is deterministic: acquisition time (`measured_at`) first, with
+  /// null acquisition times last, then the server receipt time only as the
+  /// fallback/ordering tie-break. A receipt timestamp is never promoted to a
+  /// measurement time.
+  ///
+  /// [sessionId] is optional only for the legacy batch-details caller; without
+  /// it no row is returned instead of guessing a global reading.
+  Future<Map<String, dynamic>?> getLatestReading({int? sessionId}) async {
+    if (sessionId == null || sessionId <= 0) return null;
+    final String account;
+    try {
+      account = _requireAccount();
+    } on StateError {
+      // No signed-in, verified account is a distinct state, not a failure of
+      // the reading service or the sensor.
+      throw const CloudReadingsSignedOutException();
+    }
+    final response = await _client
+        .from('incubation_sensor_readings')
+        .select(
+          'id,session_id,temperature_c,humidity_percent,temperature_status,'
+          'humidity_status,measured_at,clock_status,received_at,firmware_version',
+        )
+        .eq('session_id', sessionId)
+        .order('measured_at', ascending: false, nullsFirst: false)
+        .order('received_at', ascending: false)
+        .order('id', ascending: false)
+        .limit(1);
+    if (currentAccountId != account) throw StateError('Account changed.');
+    if (response.isEmpty) return null;
+    return response.first;
   }
+}
+
+/// Thrown when cloud readings are requested without a signed-in, verified
+/// account.
+///
+/// Callers show a "sign in" state instead of a service failure. This says
+/// nothing about the sensor or the cloud reading table.
+class CloudReadingsSignedOutException implements Exception {
+  const CloudReadingsSignedOutException();
+
+  @override
+  String toString() => 'CloudReadingsSignedOutException';
 }
 
 /// Thrown when an incubation would be saved with an unusable egg quantity.

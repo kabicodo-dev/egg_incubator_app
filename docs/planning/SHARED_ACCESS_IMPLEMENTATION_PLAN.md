@@ -1,11 +1,5 @@
 # Shared Incubation Access — implementation plan and review gates
 
-> Historical implementation plan. As of 2026-12-02 the live execution index is
-> [CONSOLIDATED_BACKLOG.md](CONSOLIDATED_BACKLOG.md). D33–D36 supersede the
-> test-target/hosted-execution directions below: main target identified, old
-> launcher retained, no more hosted activity now. Unchecked gates remain open;
-> this retained plan is not permission to execute its old dashboard steps.
-
 Coordinator: primary session. Contract:
 [approved v0.2](../contracts/SmartHatch_Shared_Incubator_Access_AGREEMENT_v0.2.md).
 Target: `smarthatch-test` only. No hardware/firmware work.

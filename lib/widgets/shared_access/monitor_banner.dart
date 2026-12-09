@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../models/shared_incubation_access_models.dart';
 import '../../theme/app_theme.dart';
 
 /// Persistent, non-error banner shown to a monitor viewing a shared incubator.
@@ -13,7 +14,7 @@ class MonitorBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final owner = ownerLabel.trim().isEmpty ? 'the owner' : ownerLabel.trim();
+    final owner = sharedOwnerDisplayLabel(ownerLabel);
     final message = "Viewing $owner's incubator — monitor access. View only.";
 
     return Semantics(

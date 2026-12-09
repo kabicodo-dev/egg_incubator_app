@@ -1,14 +1,18 @@
+import 'dart:async';
+
 import 'package:egg_incubator_app/screens/auth/account_access_screen.dart';
 import 'package:egg_incubator_app/services/account_auth_service.dart';
 import 'package:egg_incubator_app/widgets/common/farmer_notice_card.dart';
+import 'package:egg_incubator_app/widgets/common/warm_background.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// Local fake of the narrow account port. No provider, token or network use.
 class _FakeAuthenticator implements AccountAuthenticator {
-  _FakeAuthenticator({this.failure});
+  _FakeAuthenticator({this.failure, this.pendingSignUp});
 
   final AccountAuthException? failure;
+  final Completer<AccountAuthStatus>? pendingSignUp;
 
   final List<String> calls = [];
   final List<String> emails = [];
@@ -41,6 +45,7 @@ class _FakeAuthenticator implements AccountAuthenticator {
     calls.add('signUp');
     emails.add(email);
     if (failure != null) throw failure!;
+    if (pendingSignUp != null) return pendingSignUp!.future;
     return AccountAuthStatus.verificationRequired;
   }
 }
@@ -85,6 +90,118 @@ Future<void> _fillAndSubmit(
 }
 
 void main() {
+  testWidgets('root auth fills the screen without a reserved toolbar', (
+    tester,
+  ) async {
+    await _pump(tester, _FakeAuthenticator());
+    expect(find.byType(AppBar), findsNothing);
+    expect(find.byType(BackButton), findsNothing);
+    expect(
+      tester.getRect(find.byType(WarmBackground)),
+      const Rect.fromLTWH(0, 0, 390, 900),
+    );
+    expect(tester.widget<Scaffold>(find.byType(Scaffold)).appBar, isNull);
+  });
+
+  testWidgets(
+    'admin entry retains its titled toolbar and sign-in-only intent',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AccountAccessScreen(
+            authenticator: _FakeAuthenticator(),
+            adminEntry: true,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.widget<AppBar>(find.byType(AppBar)).title, isA<Text>());
+      expect(find.text('Admin sign in'), findsNWidgets(2));
+      expect(find.byKey(const Key('account-switch-mode')), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'compact back stays safe and usable at 320px / 2x with keyboard',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      tester.view.padding = const FakeViewPadding(top: 24, bottom: 16);
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final auth = _FakeAuthenticator();
+      final semantics = tester.ensureSemantics();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute(
+                    builder: (_) => AccountAccessScreen(authenticator: auth),
+                  ),
+                ),
+                child: const Text('Landing'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Landing'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.getRect(find.byType(WarmBackground)),
+        const Rect.fromLTWH(0, 0, 320, 640),
+      );
+      final back = find.byTooltip('Back');
+      expect(tester.getTopLeft(back).dy, greaterThanOrEqualTo(24));
+      expect(
+        tester
+            .getRect(back)
+            .overlaps(tester.getRect(find.bySemanticsLabel('SmartHatch logo'))),
+        isFalse,
+      );
+      for (var mode = 0; mode < 2; mode++) {
+        expect(find.byType(AppBar), findsNothing);
+        expect(back.hitTestable(), findsOneWidget);
+        expect(find.bySemanticsLabel('Back'), findsOneWidget);
+        tester.view.viewInsets = const FakeViewPadding(bottom: 260);
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.byKey(const Key('account-submit')));
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const Key('account-submit')).hitTestable(),
+          findsOneWidget,
+        );
+        expect(back.hitTestable(), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        // Content scrolls in its own viewport below the fixed back row, so a
+        // scrolled field can never end up underneath the control.
+        expect(
+          tester
+              .getRect(back)
+              .overlaps(tester.getRect(find.byType(SingleChildScrollView))),
+          isFalse,
+        );
+        tester.view.resetViewInsets();
+        await tester.pumpAndSettle();
+        if (mode == 0) {
+          await tester.ensureVisible(
+            find.byKey(const Key('account-switch-mode')),
+          );
+          await tester.tap(find.byKey(const Key('account-switch-mode')));
+          await tester.pumpAndSettle();
+        }
+      }
+      await tester.tap(back);
+      await tester.pumpAndSettle();
+      expect(find.text('Landing'), findsOneWidget);
+      expect(auth.calls, isEmpty);
+      semantics.dispose();
+    },
+  );
+
   testWidgets(
     'signs in with trimmed email and confirms without claiming access',
     (tester) async {
@@ -100,9 +217,153 @@ void main() {
       expect(find.text('Signed in'), findsOneWidget);
       expect(find.textContaining('team assigns them'), findsOneWidget);
       // Signing in must not imply a running or connected incubator.
-      expect(find.textContaining('does not start incubation'), findsOneWidget);
+      final notice = tester
+          .widget<FarmerNoticeCard>(find.byType(FarmerNoticeCard))
+          .notice;
+      expect(notice.message, isNot(contains('running')));
+      expect(notice.message, isNot(contains('connected')));
+      expect(
+        find.textContaining('Signing in does not start incubation'),
+        findsNothing,
+      );
     },
   );
+
+  testWidgets('ordinary auth hides Account title and footer but keeps back', (
+    tester,
+  ) async {
+    final auth = _FakeAuthenticator();
+    final semantics = tester.ensureSemantics();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () => Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) => AccountAccessScreen(authenticator: auth),
+                ),
+              ),
+              child: const Text('Landing'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Landing'));
+    await tester.pumpAndSettle();
+    for (var mode = 0; mode < 2; mode++) {
+      expect(find.byType(AppBar), findsNothing);
+      expect(
+        tester.widget<Scaffold>(find.byType(Scaffold).last).appBar,
+        isNull,
+      );
+      expect(find.text('Account'), findsNothing);
+      expect(find.textContaining('Signing in does not'), findsNothing);
+      expect(find.byTooltip('Back'), findsOneWidget);
+      expect(find.bySemanticsLabel('Back'), findsOneWidget);
+      if (mode == 0) {
+        await tester.ensureVisible(
+          find.byKey(const Key('account-switch-mode')),
+        );
+        await tester.tap(find.byKey(const Key('account-switch-mode')));
+        await tester.pumpAndSettle();
+      }
+    }
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    expect(find.text('Landing'), findsOneWidget);
+    expect(auth.calls, isEmpty);
+    semantics.dispose();
+  });
+
+  testWidgets('signup eyes are independent with accessible action labels', (
+    tester,
+  ) async {
+    final auth = _FakeAuthenticator();
+    await _pump(tester, auth);
+    final semantics = tester.ensureSemantics();
+    await tester.tap(find.byKey(const Key('account-switch-mode')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byTooltip('Show confirm password'));
+    await tester.pumpAndSettle();
+    bool obscured(String key) =>
+        tester.widget<TextField>(find.byKey(Key(key))).obscureText;
+    expect(obscured('account-password'), isTrue);
+    expect(obscured('account-confirm'), isTrue);
+    expect(
+      tester
+          .getSemantics(find.byTooltip('Show confirm password'))
+          .getSemanticsData()
+          .tooltip,
+      'Show confirm password',
+    );
+    await tester.tap(find.byTooltip('Show password'));
+    await tester.pump();
+    expect(obscured('account-password'), isFalse);
+    expect(obscured('account-confirm'), isTrue);
+    await tester.tap(find.byTooltip('Show confirm password'));
+    await tester.pump();
+    expect(obscured('account-password'), isFalse);
+    expect(obscured('account-confirm'), isFalse);
+    expect(
+      tester
+          .getSemantics(find.byTooltip('Hide confirm password'))
+          .getSemanticsData()
+          .tooltip,
+      'Hide confirm password',
+    );
+    await tester.tap(find.byTooltip('Hide password'));
+    await tester.pump();
+    expect(obscured('account-password'), isTrue);
+    expect(obscured('account-confirm'), isFalse);
+    await tester.tap(find.byTooltip('Hide confirm password'));
+    await tester.pump();
+    expect(obscured('account-confirm'), isTrue);
+    expect(auth.calls, isEmpty);
+    semantics.dispose();
+  });
+
+  testWidgets('both eyes are disabled during signup submission', (
+    tester,
+  ) async {
+    final pending = Completer<AccountAuthStatus>();
+    final auth = _FakeAuthenticator(pendingSignUp: pending);
+    await _pump(tester, auth);
+    await tester.tap(find.byKey(const Key('account-switch-mode')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('account-password')),
+      'correct horse battery',
+    );
+    await tester.enterText(
+      find.byKey(const Key('account-confirm')),
+      'correct horse battery',
+    );
+    await tester.ensureVisible(find.byKey(const Key('account-submit')));
+    await tester.tap(find.byKey(const Key('account-submit')));
+    await tester.pump();
+    for (final key in ['account-password', 'account-confirm']) {
+      final field = tester.widget<TextField>(find.byKey(Key(key)));
+      final button = field.decoration!.suffixIcon! as IconButton;
+      expect(button.onPressed, isNull);
+      expect(field.enabled, isFalse);
+      expect(field.obscureText, isTrue);
+    }
+    expect(auth.calls, ['signUp']);
+    pending.complete(AccountAuthStatus.verificationRequired);
+    await tester.pumpAndSettle();
+    expect(find.text('Verify your email'), findsOneWidget);
+    for (final key in ['account-password', 'account-confirm']) {
+      final field = tester.widget<TextField>(find.byKey(Key(key)));
+      expect(field.enabled, isTrue);
+      expect(field.obscureText, isTrue);
+      expect(
+        (field.decoration!.suffixIcon! as IconButton).onPressed,
+        isNotNull,
+      );
+    }
+  });
 
   testWidgets('sign-up requires matching confirmation before any request', (
     tester,

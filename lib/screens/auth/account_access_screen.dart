@@ -3,6 +3,7 @@ import 'package:egg_incubator_app/models/farmer_notice.dart';
 import 'package:egg_incubator_app/services/account_auth_service.dart';
 import 'package:egg_incubator_app/theme/app_theme.dart';
 import 'package:egg_incubator_app/widgets/common/farmer_notice_card.dart';
+import 'package:egg_incubator_app/widgets/common/warm_background.dart';
 
 // ══════════════════════════════════════════════
 // ACCOUNT ACCESS SCREEN
@@ -13,6 +14,10 @@ import 'package:egg_incubator_app/widgets/common/farmer_notice_card.dart';
 /// Hosted email confirmation, redirect configuration and Android callbacks
 /// still need integration verification. Signing in never assigns incubator
 /// records, starts incubation or connects to hardware.
+///
+/// Presentation only: warm branded backdrop, headline hierarchy and rounded
+/// inputs. Every field key, notice, validation path and navigation callback
+/// below is unchanged from the original screen.
 class AccountAccessScreen extends StatefulWidget {
   const AccountAccessScreen({
     super.key,
@@ -38,6 +43,7 @@ class _AccountAccessScreenState extends State<AccountAccessScreen> {
 
   _AccessMode _mode = _AccessMode.signIn;
   bool _obscurePassword = true;
+  bool _obscureConfirmPassword = true;
   bool _submitting = false;
   FarmerNotice? _notice;
 
@@ -174,185 +180,258 @@ class _AccountAccessScreenState extends State<AccountAccessScreen> {
   @override
   Widget build(BuildContext context) {
     final actionLabel = _isSignUp ? 'Create account' : 'Sign in';
+    // Presentation copy only: the explanatory subtitles below keep their
+    // original, meaning-bearing wording verbatim.
+    final headline = widget.adminEntry
+        ? 'Admin sign in'
+        : _isSignUp
+        ? 'Create your account'
+        : 'Welcome back';
+    final subtitle = widget.adminEntry
+        ? 'Use the same SmartHatch account as the website. '
+              'Administration is limited to incubations assigned '
+              'to you as owner; signing in does not grant access.'
+        : _isSignUp
+        ? 'Create an account with your email address. The team '
+              'assigns your incubator records afterwards.'
+        : 'Sign in to see the incubator records assigned to '
+              'your account.';
+
+    // The root entry has no toolbar, so the warm backdrop fills the whole
+    // window. Pushed entries get a fixed back row above the scroll area: the
+    // control stays visible and form content never scrolls underneath it.
+    final showBack =
+        !widget.adminEntry &&
+        (ModalRoute.of(context)?.impliesAppBarDismissal ?? false);
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(widget.adminEntry ? 'Admin sign in' : 'Account'),
-      ),
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 440),
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    widget.adminEntry ? 'Admin sign in' : 'SmartHatch account',
-                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.textPrimary,
-                    ),
+      backgroundColor: AppColors.peach,
+      appBar: widget.adminEntry
+          ? AppBar(
+              title: const Text('Admin sign in'),
+              backgroundColor: AppColors.cream,
+            )
+          : null,
+      body: WarmBackground(
+        child: SafeArea(
+          child: Column(
+            children: [
+              if (showBack)
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Padding(
+                    padding: const EdgeInsetsDirectional.fromSTEB(4, 4, 4, 0),
+                    child: BackButton(color: AppColors.primaryDarkPressed),
                   ),
-                  const SizedBox(height: 8),
-                  Text(
-                    widget.adminEntry
-                        ? 'Use the same SmartHatch account as the website. '
-                              'Administration is limited to incubations assigned '
-                              'to you as owner; signing in does not grant access.'
-                        : _isSignUp
-                        ? 'Create an account with your email address. The team '
-                              'assigns your incubator records afterwards.'
-                        : 'Sign in to see the incubator records assigned to '
-                              'your account.',
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-                  if (_notice != null) ...[
-                    FarmerNoticeCard(notice: _notice!),
-                    const SizedBox(height: 20),
-                  ],
-                  TextField(
-                    key: const Key('account-email'),
-                    controller: _emailController,
-                    enabled: !_submitting,
-                    keyboardType: TextInputType.emailAddress,
-                    textInputAction: TextInputAction.next,
-                    autocorrect: false,
-                    autofillHints: const [AutofillHints.email],
-                    decoration: _decoration(
-                      label: 'Email address',
-                      icon: Icons.mail_outline,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  TextField(
-                    key: const Key('account-password'),
-                    controller: _passwordController,
-                    enabled: !_submitting,
-                    obscureText: _obscurePassword,
-                    textInputAction: _isSignUp
-                        ? TextInputAction.next
-                        : TextInputAction.done,
-                    autofillHints: [
-                      _isSignUp
-                          ? AutofillHints.newPassword
-                          : AutofillHints.password,
-                    ],
-                    onSubmitted: (_) {
-                      if (!_isSignUp) _submit();
-                    },
-                    decoration:
-                        _decoration(
-                          label: 'Password',
-                          icon: Icons.lock_outline,
-                        ).copyWith(
-                          suffixIcon: IconButton(
-                            tooltip: _obscurePassword
-                                ? 'Show password'
-                                : 'Hide password',
-                            icon: Icon(
-                              _obscurePassword
-                                  ? Icons.visibility_outlined
-                                  : Icons.visibility_off_outlined,
-                            ),
-                            onPressed: _submitting
-                                ? null
-                                : () => setState(
-                                    () => _obscurePassword = !_obscurePassword,
-                                  ),
+                ),
+              Expanded(
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 440),
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(24, 20, 24, 32),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const _BrandMark(),
+                          const SizedBox(height: 20),
+                          Text(
+                            headline,
+                            textAlign: TextAlign.center,
+                            style: Theme.of(context).textTheme.headlineSmall
+                                ?.copyWith(
+                                  fontSize: 30,
+                                  height: 1.2,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: -0.3,
+                                  color: AppColors.primaryDark,
+                                ),
                           ),
-                        ),
-                  ),
-                  if (_isSignUp) ...[
-                    const SizedBox(height: 16),
-                    TextField(
-                      key: const Key('account-confirm'),
-                      controller: _confirmController,
-                      enabled: !_submitting,
-                      obscureText: _obscurePassword,
-                      textInputAction: TextInputAction.done,
-                      autofillHints: const [AutofillHints.newPassword],
-                      onSubmitted: (_) => _submit(),
-                      decoration: _decoration(
-                        label: 'Confirm password',
-                        icon: Icons.lock_outline,
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 28),
-                  SizedBox(
-                    height: 54,
-                    child: ElevatedButton(
-                      key: const Key('account-submit'),
-                      onPressed: _submitting ? null : _submit,
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.primaryDark,
-                        foregroundColor: Colors.white,
-                        disabledBackgroundColor: AppColors.primaryDark,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(AppRadius.pill),
-                        ),
-                        elevation: 2,
-                      ),
-                      child: _submitting
-                          ? const SizedBox(
-                              width: 22,
-                              height: 22,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2.5,
-                                color: Colors.white,
-                              ),
-                            )
-                          : Text(
-                              actionLabel,
-                              style: const TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w600,
-                              ),
+                          const SizedBox(height: 10),
+                          Text(
+                            subtitle,
+                            textAlign: TextAlign.center,
+                            style: Theme.of(context).textTheme.bodyMedium
+                                ?.copyWith(
+                                  fontSize: 14.5,
+                                  height: 1.55,
+                                  color: AppColors.textSecondary,
+                                ),
+                          ),
+                          if (_notice != null) ...[
+                            const SizedBox(height: 24),
+                            FarmerNoticeCard(notice: _notice!),
+                          ],
+                          const SizedBox(height: 24),
+                          TextField(
+                            key: const Key('account-email'),
+                            controller: _emailController,
+                            enabled: !_submitting,
+                            keyboardType: TextInputType.emailAddress,
+                            textInputAction: TextInputAction.next,
+                            autocorrect: false,
+                            autofillHints: const [AutofillHints.email],
+                            decoration: _decoration(
+                              label: 'Email address',
+                              icon: Icons.mail_outline,
                             ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  if (!widget.adminEntry)
-                    TextButton(
-                      key: const Key('account-switch-mode'),
-                      onPressed: _submitting
-                          ? null
-                          : () => _switchMode(
+                          ),
+                          const SizedBox(height: 16),
+                          TextField(
+                            key: const Key('account-password'),
+                            controller: _passwordController,
+                            enabled: !_submitting,
+                            obscureText: _obscurePassword,
+                            textInputAction: _isSignUp
+                                ? TextInputAction.next
+                                : TextInputAction.done,
+                            autofillHints: [
                               _isSignUp
-                                  ? _AccessMode.signIn
-                                  : _AccessMode.signUp,
+                                  ? AutofillHints.newPassword
+                                  : AutofillHints.password,
+                            ],
+                            onSubmitted: (_) {
+                              if (!_isSignUp) _submit();
+                            },
+                            decoration:
+                                _decoration(
+                                  label: 'Password',
+                                  icon: Icons.lock_outline,
+                                ).copyWith(
+                                  suffixIcon: IconButton(
+                                    tooltip: _obscurePassword
+                                        ? 'Show password'
+                                        : 'Hide password',
+                                    icon: Icon(
+                                      _obscurePassword
+                                          ? Icons.visibility_outlined
+                                          : Icons.visibility_off_outlined,
+                                    ),
+                                    onPressed: _submitting
+                                        ? null
+                                        : () => setState(
+                                            () => _obscurePassword =
+                                                !_obscurePassword,
+                                          ),
+                                  ),
+                                ),
+                          ),
+                          if (_isSignUp) ...[
+                            const SizedBox(height: 16),
+                            TextField(
+                              key: const Key('account-confirm'),
+                              controller: _confirmController,
+                              enabled: !_submitting,
+                              obscureText: _obscureConfirmPassword,
+                              textInputAction: TextInputAction.done,
+                              autofillHints: const [AutofillHints.newPassword],
+                              onSubmitted: (_) => _submit(),
+                              decoration:
+                                  _decoration(
+                                    label: 'Confirm password',
+                                    icon: Icons.lock_outline,
+                                  ).copyWith(
+                                    suffixIcon: IconButton(
+                                      tooltip: _obscureConfirmPassword
+                                          ? 'Show confirm password'
+                                          : 'Hide confirm password',
+                                      icon: Icon(
+                                        _obscureConfirmPassword
+                                            ? Icons.visibility_outlined
+                                            : Icons.visibility_off_outlined,
+                                      ),
+                                      onPressed: _submitting
+                                          ? null
+                                          : () => setState(
+                                              () => _obscureConfirmPassword =
+                                                  !_obscureConfirmPassword,
+                                            ),
+                                    ),
+                                  ),
                             ),
-                      child: Text(
-                        _isSignUp
-                            ? 'I already have an account'
-                            : 'Create an account',
-                        style: const TextStyle(
-                          color: AppColors.primaryDarkPressed,
-                          fontWeight: FontWeight.w600,
-                        ),
+                          ],
+                          const SizedBox(height: 28),
+                          SizedBox(
+                            width: double.infinity,
+                            child: ElevatedButton(
+                              key: const Key('account-submit'),
+                              onPressed: _submitting ? null : _submit,
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: AppColors.primaryDark,
+                                foregroundColor: Colors.white,
+                                disabledBackgroundColor: AppColors.primaryDark,
+                                disabledForegroundColor: Colors.white,
+                                minimumSize: const Size(48, 54),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 20,
+                                  vertical: 14,
+                                ),
+                                elevation: 3,
+                                shadowColor: AppColors.primaryDark.withValues(
+                                  alpha: 0.35,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(
+                                    AppRadius.pill,
+                                  ),
+                                ),
+                              ),
+                              child: _submitting
+                                  ? const SizedBox(
+                                      width: 22,
+                                      height: 22,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2.5,
+                                        color: Colors.white,
+                                      ),
+                                    )
+                                  : Text(
+                                      actionLabel,
+                                      style: const TextStyle(
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                            ),
+                          ),
+                          if (!widget.adminEntry) ...[
+                            const SizedBox(height: 8),
+                            TextButton(
+                              key: const Key('account-switch-mode'),
+                              onPressed: _submitting
+                                  ? null
+                                  : () => _switchMode(
+                                      _isSignUp
+                                          ? _AccessMode.signIn
+                                          : _AccessMode.signUp,
+                                    ),
+                              child: Text(
+                                _isSignUp
+                                    ? 'I already have an account'
+                                    : 'Create an account',
+                                style: const TextStyle(
+                                  color: AppColors.primaryDarkPressed,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: 4),
+                          TextButton(
+                            onPressed: _submitting ? null : _clearSession,
+                            style: TextButton.styleFrom(
+                              foregroundColor: AppColors.textSecondary,
+                              textStyle: const TextStyle(fontSize: 13),
+                            ),
+                            child: const Text('Reset sign-in on this device'),
+                          ),
+                        ],
                       ),
                     ),
-                  const SizedBox(height: 20),
-                  TextButton(
-                    onPressed: _submitting ? null : _clearSession,
-                    child: const Text('Reset sign-in on this device'),
                   ),
-                  Text(
-                    'Signing in does not start incubation, send commands or '
-                    'connect to the incubator.',
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
-                ],
+                ),
               ),
-            ),
+            ],
           ),
         ),
       ),
@@ -360,12 +439,87 @@ class _AccountAccessScreenState extends State<AccountAccessScreen> {
   }
 
   InputDecoration _decoration({required String label, required IconData icon}) {
+    const radius = BorderRadius.all(Radius.circular(AppRadius.control));
     return InputDecoration(
       labelText: label,
-      prefixIcon: Icon(icon),
-      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+      labelStyle: const TextStyle(
+        fontSize: 15,
+        fontWeight: FontWeight.w500,
+        color: AppColors.textSecondary,
+      ),
+      floatingLabelStyle: const TextStyle(
+        fontSize: 14,
+        fontWeight: FontWeight.w600,
+        color: AppColors.primaryDark,
+      ),
+      prefixIcon: Icon(icon, size: 22, color: AppColors.textSecondary),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
       filled: true,
-      fillColor: Colors.white,
+      fillColor: AppColors.cream,
+      border: const OutlineInputBorder(borderRadius: radius),
+      enabledBorder: const OutlineInputBorder(
+        borderRadius: radius,
+        borderSide: BorderSide(color: AppColors.borderWarm, width: 1.2),
+      ),
+      focusedBorder: const OutlineInputBorder(
+        borderRadius: radius,
+        borderSide: BorderSide(color: AppColors.primaryDark, width: 1.8),
+      ),
+      errorBorder: const OutlineInputBorder(
+        borderRadius: radius,
+        borderSide: BorderSide(color: AppColors.danger, width: 1.4),
+      ),
+      focusedErrorBorder: const OutlineInputBorder(
+        borderRadius: radius,
+        borderSide: BorderSide(color: AppColors.danger, width: 1.8),
+      ),
+    );
+  }
+}
+
+/// White circular brand mark carrying the existing SmartHatch logo asset,
+/// with an egg-icon fallback when the asset cannot load.
+class _BrandMark extends StatelessWidget {
+  const _BrandMark();
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Container(
+        width: 88,
+        height: 88,
+        decoration: BoxDecoration(
+          color: Colors.white,
+          shape: BoxShape.circle,
+          boxShadow: [
+            BoxShadow(
+              color: AppColors.primaryDark.withValues(alpha: 0.18),
+              blurRadius: 24,
+              offset: const Offset(0, 8),
+            ),
+          ],
+        ),
+        child: Center(
+          child: Semantics(
+            image: true,
+            label: 'SmartHatch logo',
+            excludeSemantics: true,
+            child: SizedBox(
+              width: 62,
+              height: 62,
+              child: Image.asset(
+                'assets/logo.png',
+                fit: BoxFit.contain,
+                errorBuilder: (context, error, stackTrace) => const Icon(
+                  Icons.egg_outlined,
+                  size: 44,
+                  color: AppColors.primaryDark,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

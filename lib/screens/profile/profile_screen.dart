@@ -240,7 +240,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     const SizedBox(height: 24),
                     const SectionLabel(text: 'ACCOUNT'),
                     const SizedBox(height: 10),
-                    const AccountSignOutButton(),
                     ProfileOption(
                       icon: Icons.mail_outline,
                       title: 'Invitations',
@@ -370,6 +369,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         );
                       },
                     ),
+                    const SizedBox(height: 24),
+                    const AccountSignOutButton(),
                     const SizedBox(height: 24),
                   ],
                 ),
