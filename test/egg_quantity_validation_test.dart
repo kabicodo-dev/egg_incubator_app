@@ -54,12 +54,12 @@ void main() {
   }
 
   /// Every rejected amount must show this exact farmer-friendly message.
-  const rangeMessage = 'Please enter a whole number from 1 to 60 eggs.';
+  const rangeMessage = 'Please enter a whole number from 1 to 24 eggs.';
 
   // ── The rule itself ──────────────────────────────────────────────────────
   //
-  // Owner decision (2026-12-08): the SmartHatch incubator holds 60 eggs, and a
-  // batch needs at least one egg, so the accepted range is 1 to 60.
+  // Owner decision (2026-12-09): the SmartHatch incubator holds 24 eggs, and a
+  // batch needs at least one egg, so the accepted range is 1 to 24.
 
   group('egg quantity rule - below one egg is rejected', () {
     for (final value in [-1, 0]) {
@@ -73,8 +73,8 @@ void main() {
     }
   });
 
-  group('egg quantity rule - 1 to 60 eggs is accepted', () {
-    for (final value in [1, 2, 6, 12, 30, 59, 60]) {
+  group('egg quantity rule - 1 to 24 eggs is accepted', () {
+    for (final value in [1, 2, 6, 12, 18, 23, 24]) {
       test('$value eggs is accepted', () {
         expect(
           SupabaseService.eggQuantityError(value),
@@ -86,19 +86,19 @@ void main() {
   });
 
   group('egg quantity rule - above capacity is rejected', () {
-    for (final value in [61, 999]) {
+    for (final value in [25, 999]) {
       test('$value eggs is rejected', () {
         final error = SupabaseService.eggQuantityError(value);
 
-        expect(error, isNotNull, reason: '$value eggs exceeds 60 eggs');
+        expect(error, isNotNull, reason: '$value eggs exceeds 24 eggs');
         expect(error, rangeMessage, reason: 'names the allowed range');
       });
     }
   });
 
-  test('the public constants match the 60-egg capacity', () {
+  test('the public constants match the 24-egg capacity', () {
     expect(SupabaseService.minBatchSize, 1);
-    expect(SupabaseService.maxCapacity, 60);
+    expect(SupabaseService.maxCapacity, 24);
   });
 
   test('a saved session keeps its egg quantity for history', () {
@@ -106,11 +106,11 @@ void main() {
       'id': 24,
       'egg_type': 'Chicken',
       'start_date': '2026-09-19T10:00:00',
-      'egg_quantity': 60,
+      'egg_quantity': 24,
       'status': 'Active',
     });
 
-    expect(batch.eggsTotal, 60);
+    expect(batch.eggsTotal, 24);
   });
 
   // ── The two choices ──────────────────────────────────────────────────────
@@ -120,7 +120,7 @@ void main() {
       await openQuantityScreen(tester);
 
       expect(find.text('How many eggs?'), findsOneWidget);
-      expect(find.text('Maximum (60 eggs)'), findsOneWidget);
+      expect(find.text('Maximum (24 eggs)'), findsOneWidget);
       expect(find.text('Custom'), findsOneWidget);
       // The old 6/12 presets are gone.
       expect(find.text('6 eggs'), findsNothing);
@@ -129,7 +129,7 @@ void main() {
       expect(
         tester
             .widget<ChoiceChip>(
-              find.widgetWithText(ChoiceChip, 'Maximum (60 eggs)'),
+              find.widgetWithText(ChoiceChip, 'Maximum (24 eggs)'),
             )
             .selected,
         isTrue,
@@ -138,7 +138,7 @@ void main() {
       expect(canContinue(tester), isTrue);
     });
 
-    testWidgets('Maximum sets the count to 60', (tester) async {
+    testWidgets('Maximum sets the count to 24', (tester) async {
       await openQuantityScreen(tester);
 
       // Move away to a custom amount first, then choose Maximum again.
@@ -147,7 +147,7 @@ void main() {
       await tester.pump();
       expect(canContinue(tester), isTrue);
 
-      await tapVisible(tester, find.text('Maximum (60 eggs)'));
+      await tapVisible(tester, find.text('Maximum (24 eggs)'));
       await tester.pump();
 
       expect(find.byType(TextField), findsNothing);
@@ -158,7 +158,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 350));
 
       expect(find.text('Incubation Checklist'), findsOneWidget);
-      expect(find.text('60 eggs \u2022 21 days'), findsOneWidget);
+      expect(find.text('24 eggs \u2022 21 days'), findsOneWidget);
     });
   });
 
@@ -172,7 +172,12 @@ void main() {
       await openCustomChoice(tester);
       expect(find.byType(TextField), findsOneWidget);
 
-      await tapVisible(tester, find.text('Maximum (60 eggs)'));
+      // The typed entry starts at the 24-egg maximum and names the range.
+      final field = tester.widget<TextField>(find.byType(TextField));
+      expect(field.controller?.text, '24');
+      expect(field.decoration?.hintText, 'Type 1 to 24');
+
+      await tapVisible(tester, find.text('Maximum (24 eggs)'));
       await tester.pump();
       expect(find.byType(TextField), findsNothing);
     });
@@ -195,11 +200,11 @@ void main() {
       expect(find.textContaining('1 eggs \u2022 21 days'), findsOneWidget);
     });
 
-    testWidgets('custom 60 eggs is accepted', (tester) async {
+    testWidgets('custom 24 eggs is accepted', (tester) async {
       await openQuantityScreen(tester);
       await openCustomChoice(tester);
 
-      await tester.enterText(find.byType(TextField), '60');
+      await tester.enterText(find.byType(TextField), '24');
       await tester.pump();
 
       expect(find.text(rangeMessage), findsNothing);
@@ -209,14 +214,14 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
 
-      expect(find.text('60 eggs \u2022 21 days'), findsOneWidget);
+      expect(find.text('24 eggs \u2022 21 days'), findsOneWidget);
     });
 
-    testWidgets('custom amounts inside 1 to 60 work', (tester) async {
+    testWidgets('custom amounts inside 1 to 24 work', (tester) async {
       await openQuantityScreen(tester);
       await openCustomChoice(tester);
 
-      for (final value in ['2', '30', '59']) {
+      for (final value in ['2', '12', '23']) {
         await tester.enterText(find.byType(TextField), value);
         await tester.pump();
 
@@ -242,13 +247,13 @@ void main() {
       expect(canContinue(tester), isFalse);
     });
 
-    testWidgets('custom 61 eggs is rejected with the range message', (
+    testWidgets('custom 25 eggs is rejected with the range message', (
       tester,
     ) async {
       await openQuantityScreen(tester);
       await openCustomChoice(tester);
 
-      await tester.enterText(find.byType(TextField), '61');
+      await tester.enterText(find.byType(TextField), '25');
       await tester.pump();
 
       expect(find.text(rangeMessage), findsOneWidget);
@@ -261,7 +266,7 @@ void main() {
       await openQuantityScreen(tester);
       await openCustomChoice(tester);
 
-      await tester.enterText(find.byType(TextField), '61');
+      await tester.enterText(find.byType(TextField), '25');
       await tester.pump();
 
       expect(canContinue(tester), isFalse);
@@ -293,13 +298,13 @@ void main() {
       await openQuantityScreen(tester);
       await openCustomChoice(tester);
 
-      await tester.enterText(find.byType(TextField), '61');
+      await tester.enterText(find.byType(TextField), '25');
       await tester.pump();
 
       final controller = tester
           .widget<TextField>(find.byType(TextField))
           .controller!;
-      expect(controller.text, '61', reason: 'the entry is kept for correction');
+      expect(controller.text, '25', reason: 'the entry is kept for correction');
       expect(canContinue(tester), isFalse);
     });
   });
@@ -328,7 +333,7 @@ void main() {
     await tester.pump();
 
     expect(find.text('How many eggs?'), findsOneWidget);
-    expect(find.text('Maximum (60 eggs)'), findsOneWidget);
+    expect(find.text('Maximum (24 eggs)'), findsOneWidget);
     expect(find.text('Custom'), findsOneWidget);
     expect(canContinue(tester), isTrue);
   });

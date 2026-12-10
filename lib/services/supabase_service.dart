@@ -122,15 +122,15 @@ class SupabaseService {
   static const int minBatchSize = 1;
 
   /// Maximum number of eggs the SmartHatch incubator can hold (owner-set
-  /// capacity, 2026-12-08).
-  static const int maxCapacity = 60;
+  /// capacity, 2026-12-09: 24 eggs).
+  static const int maxCapacity = 24;
 
   /// Egg quantity rule shared by the setup screen and [createSession].
   ///
   /// Returns a farmer-friendly message when [quantity] cannot be used to
   /// start an incubation, or `null` when it is valid.
   ///
-  /// SmartHatch holds 1 to 60 eggs, so zero, negative amounts and anything
+  /// SmartHatch holds 1 to 24 eggs, so zero, negative amounts and anything
   /// above [maxCapacity] are rejected. The message always names the allowed
   /// range.
   static String? eggQuantityError(int quantity) {
@@ -147,7 +147,7 @@ class SupabaseService {
     required int eggQuantity,
     double? temperature,
   }) async {
-    // Never store an unusable quantity (outside 1-60 eggs) in
+    // Never store an unusable quantity (outside 1-24 eggs) in
     // incubator_sessions.egg_quantity.
     final quantityError = eggQuantityError(eggQuantity);
     if (quantityError != null) throw EggQuantityException(quantityError);

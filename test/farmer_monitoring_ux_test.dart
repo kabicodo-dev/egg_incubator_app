@@ -294,12 +294,12 @@ void main() {
         tester,
         IncubationSetupScreen(selectedSpecies: defaultSpeciesList.first),
       );
-      await tester.ensureVisible(find.text('Maximum (60 eggs)'));
-      await tester.tap(find.text('Maximum (60 eggs)'));
+      await tester.ensureVisible(find.text('Maximum (24 eggs)'));
+      await tester.tap(find.text('Maximum (24 eggs)'));
       await tester.ensureVisible(find.text('Continue'));
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
-      expect(find.text('60 eggs • 21 days'), findsOneWidget);
+      expect(find.text('24 eggs • 21 days'), findsOneWidget);
       final tiles = find.byType(CheckboxListTile);
       for (var index = 0; index < 4; index++) {
         await tester.ensureVisible(tiles.at(index));
@@ -344,7 +344,7 @@ void main() {
         find.byType(IncubationChecklistScreen),
       );
       expect(checklist.species.name, 'Duck');
-      expect(checklist.eggCount, 60);
+      expect(checklist.eggCount, 24);
       expect(
         tester
             .widgetList<CheckboxListTile>(find.byType(CheckboxListTile))

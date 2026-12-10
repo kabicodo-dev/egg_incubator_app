@@ -35,8 +35,8 @@ class _IncubationSetupScreenState extends State<IncubationSetupScreen> {
   // tracks the Custom choice (it reveals the typed amount), and
   // [_quantityError] holds the farmer-friendly message shown under the field
   // while a typed amount cannot be used. The setup screen offers only two
-  // choices: "Maximum" (the full 60-egg capacity) and "Custom" (a whole
-  // number from 1 to 60). Maximum is pre-selected.
+  // choices: "Maximum" (the full 24-egg capacity) and "Custom" (a whole
+  // number from 1 to 24). Maximum is pre-selected.
   final TextEditingController _customEggController = TextEditingController(
     text: '${SupabaseService.maxCapacity}',
   );
@@ -70,7 +70,7 @@ class _IncubationSetupScreenState extends State<IncubationSetupScreen> {
       _quantityError == null &&
       SupabaseService.eggQuantityError(_eggCount) == null;
 
-  /// Quick choice "Maximum": fill the incubator with all 60 eggs.
+  /// Quick choice "Maximum": fill the incubator with all 24 eggs.
   void _selectMaximum() {
     setState(() {
       _eggCount = SupabaseService.maxCapacity;
