@@ -61,3 +61,9 @@ app.*.map.json
 # Supabase
 .branches
 .temp
+
+# Build artifacts and installable packages. APKs belong in a GitHub Release,
+# never in history: they are ~87 MB each and cannot be removed cleanly.
+*.apk
+*.aab
+/android/build/
