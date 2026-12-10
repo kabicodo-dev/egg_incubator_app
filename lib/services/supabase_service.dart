@@ -125,6 +125,10 @@ class SupabaseService {
   /// capacity, 2026-12-09: 24 eggs).
   static const int maxCapacity = 24;
 
+  /// The one farmer-facing quantity message, naming the allowed range.
+  static String get eggQuantityMessage =>
+      'Enter a number from $minBatchSize to $maxCapacity eggs.';
+
   /// Egg quantity rule shared by the setup screen and [createSession].
   ///
   /// Returns a farmer-friendly message when [quantity] cannot be used to
@@ -135,8 +139,7 @@ class SupabaseService {
   /// range.
   static String? eggQuantityError(int quantity) {
     if (quantity < minBatchSize || quantity > maxCapacity) {
-      return 'Please enter a whole number from $minBatchSize to $maxCapacity '
-          'eggs.';
+      return eggQuantityMessage;
     }
     return null;
   }

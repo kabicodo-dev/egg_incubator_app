@@ -227,6 +227,8 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text(freshEggsOnlyNotice), findsOneWidget);
         expect(find.textContaining('previous incubation days'), findsNothing);
+        await tester.enterText(find.byType(TextField), '24');
+        await tester.pump();
         await tester.ensureVisible(find.text('Continue'));
         await tester.tap(find.text('Continue'));
         await tester.pumpAndSettle();

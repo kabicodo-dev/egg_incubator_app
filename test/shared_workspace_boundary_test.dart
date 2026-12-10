@@ -90,13 +90,15 @@ void main() {
       },
     );
 
-    test('subsequent session event discards a pending response', () async {
+    test('same-account refresh keeps a pending response', () async {
       auth.events.add(AccountAuthStatus.signedIn);
       final response = Completer<String>();
       final pending = guard.read(() => response.future);
+      // A token refresh re-emits signedIn for the same account; it is not an
+      // account change and must not reject the in-flight read.
       auth.events.add(AccountAuthStatus.signedIn);
-      response.complete('old session record');
-      await expectLater(pending, throwsA(isA<SharedWorkspaceUnavailable>()));
+      response.complete('current session record');
+      expect(await pending, 'current session record');
     });
 
     test('signed-out or unverified callers never invoke a request', () async {

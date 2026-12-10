@@ -104,8 +104,13 @@ class _HomeScreenState extends State<HomeScreen> {
     super.dispose();
   }
 
-  Future<void> _loadData() async {
+  /// One short automatic retry after a transient auth/network failure. The
+  /// screen never loops, and a genuine failure is still shown to the farmer.
+  static const _recoveryRetryDelay = Duration(milliseconds: 400);
+
+  Future<void> _loadData({bool allowRetry = true}) async {
     final request = ++_request;
+    Object? failure;
     try {
       final reader = _workspaceReader;
       final workspace = reader == null ? null : await reader.load();
@@ -135,37 +140,60 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
             );
           _loading = false;
+          // Never leave a stale error card above freshly loaded records.
           _loadError = null;
           _fallbackNotice = null;
           _fallbackService = null;
         });
       }
-    } on WorkspaceRpcMissing {
-      await _loadFallbackSessions(request);
-    } catch (_) {
+      return;
+    } on WorkspaceRpcMissing catch (error) {
+      failure = error;
+    } catch (error) {
+      failure = error;
+    }
+    if (!mounted || request != _request) return;
+
+    // A failed workspace read gets one account-scoped fallback attempt so the
+    // farmer does not have to tap Home again. It uses the same client and the
+    // server still scopes every row; this never widens access.
+    final fallbackFailure = await _loadFallbackSessions(request);
+    if (!mounted || request != _request) return;
+    if (fallbackFailure == null) return;
+
+    if (allowRetry &&
+        (isTransientWorkspaceFailure(failure) ||
+            isTransientWorkspaceFailure(fallbackFailure))) {
+      await Future<void>.delayed(_recoveryRetryDelay);
       if (mounted && request == _request) {
-        setState(() {
-          _loading = false;
-          _batches = [];
-          _roles.clear();
-          _fallbackNotice = null;
-          _fallbackService = null;
-          _loadError = const FarmerNotice(
-            title: 'Batch records could not be loaded',
-            message:
-                'The app could not retrieve your saved batches. Check your internet connection and reopen Home. Incubator operation is not confirmed by this screen.',
-            tone: FarmerNoticeTone.error,
-          );
-        });
+        await _loadData(allowRetry: false);
       }
+      return;
+    }
+
+    if (mounted && request == _request) {
+      setState(() {
+        _loading = false;
+        _batches = [];
+        _roles.clear();
+        _fallbackNotice = null;
+        _fallbackService = null;
+        _loadError = const FarmerNotice(
+          title: 'Batch records could not be loaded',
+          message:
+              'The app could not retrieve your saved batches. Check your internet connection and try again. Incubator operation is not confirmed by this screen.',
+          tone: FarmerNoticeTone.error,
+        );
+      });
     }
   }
 
-  /// Narrow recovery: only an absent shared-workspace RPC reads the same
-  /// account-scoped session rows through the legacy service on the same client.
-  /// Owned batches and batches shared with this account as a monitor are both
-  /// kept; nothing extra is fetched and the server still scopes every row.
-  Future<void> _loadFallbackSessions(int request) async {
+  /// Narrow recovery: reads the same account-scoped session rows through the
+  /// legacy service on the same client. Owned batches and batches shared with
+  /// this account as a monitor are both kept; nothing extra is fetched and the
+  /// server still scopes every row. Returns the failure when it could not read,
+  /// or null when it succeeded (or the request was superseded).
+  Future<Object?> _loadFallbackSessions(int request) async {
     try {
       final reader = _workspaceReader;
       if (reader == null) throw StateError('Account scope required');
@@ -189,32 +217,17 @@ class _HomeScreenState extends State<HomeScreen> {
           _loading = false;
           _loadError = null;
           _fallbackService = service;
+          // Neutral, one-line information: records are present and readable.
           _fallbackNotice = const FarmerNotice(
-            title: 'Shared workspace unavailable',
-            message:
-                'Showing your batches and incubations shared with you. '
-                'A shared incubation opens the monitor view until the backend '
-                'workspace summary is available.',
+            title: 'Batches',
+            message: 'Showing your batches and incubations shared with you.',
             tone: FarmerNoticeTone.information,
           );
         });
       }
-    } catch (_) {
-      if (mounted && request == _request) {
-        setState(() {
-          _loading = false;
-          _batches = [];
-          _roles.clear();
-          _fallbackNotice = null;
-          _fallbackService = null;
-          _loadError = const FarmerNotice(
-            title: 'Batch records could not be loaded',
-            message:
-                'The app could not retrieve your saved batches. Check your internet connection and reopen Home. Incubator operation is not confirmed by this screen.',
-            tone: FarmerNoticeTone.error,
-          );
-        });
-      }
+      return null;
+    } catch (error) {
+      return error;
     }
   }
 

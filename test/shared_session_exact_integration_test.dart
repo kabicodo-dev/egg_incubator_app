@@ -393,7 +393,7 @@ void main() {
   );
   for (final home in [true, false]) {
     testWidgets(
-      '${home ? 'Home' : 'History'} never falls back after a non-missing workspace failure',
+      '${home ? 'Home' : 'History'} tries the account-scoped fallback once, then still shows a genuine failure',
       (tester) async {
         final legacy = NeverLegacyService();
         final reader = Reader(session())..failLoad = true;
@@ -405,9 +405,15 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        expect(legacy.reads, 0);
+        // One automatic recovery attempt, never a loop, and the real failure
+        // is still visible when the fallback cannot read.
+        expect(legacy.reads, 1);
         expect(find.textContaining('could not be loaded'), findsOneWidget);
         expect(find.text('Shared workspace unavailable'), findsNothing);
+        expect(
+          find.textContaining('Showing your batches and incubations shared'),
+          findsNothing,
+        );
       },
     );
     testWidgets(
@@ -432,7 +438,9 @@ void main() {
         // and keeps its exact session label instead of the owner numbering.
         expect(find.textContaining('Batch #1'), findsWidgets);
         expect(find.textContaining('Batch #8'), findsWidgets);
-        expect(find.text('Shared workspace unavailable'), findsOneWidget);
+        // Neutral information, not an error or "unavailable" warning.
+        expect(find.text('Shared workspace unavailable'), findsNothing);
+        expect(find.text('Batches'), findsOneWidget);
         expect(
           find.textContaining(
             'Showing your batches and incubations shared with you',

@@ -480,50 +480,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       title: 'Notifications',
                       onTap: _openNotifications,
                     ),
-                    ProfileOption(
-                      icon: Icons.thermostat_outlined,
-                      title: 'Temperature Unit',
-                      subtitle: 'Celsius',
-                      onTap: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => const SettingsPlaceholderScreen(
-                              title: 'Temperature Unit',
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                    ProfileOption(
-                      icon: Icons.language_outlined,
-                      title: 'Language',
-                      subtitle: 'English',
-                      onTap: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => const SettingsPlaceholderScreen(
-                              title: 'Language',
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                    ProfileOption(
-                      icon: Icons.dark_mode_outlined,
-                      title: 'Dark Mode',
-                      onTap: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => const SettingsPlaceholderScreen(
-                              title: 'Dark Mode',
-                            ),
-                          ),
-                        );
-                      },
-                    ),
                     const SizedBox(height: 16),
                     const SectionLabel(text: 'ABOUT'),
                     const SizedBox(height: 10),
@@ -541,35 +497,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         );
                       },
                     ),
-                    ProfileOption(
-                      icon: Icons.help_outline,
-                      title: 'Help & Support',
-                      onTap: () {
-                        setState(
-                          () => _notice = const FarmerNotice(
-                            title: 'Help & Support is not available yet',
-                            message:
-                                'Help & Support will be available in a future version.',
-                            tone: FarmerNoticeTone.information,
-                          ),
-                        );
-                      },
-                    ),
-                    ProfileOption(
-                      icon: Icons.privacy_tip_outlined,
-                      title: 'Privacy Policy',
-                      onTap: () {
-                        setState(
-                          () => _notice = const FarmerNotice(
-                            title: 'Privacy Policy is not available yet',
-                            message:
-                                'Privacy Policy will be available in a future version.',
-                            tone: FarmerNoticeTone.information,
-                          ),
-                        );
-                      },
-                    ),
-                    const SizedBox(height: 24),
+                    const SizedBox(height: 8),
+                    const Divider(),
+                    const SizedBox(height: 16),
                     const AccountSignOutButton(),
                     const SizedBox(height: 24),
                   ],

@@ -155,8 +155,8 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
 
-      // 1. Quantity screen: pick the maximum capacity.
-      await tester.tap(find.text('Maximum (24 eggs)'));
+      // 1. Quantity screen: type the maximum capacity.
+      await tester.enterText(find.byType(TextField), '24');
       await tester.pump();
 
       await tester.tap(find.widgetWithText(ElevatedButton, 'Continue'));

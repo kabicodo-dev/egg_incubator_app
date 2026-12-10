@@ -7,6 +7,7 @@ import 'package:egg_incubator_app/screens/history/history_screen.dart';
 import 'package:egg_incubator_app/services/supabase_service.dart';
 import 'package:egg_incubator_app/theme/app_theme.dart';
 import 'package:egg_incubator_app/widgets/cloud_monitoring_readings.dart';
+import 'package:egg_incubator_app/widgets/hardware/hardware_status_pill.dart';
 import 'package:egg_incubator_app/widgets/incubator_readings.dart';
 import 'package:egg_incubator_app/models/egg_turning_progress.dart';
 import 'package:egg_incubator_app/models/farmer_notice.dart';
@@ -52,6 +53,12 @@ class _ActiveIncubationScreenState extends State<ActiveIncubationScreen> {
   bool _sessionLoading = true;
   bool _sessionMissing = false;
 
+  /// The same cloud snapshot the monitoring section loaded. The pill reads it
+  /// from here, so the screen never issues a second `getLatestReading` call.
+  CloudReadingSnapshot? _cloudReading;
+  bool _cloudLoading = true;
+  bool _cloudUnavailable = false;
+
   SupabaseService get _service => widget.service ?? SupabaseService();
 
   @override
@@ -84,6 +91,24 @@ class _ActiveIncubationScreenState extends State<ActiveIncubationScreen> {
   bool get _isActive =>
       !_sessionMissing &&
       (_session == null || '${_session!['status']}'.toLowerCase() == 'active');
+
+  /// Keeps the floating pill in step with the cloud section's single read.
+  /// Unknown/failed states stay neutral; a local controller value is never
+  /// consulted here.
+  void _onCloudStateChanged(CloudMonitoringView view) {
+    if (!mounted) return;
+    final unavailable = view.failed || view.signedOut;
+    if (identical(_cloudReading, view.reading) &&
+        _cloudLoading == view.loading &&
+        _cloudUnavailable == unavailable) {
+      return;
+    }
+    setState(() {
+      _cloudReading = view.reading;
+      _cloudLoading = view.loading;
+      _cloudUnavailable = unavailable;
+    });
+  }
 
   Future<void> _confirmFinish() async {
     final session = _session;
@@ -212,80 +237,99 @@ class _ActiveIncubationScreenState extends State<ActiveIncubationScreen> {
     );
     return Scaffold(
       appBar: AppBar(title: const Text('Current Incubation')),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 640),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                overview,
-                const SizedBox(height: 16),
-                CloudMonitoringSection(
-                  service: _service,
-                  sessionId: widget.sessionId,
-                  now: widget.now,
-                ),
-                for (final notice in [
-                  ...overview.notices,
-                  ...widget.notices,
-                ]) ...[
-                  const SizedBox(height: 16),
-                  FarmerNoticeCard(notice: notice),
-                ],
-                const SizedBox(height: 24),
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton.icon(
-                    onPressed: _session?['_access_role'] == 'owner'
-                        ? _confirmFinish
-                        : null,
-                    icon: const Icon(Icons.assignment_turned_in_outlined),
-                    label: const Text('Finish Batch'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.primaryDark,
-                      foregroundColor: Colors.white,
-                      minimumSize: const Size(48, 54),
+      body: Stack(
+        children: [
+          SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.lg,
+              AppSpacing.lg,
+              AppSpacing.lg,
+              96,
+            ),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 640),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    overview,
+                    const SizedBox(height: 16),
+                    CloudMonitoringSection(
+                      service: _service,
+                      sessionId: widget.sessionId,
+                      now: widget.now,
+                      onStateChanged: _onCloudStateChanged,
                     ),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                const Text(
-                  'Save the hatch count and close this batch record. This does not switch off the incubator.',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-                const SizedBox(height: 20),
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton(
-                    onPressed: _goHome,
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: AppColors.textSecondary,
-                      side: const BorderSide(color: AppColors.borderWarm),
-                      minimumSize: const Size(48, 50),
+                    for (final notice in [
+                      ...overview.notices,
+                      ...widget.notices,
+                    ]) ...[
+                      const SizedBox(height: 16),
+                      FarmerNoticeCard(notice: notice),
+                    ],
+                    const SizedBox(height: 24),
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton.icon(
+                        onPressed: _session?['_access_role'] == 'owner'
+                            ? _confirmFinish
+                            : null,
+                        icon: const Icon(Icons.assignment_turned_in_outlined),
+                        label: const Text('Finish Batch'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.primaryDark,
+                          foregroundColor: Colors.white,
+                          minimumSize: const Size(48, 54),
+                        ),
+                      ),
                     ),
-                    child: const Text('Back to Dashboard'),
-                  ),
+                    const SizedBox(height: 8),
+                    const Text(
+                      'Save the hatch count and close this batch record. This does not switch off the incubator.',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton(
+                        onPressed: _goHome,
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppColors.textSecondary,
+                          side: const BorderSide(color: AppColors.borderWarm),
+                          minimumSize: const Size(48, 50),
+                        ),
+                        child: const Text('Back to Dashboard'),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const HistoryScreen(),
+                        ),
+                      ),
+                      style: TextButton.styleFrom(
+                        foregroundColor: AppColors.primaryDark,
+                        minimumSize: const Size(48, 48),
+                      ),
+                      child: const Text('View History'),
+                    ),
+                  ],
                 ),
-                TextButton(
-                  onPressed: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => const HistoryScreen()),
-                  ),
-                  style: TextButton.styleFrom(
-                    foregroundColor: AppColors.primaryDark,
-                    minimumSize: const Size(48, 48),
-                  ),
-                  child: const Text('View History'),
-                ),
-              ],
+              ),
             ),
           ),
-        ),
+          // Floating hardware status pill: only on an Active batch, and only
+          // from the server's freshness classification of the batch reading.
+          HardwareStatusPill(
+            reading: _cloudReading,
+            loading: _cloudLoading,
+            unavailable: _cloudUnavailable,
+          ),
+        ],
       ),
     );
   }

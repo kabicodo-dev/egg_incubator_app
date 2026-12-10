@@ -221,6 +221,8 @@ void main() {
     );
     expect(find.text('Egg Quantity'), findsOneWidget);
     expectIncubatorOnly();
+    await tester.enterText(find.byType(TextField), '24');
+    await tester.pump();
     await tester.tap(find.text('Continue'));
     await settle(tester);
     expect(find.byType(IncubationChecklistScreen), findsOneWidget);

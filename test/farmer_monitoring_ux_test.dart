@@ -294,8 +294,9 @@ void main() {
         tester,
         IncubationSetupScreen(selectedSpecies: defaultSpeciesList.first),
       );
-      await tester.ensureVisible(find.text('Maximum (24 eggs)'));
-      await tester.tap(find.text('Maximum (24 eggs)'));
+      await tester.ensureVisible(find.byType(TextField));
+      await tester.enterText(find.byType(TextField), '24');
+      await tester.pump();
       await tester.ensureVisible(find.text('Continue'));
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
@@ -337,6 +338,9 @@ void main() {
       await tester.ensureVisible(find.text('Continue'));
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byType(TextField));
+      await tester.enterText(find.byType(TextField), '24');
+      await tester.pump();
       await tester.ensureVisible(find.text('Continue'));
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
