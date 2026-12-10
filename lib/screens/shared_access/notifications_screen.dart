@@ -8,6 +8,32 @@ import 'package:egg_incubator_app/widgets/common/status_badge.dart';
 
 import 'shared_access_contract.dart';
 
+/// Why a notification tap did not open a batch.
+///
+/// A notification can be a pure access event, a stale row, or point at a batch
+/// this account may no longer read. The host reports that here so the list can
+/// stay in place and explain, instead of pushing a detail screen that can only
+/// show a generic "Incubation unavailable" error.
+enum NotificationOpenResult {
+  /// The host opened the exact batch (owner or monitor view).
+  opened,
+
+  /// The notification carries no batch reference at all.
+  noBatch,
+
+  /// The batch is readable only after the pending invitation is accepted.
+  pendingInvitation,
+
+  /// A batch reference exists but it is no longer shared with this account.
+  notShared,
+
+  /// The batch reference could not be resolved for this account.
+  notAvailable,
+
+  /// The host could not sign in or reach the workspace for this tap.
+  openUnavailable,
+}
+
 /// Owner and recipient notification center for shared-incubator access.
 ///
 /// Notifications are persistent records, not snackbars. Actionable
@@ -29,7 +55,12 @@ class NotificationsScreen extends StatefulWidget {
   final SharedAccessApi controller;
   final ValueChanged<int> onOpenIncubation;
   final Future<bool> Function(int)? canReviewSession;
-  final ValueChanged<IncubationNotification>? onOpenExactSession;
+
+  /// Opens a notification's exact batch. The result says whether anything was
+  /// actually opened; anything else is explained in this list, never on a
+  /// dead-end screen.
+  final Future<NotificationOpenResult> Function(IncubationNotification)?
+  onOpenExactSession;
 
   /// Optional recipient port. When omitted, a controller that also implements
   /// `SharedInvitationsApi` (such as the shared access controller) is used, so
@@ -140,11 +171,63 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     }
 
     if (!mounted) return;
-    if (widget.onOpenExactSession != null) {
-      widget.onOpenExactSession!(notification);
-    } else if (notification.sessionId != null) {
-      widget.onOpenIncubation(notification.sessionId!);
+    final openExact = widget.onOpenExactSession;
+    if (openExact != null) {
+      NotificationOpenResult result;
+      try {
+        result = await openExact(notification);
+      } catch (_) {
+        // The host failed before it could navigate. Keep the list and explain
+        // rather than leaving the farmer on a screen that claims unavailable.
+        result = NotificationOpenResult.openUnavailable;
+      }
+      if (!mounted) return;
+      _explainOpenResult(result);
+      return;
     }
+    if (notification.sessionId != null) {
+      widget.onOpenIncubation(notification.sessionId!);
+      return;
+    }
+    // No exact target and no legacy id: say so instead of silently doing
+    // nothing when the row is tapped.
+    _explainOpenResult(NotificationOpenResult.noBatch);
+  }
+
+  /// Explains in place why a tap did not open a batch. Information tone only:
+  /// nothing failed, the notification simply has no readable target.
+  void _explainOpenResult(NotificationOpenResult result) {
+    final notice = switch (result) {
+      NotificationOpenResult.opened => null,
+      NotificationOpenResult.noBatch => const FarmerNotice(
+        title: 'No batch to open',
+        message: 'This notification has no batch to open.',
+        tone: FarmerNoticeTone.information,
+      ),
+      NotificationOpenResult.pendingInvitation => const FarmerNotice(
+        title: 'Invitation not accepted yet',
+        message: 'Accept this invitation first, then open the batch.',
+        tone: FarmerNoticeTone.information,
+      ),
+      NotificationOpenResult.notShared => const FarmerNotice(
+        title: 'Batch no longer shared',
+        message: 'That batch is no longer shared with you.',
+        tone: FarmerNoticeTone.information,
+      ),
+      NotificationOpenResult.notAvailable => const FarmerNotice(
+        title: 'Batch not available',
+        message: 'That batch is not available for this account now.',
+        tone: FarmerNoticeTone.information,
+      ),
+      NotificationOpenResult.openUnavailable => const FarmerNotice(
+        title: 'Batch not opened',
+        message:
+            'Sign in to SmartHatch and check your connection, then try again.',
+        tone: FarmerNoticeTone.information,
+      ),
+    };
+    if (notice == null) return;
+    setState(() => _notice = notice);
   }
 
   /// Recipient accepts an invitation from its notification. Uses the same

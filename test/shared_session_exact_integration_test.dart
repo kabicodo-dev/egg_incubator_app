@@ -527,8 +527,10 @@ void main() {
             controller: NotificationApi(),
             onOpenIncubation: (_) =>
                 fail('Numeric navigation must not be used'),
-            onOpenExactSession: (notification) =>
-                opened = notification.exactSessionId,
+            onOpenExactSession: (notification) async {
+              opened = notification.exactSessionId;
+              return NotificationOpenResult.opened;
+            },
           ),
         ),
       );

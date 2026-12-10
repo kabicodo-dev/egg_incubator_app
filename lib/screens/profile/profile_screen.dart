@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import '../../services/shared_workspace_service.dart';
 import '../../services/shared_workspace_binding.dart';
+import '../../models/shared_incubation_access_models.dart';
+import '../../models/shared_session_id.dart';
+import '../../models/shared_workspace.dart';
+import '../../navigation/incubation_routes.dart';
 import '../shared_access/shared_session_screen.dart';
 import '../shared_access/owned_administration_screen.dart';
 import '../startup/auth_gate.dart';
@@ -131,7 +135,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Future<void> _openNotifications() async {
-    final api = _sharedAccessApi();
+    final api = _inviteApi();
     if (api == null) {
       _showSharedAccessUnavailable();
       return;
@@ -141,30 +145,148 @@ class _ProfileScreenState extends State<ProfileScreen> {
       MaterialPageRoute<void>(
         builder: (_) => NotificationsScreen(
           controller: api,
-          onOpenExactSession: (notification) async {
-            final id = notification.exactSessionId;
-            final reader = _workspace;
-            if (id == null ||
-                reader == null ||
-                (notification.isResultNotification &&
-                    notification.matchingResultId == null)) {
-              _showSharedAccessUnavailable();
-              return;
-            }
-            await Navigator.push<void>(
-              context,
-              MaterialPageRoute(
-                builder: (_) => SharedSessionScreen(
-                  id: id,
-                  reader: reader,
-                  selectedResultId: notification.isResultNotification
-                      ? notification.matchingResultId
-                      : null,
-                ),
-              ),
-            );
-          },
+          onOpenExactSession: _openNotificationTarget,
           onOpenIncubation: (_) => _showSharedAccessUnavailable(),
+        ),
+      ),
+    );
+  }
+
+  /// Resolves a notification's batch before navigating.
+  ///
+  /// A notification is a pointer, not an access grant: an "Invitation
+  /// accepted" row belongs to the owner's access event, an invitation is not
+  /// readable until accepted, and a revoked/removed batch is no longer
+  /// readable. Pushing the detail screen first would only surface its generic
+  /// "Incubation unavailable" error, so the outcome is reported back to the
+  /// list instead. No read or permission rule is changed here.
+  Future<NotificationOpenResult> _openNotificationTarget(
+    IncubationNotification notification,
+  ) async {
+    final exact = notification.exactSessionId;
+    final reader = _workspace;
+    if (exact == null) return NotificationOpenResult.noBatch;
+    if (reader == null) return NotificationOpenResult.openUnavailable;
+
+    // The exact shared read is the authoritative "this account can read it"
+    // check and also carries the role, so a monitor never sees an owner view.
+    try {
+      final session = await reader.session(exact);
+      if (!mounted) return NotificationOpenResult.opened;
+      if (session.role == 'monitor') {
+        await _openMonitorView(exact, session.quantity, session.status);
+      } else {
+        await _openExactSharedSession(
+          exact,
+          notification: notification,
+          session: session,
+        );
+      }
+      return NotificationOpenResult.opened;
+    } catch (_) {
+      // Not conclusive on its own: the batch may still be listed for this
+      // account through the same rows Home and History read.
+    }
+
+    List<Map<String, dynamic>> listed;
+    try {
+      listed = await _service.getSessions();
+    } catch (_) {
+      return NotificationOpenResult.openUnavailable;
+    }
+    if (!mounted) return NotificationOpenResult.opened;
+
+    Map<String, dynamic>? listedBatch;
+    for (final batch in listed) {
+      if ('${batch['id']}' == exact.value) {
+        listedBatch = batch;
+        break;
+      }
+    }
+    if (listedBatch == null) {
+      // A pending invitation deliberately grants no read; an accepted or
+      // revoked one has no current target. Keep both explanations specific.
+      return notification.type == NotificationType.invitation
+          ? NotificationOpenResult.pendingInvitation
+          : notification.type == NotificationType.accessRevoked
+          ? NotificationOpenResult.notShared
+          : NotificationOpenResult.notAvailable;
+    }
+
+    if (listedBatch['_access_role'] == 'monitor') {
+      await _openMonitorView(
+        exact,
+        listedBatch['egg_quantity'] as int? ?? 0,
+        listedBatch['status'] as String?,
+      );
+      return NotificationOpenResult.opened;
+    }
+
+    // The shared detail read is unavailable, but the ordinary account-scoped
+    // owner route reads the same saved batch and does not dead-end.
+    final legacy = exact.exactLegacyInt;
+    if (legacy == null) return NotificationOpenResult.notAvailable;
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => AccountIncubationRoute(
+          sessionId: legacy,
+          service: _service,
+        ),
+      ),
+    );
+    return NotificationOpenResult.opened;
+  }
+
+  Future<void> _openExactSharedSession(
+    SharedSessionId id, {
+    IncubationNotification? notification,
+    SharedWorkspaceSession? session,
+  }) {
+    final reader = _workspace;
+    if (reader == null) return Future<void>.value();
+    // Only select the referenced result when the saved read actually contains
+    // it; otherwise open the batch without highlighting an unrelated result.
+    final matching = notification?.matchingResultId;
+    final selected =
+        notification != null &&
+            notification.isResultNotification &&
+            matching != null &&
+            (session == null || session.results.any((r) => r.id == matching))
+        ? matching
+        : null;
+    return Navigator.push<void>(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => SharedSessionScreen(
+          id: id,
+          reader: reader,
+          selectedResultId: selected,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openMonitorView(
+    SharedSessionId id,
+    int quantity,
+    String? status,
+  ) {
+    final legacy = id.exactLegacyInt;
+    final api = _inviteApi();
+    if (legacy == null || api == null) {
+      // The int-based monitor view cannot represent this identity; the exact
+      // shared screen still shows the same read-only monitor content.
+      return _openExactSharedSession(id);
+    }
+    return Navigator.push<void>(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => MonitorIncubationRoute(
+          sessionId: legacy,
+          eggQuantity: quantity,
+          status: status,
+          api: api,
         ),
       ),
     );

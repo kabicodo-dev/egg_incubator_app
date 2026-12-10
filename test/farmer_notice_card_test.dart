@@ -2,6 +2,7 @@ import 'package:egg_incubator_app/models/farmer_notice.dart';
 import 'package:egg_incubator_app/theme/app_theme.dart';
 import 'package:egg_incubator_app/widgets/common/farmer_notice_card.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const _titleKey = ValueKey('notice-title');
@@ -61,6 +62,29 @@ double contrast(Color a, Color b) {
 /// True when [color] is visibly warm/red rather than neutral.
 bool isRedTinted(Color color) =>
     color.r - color.g > 0.05 && color.r - color.b > 0.05;
+
+/// Semantics labels in the order a screen reader would read them.
+List<String> labelsInReadingOrder(SemanticsNode node) {
+  final labels = <String>[];
+  void visit(SemanticsNode current) {
+    if (current.label.isNotEmpty) labels.add(current.label);
+    current.visitChildren((child) {
+      visit(child);
+      return true;
+    });
+  }
+
+  visit(node);
+  return labels;
+}
+
+SemanticsNode rootSemantics(WidgetTester tester) => tester
+    .binding
+    .renderViews
+    .first
+    .owner!
+    .semanticsOwner!
+    .rootSemanticsNode!;
 
 void main() {
   group('one notice per tone gets its own colour family', () {
@@ -228,6 +252,165 @@ void main() {
           tester.getSize(find.byType(FarmerNoticeCard)).width,
           lessThanOrEqualTo(320),
         );
+      });
+    }
+  });
+
+  group('every tone can be dismissed locally', () {
+    for (final tone in FarmerNoticeTone.values) {
+      testWidgets('$tone renders an accessible close control', (tester) async {
+        final semantics = tester.ensureSemantics();
+        final notice = noticeFor(tone);
+        final style = FarmerNoticeStyle.of(tone);
+        await show(tester, notice);
+
+        final close = find.byTooltip('Dismiss');
+        expect(close, findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byType(FarmerNoticeCard),
+            matching: find.byIcon(Icons.close),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          tester
+              .widget<Icon>(
+                find.descendant(
+                  of: find.byTooltip('Dismiss'),
+                  matching: find.byIcon(Icons.close),
+                ),
+              )
+              .color,
+          style.iconColor,
+        );
+
+        final node = tester.getSemantics(find.byType(IconButton));
+        expect(node.label, 'Dismiss');
+        expect(node.getSemanticsData().flagsCollection.isButton, isTrue);
+        expect(node.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
+        expect(find.bySemanticsLabel('Dismiss'), findsOneWidget);
+
+        // Nothing is dismissed until the farmer asks for it.
+        expect(find.text(notice.title), findsOneWidget);
+        expect(find.text(notice.message), findsOneWidget);
+        expect(decorationOf(tester).color, style.surfaceColor);
+        expect(
+          (decorationOf(tester).border! as Border).top.color,
+          style.borderColor,
+        );
+        expect(
+          tester.widget<Text>(find.byKey(_titleKey)).style!.color,
+          style.titleColor,
+        );
+        expect(tester.takeException(), isNull);
+        semantics.dispose();
+      });
+
+      testWidgets('$tone card hides after tapping Dismiss', (tester) async {
+        final notice = noticeFor(tone);
+        await show(tester, notice);
+        expect(find.text(notice.title), findsOneWidget);
+
+        await tester.tap(find.byTooltip('Dismiss'));
+        await tester.pumpAndSettle();
+
+        expect(find.text(notice.title), findsNothing);
+        expect(find.text(notice.message), findsNothing);
+        expect(find.byTooltip('Dismiss'), findsNothing);
+        expect(find.byIcon(Icons.close), findsNothing);
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    testWidgets('a different notice still renders after a dismissal', (
+      tester,
+    ) async {
+      await show(tester, noticeFor(FarmerNoticeTone.warning));
+      await tester.tap(find.byTooltip('Dismiss'));
+      await tester.pumpAndSettle();
+      expect(find.text('Example status'), findsNothing);
+
+      const next = FarmerNotice(
+        title: 'Could not save changes',
+        message: 'Check the connection and try again.',
+        tone: FarmerNoticeTone.error,
+      );
+      await show(tester, next);
+
+      expect(find.text(next.title), findsOneWidget);
+      expect(find.text(next.message), findsOneWidget);
+      expect(find.byTooltip('Dismiss'), findsOneWidget);
+      expect(
+        decorationOf(tester).color,
+        FarmerNoticeStyle.of(FarmerNoticeTone.error).surfaceColor,
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('the same notice stays dismissed across a rebuild', (
+      tester,
+    ) async {
+      final notice = noticeFor(FarmerNoticeTone.information);
+      await show(tester, notice);
+      await tester.tap(find.byTooltip('Dismiss'));
+      await tester.pumpAndSettle();
+
+      await show(tester, notice);
+
+      expect(find.text(notice.title), findsNothing);
+      expect(find.byTooltip('Dismiss'), findsNothing);
+    });
+
+    testWidgets('the message is announced before the Dismiss control', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      final notice = noticeFor(FarmerNoticeTone.error);
+      await show(tester, notice);
+
+      final labels = labelsInReadingOrder(rootSemantics(tester));
+      final messageIndex = labels.indexWhere((l) => l.contains(notice.message));
+      final dismissIndex = labels.indexOf('Dismiss');
+
+      expect(messageIndex, isNonNegative, reason: 'labels: $labels');
+      expect(dismissIndex, isNonNegative, reason: 'labels: $labels');
+      expect(dismissIndex, greaterThan(messageIndex), reason: 'labels: $labels');
+      semantics.dispose();
+    });
+  });
+
+  group('320px at 2.0 text scale dismiss control', () {
+    for (final tone in FarmerNoticeTone.values) {
+      testWidgets('$tone keeps a 44x44 Dismiss target without overflow', (
+        tester,
+      ) async {
+        final semantics = tester.ensureSemantics();
+        final notice = FarmerNotice(
+          title: 'A long ${tone.name} heading that has to wrap safely',
+          message:
+              'A long explanation that still names the safe next step for the '
+              'farmer without clipping or overflowing the card.',
+          tone: tone,
+        );
+        await show(tester, notice, width: 320, scale: 2);
+
+        expect(tester.takeException(), isNull);
+        expect(find.text(notice.title), findsOneWidget);
+        expect(find.text(notice.message), findsOneWidget);
+
+        final target = tester.getSize(find.byTooltip('Dismiss'));
+        expect(target.width, greaterThanOrEqualTo(44));
+        expect(target.height, greaterThanOrEqualTo(44));
+
+        final card = tester.getRect(find.byType(FarmerNoticeCard));
+        final button = tester.getRect(find.byTooltip('Dismiss'));
+        expect(card.width, lessThanOrEqualTo(320));
+        expect(button.right, lessThanOrEqualTo(card.right));
+        expect(button.top, greaterThanOrEqualTo(card.top));
+        expect(button.bottom, lessThanOrEqualTo(card.bottom));
+        expect(tester.takeException(), isNull);
+        semantics.dispose();
       });
     }
   });

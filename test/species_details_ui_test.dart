@@ -186,9 +186,39 @@ void main() {
         expect(find.byType(Slider), findsNothing);
 
         expect(find.text('Incubation Duration'), findsOneWidget);
-        expect(find.text('Temperature'), findsOneWidget);
-        expect(find.text('Humidity'), findsOneWidget);
+        // The lockdown inner cards reuse the 'Temperature'/'Humidity' labels,
+        // so each word now appears once in the profile rows and once per card.
+        expect(find.text('Temperature'), findsNWidgets(2));
+        expect(find.text('Humidity'), findsNWidgets(2));
         expect(find.text('${species.targetHumidity}% RH'), findsOneWidget);
+        // Every lockdown fact is its own card, fed from the species model.
+        for (final (key, label, value) in [
+          (
+            SpeciesDetailsScreen.lockdownTemperatureCardKey,
+            'Temperature',
+            species.lockdownTemperature,
+          ),
+          (
+            SpeciesDetailsScreen.lockdownHumidityCardKey,
+            'Humidity',
+            species.lockdownHumidity,
+          ),
+          (
+            SpeciesDetailsScreen.lockdownTurningCardKey,
+            'Egg turning',
+            'Stop turning eggs',
+          ),
+        ]) {
+          expect(find.byKey(key), findsOneWidget);
+          expect(
+            find.descendant(of: find.byKey(key), matching: find.text(label)),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(of: find.byKey(key), matching: find.text(value)),
+            findsOneWidget,
+          );
+        }
         expect(find.text(species.description), findsOneWidget);
         expect(find.text(species.shortDescription), findsNothing);
         expect(image(), findsOneWidget);
