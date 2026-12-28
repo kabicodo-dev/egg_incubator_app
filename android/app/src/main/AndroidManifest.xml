@@ -1,6 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Required for the real-account Supabase client in every build type. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <application
-        android:label="egg_incubator_app"
+        android:label="${appLabel}"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity
