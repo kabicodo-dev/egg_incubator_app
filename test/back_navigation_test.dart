@@ -59,7 +59,10 @@ void main() {
     await tester.tap(find.text('Go'));
     await settle(tester);
 
-    expect(find.text('Incubation History'), findsOneWidget);
+    expect(
+      find.text('View and search your previous batches.'),
+      findsOneWidget,
+    );
     expect(find.byType(BackButton), findsOneWidget);
 
     // The arrow returns to where the screen was opened from.
@@ -80,7 +83,10 @@ void main() {
     await tester.tap(find.text('Go'));
     await settle(tester);
 
-    expect(find.text('Egg Species'), findsOneWidget);
+    expect(
+      find.text('Choose the type of eggs you want to incubate.'),
+      findsOneWidget,
+    );
     expect(find.byType(BackButton), findsOneWidget);
   });
 
@@ -98,12 +104,18 @@ void main() {
     // switched with the bottom bar, so it must not offer a back arrow.
     await tester.tap(find.widgetWithText(NavigationDestination, 'History'));
     await settle(tester);
-    expect(find.text('Incubation History'), findsOneWidget);
+    expect(
+      find.text('View and search your previous batches.'),
+      findsOneWidget,
+    );
     expect(find.byType(BackButton), findsNothing);
 
     await tester.tap(find.widgetWithText(NavigationDestination, 'Species'));
     await settle(tester);
-    expect(find.text('Egg Species'), findsOneWidget);
+    expect(
+      find.text('Choose the type of eggs you want to incubate.'),
+      findsOneWidget,
+    );
     expect(find.byType(BackButton), findsNothing);
   });
 }

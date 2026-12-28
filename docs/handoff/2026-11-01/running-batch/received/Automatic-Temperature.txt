@@ -1,0 +1,63 @@
+Bottom line
+The live batch cannot yet be tied to a verified firmware build or recorded start time. The latest firmware-owner record, docs/ally_response_2026-11-01.md, identifies the selected source as 7106ebfe… and the compiled artifact as HEX 9c1192f1…, but it also states:
+
+flashed board: NONE / NOT FLASHED
+no physical or egg test was run
+HW-10 electrical safety clearance is unsigned
+no upload, read-back, operator, date or port record exists
+Your statement that eggs are incubating is therefore the only evidence of a live deployment, and it is outside the recorded evidence. That provenance/safety gap is the first issue to resolve.
+
+Observed vs reported vs unverified
+Class	What we have
+Observed / source-verified	Sketch compiles; host harnesses pass; control law, turning logic, EEPROM restore behavior, and protocol limits are visible in source.
+Reported by operator	Eggs are incubating; automatic temperature, humidity and turning are running; app is disconnected; RTC and Bluetooth are untested.
+Unverified	Exact firmware on the board; actual incubation start time; real temperature/humidity accuracy; relay/load behavior; actual turning movement; behavior after a real power cut; whether USB opens/reset the Uno; Bluetooth operation.
+Answers to the five questions
+1. Exact firmware and recorded incubation start time
+Selected source in the repo: base commit 80971f9 plus the uncommitted HW-IMP-01 parser patch = SHA-256 7106ebfe….
+Compiled artifact: HEX 9c1192f1d11049e51af0e6d325312039d1847dd683a8f50cb80c474b54ee1554.
+Flashed board: not recorded. It may be this build, the base 3721bce0… build, or an older SmartHatch_Uno/submodule image. Do not assume the SmartHatch_Combined behavior applies until provenance is established.
+Start time: no recorded start exists in the repository. The firmware has no RTC or wall clock; it stores elapsed_seconds and reports uptime_ms since boot. The “original Start” is the RUNNING confirmation, not the ACK receipt. If the app was never connected, there is no START/RUNNING identity and no timestamp.
+Conclusion: exact firmware and exact start time are UNKNOWN unless someone has an upload log, board label, or manual start record. Do not connect or reflash just to find out.
+2. How actual temperature, humidity, and turning are being checked
+The firmware uses DHT11 sensors on D2/D4, reads every 2.5 s, emits telemetry every 5 s if connected, and marks readings stale after 10 s.
+Control uses fixed hysteresis values: heater 37.5/38.0 °C, over-temperature cutoff 39.0 °C, active humidity 45/55 %, lockdown humidity 65/70 %.
+The over-temperature cutoff is software-only on the same DHT11; it is not an independent thermal fuse. A stuck sensor reading a plausible low value would not be detected.
+Turning is commanded open-loop: 4-hour interval, 0°→180°→90°, 400 ms per move. There is no servo position feedback.
+With the app disconnected, “checking” is limited to the LCD and physical observation. There is no independent temperature/humidity record and no turning log.
+Needed: a calibrated independent thermometer/hygrometer at egg level, plus a manual log of turn times and visual servo movement. Otherwise actual vs reported conditions remain unverified.
+3. How firmware decides when turning stops
+Turn gate is disabled when lockdown() or batchComplete() is true, or when the incubator sensor is invalid.
+lockdown() starts when incubationDay() >= lockdownStartDay: chicken 19, duck 26, quail 15.
+batchComplete() starts at elapsed_seconds >= hatchDay × 86400.
+The 4-hour schedule resets at boot or new batch; there is no RTC, so power-off time is not counted.
+These are source values, not approved incubation limits. The full 0°/180° servo range is also an unverified mechanical risk.
+There is no STOP command. At completion the timer saturates, but outputs are not automatically turned off.
+4. What happens after reset or power failure
+At boot, relay outputs are driven OFF, then the control law re-evaluates them once valid sensor data arrives.
+BatchState and StartRecord are restored from EEPROM. Progress is saved about every 60 s, so up to ~60 s of elapsed time can be lost per power cut.
+Outage time is not counted. The 4-hour turn interval restarts from boot, so the next turn can be delayed relative to wall-clock time.
+Pending START and the command ACK cache are RAM-only and lost. A restored batch without a valid start record becomes identity_unknown; it will not silently adopt a new START.
+No watchdog, no RTC, no journal/CRC. Torn or corrupt EEPROM writes are not guaranteed to recover safely.
+RESET, NEW_BATCH, and SELECT_* clear the start record and reset elapsed time. They are not factory-reset-safe for a live batch.
+5. Can USB/Bluetooth or the app reset or change the batch?
+USB: opening the port may assert DTR and reset an Uno. This is not verified here, so assume it can.
+App connect: source inspection shows connect() opens/configures/flushes the port and waits for telemetry; it does not automatically send a command. But explicit UI actions can send actuator commands.
+Commands: STATUS is read-only in effect. TURN_NOW immediately moves the servo. NEW_BATCH, RESET, and SELECT_* reset batch state. Plain-text Serial Monitor commands can also act.
+Bluetooth: no SPP transport or permissions are implemented/tested in the app. Do not attach the HC-05/RTC just to test integration.
+Conclusion: do not connect USB or Bluetooth to the live controller until the reset risk and command behavior are confirmed. If monitoring is essential, use an approved isolated/read-only tap.
+Immediate concerns requiring attention
+Unverified deployment provenance. The repo says no board was flashed and no egg test was run, yet a live batch is reported. Establish who flashed what, when, from which HEX, and with what safety clearance. If this cannot be established, escalate before any intervention.
+No independent environmental monitoring. The heater cutoff depends on the same DHT11 as normal control. Add an independent thermometer/hygrometer and visual checks immediately.
+Power-loss behavior is not batch-safe enough for assumptions. Start time, turn schedule, pending START, and identity can change or become uncertain. Do not power-cycle to “see what happens.”
+No STOP and no output-off at completion. Turning stops at lockdown/completion, but heater/humidifier control can continue. The only safe stop is physical isolation, not a firmware command.
+Servo range is mechanically unverified. 0°/180° may exceed tray/linkage limits; do not command a test turn on a loaded tray.
+USB connection may reset the board; app commands can alter state. Keep the app and Serial Monitor disconnected until confirmed.
+RTC/Bluetooth are untested and SRAM headroom is only 266 B. Do not add modules or firmware changes during this batch.
+Safe next steps
+Do not upload firmware, reset the controller, connect USB/Bluetooth, send commands, or attach untested modules.
+Record what is actually observable: LCD readings, independent thermometer/hygrometer values, relay/LED states, turn times, any power events, and photos.
+Obtain the upload/provenance record and board identification from whoever deployed it.
+If intervention is necessary, review it first and use a separate bench setup with dummy loads/empty incubator under the required safety clearance.
+If any heating, humidity, turning, or power concern appears, get hardware/incubation guidance rather than experimenting on this batch.
+Primary evidence: docs/ally_response_2026-11-01.md, docs/oct26_a07_rtc_restart_recovery.md, docs/oct26_a08_egg_turning.md, docs/oct26_a09_control_behavior.md, docs/hw09_actual_results_markings_limitations.md, docs/hw10_electrical_safety_clearance_request.md, and arduino/SmartHatch_Combined/SmartHatch_Combined.ino.

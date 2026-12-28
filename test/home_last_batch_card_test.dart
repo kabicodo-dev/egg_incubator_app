@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'support/scoped_owner_fixture.dart';
+import 'package:egg_incubator_app/services/supabase_service.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
@@ -35,13 +37,15 @@ class _FakeSupabaseApi extends http.BaseClient {
     final row = request as http.Request;
     requests.add(row);
 
-    final wantsSingle =
-        (row.headers['Accept'] ?? '').contains('vnd.pgrst.object+json');
+    final wantsSingle = (row.headers['Accept'] ?? '').contains(
+      'vnd.pgrst.object+json',
+    );
 
     final String body;
     if (row.url.path.contains('incubator_sessions')) {
-      body =
-          wantsSingle ? jsonEncode(_savedSession) : jsonEncode([_savedSession]);
+      body = wantsSingle
+          ? jsonEncode(_savedSession)
+          : jsonEncode([_savedSession]);
     } else {
       body = wantsSingle ? '{"id": 42}' : '[]';
     }
@@ -83,7 +87,7 @@ void main() {
     await Supabase.initialize(
       url: 'http://localhost:54321',
       publishableKey: 'test-anon-key',
-      httpClient: api,
+      httpClient: ScopedOwnerFixture(api, ownedIds: () => [7]),
       authOptions: FlutterAuthClientOptions(
         persistSession: false,
         autoRefreshToken: false,
@@ -94,6 +98,7 @@ void main() {
       ),
       debug: false,
     );
+    await useVerifiedFixtureOwner(Supabase.instance.client);
   });
 
   /// The tappable surface of the last-batch card: the `InkWell` that wraps
@@ -109,7 +114,7 @@ void main() {
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
 
-    await tester.pumpWidget(const MaterialApp(home: HomeScreen()));
+    await tester.pumpWidget(MaterialApp(home: HomeScreen(service: SupabaseService())));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
@@ -120,17 +125,20 @@ void main() {
     await tester.ensureVisible(find.text('View Details'));
   }
 
-  testWidgets('the last-batch card keeps its batch info and shows a link',
-      (tester) async {
+  testWidgets('the last-batch card keeps its batch info and shows a link', (
+    tester,
+  ) async {
     // Enabled before the first frame so the card's semantics are built.
     final semantics = tester.ensureSemantics();
     await showLastBatchCard(tester);
 
     // Everything the card showed before is still there.
     expect(
-      find.descendant(of: card, matching: find.text('Batch #7')),
+      find.descendant(of: card, matching: find.text('Batch #1')),
       findsOneWidget,
     );
+    // The row id is not the farmer-facing number.
+    expect(find.text('Batch #7'), findsNothing);
     expect(
       find.descendant(
         of: card,
@@ -146,9 +154,15 @@ void main() {
       find.descendant(of: card, matching: find.text('0/8 hatched')),
       findsOneWidget,
     );
+    // `incubator_sessions.temperature` is the Start target, never a measured
+    // reading, so the card must not present it as one.
+    expect(
+      find.descendant(of: card, matching: find.text('Unavailable')),
+      findsOneWidget,
+    );
     expect(
       find.descendant(of: card, matching: find.text('37.5\u00B0C')),
-      findsOneWidget,
+      findsNothing,
     );
 
     // The navigation affordance: "View Details" in the readable SmartHatch
@@ -162,21 +176,24 @@ void main() {
         .ancestor(of: find.text('View Details'), matching: find.byType(Row))
         .first;
     expect(
-      find.descendant(of: footerRow, matching: find.byIcon(Icons.chevron_right)),
+      find.descendant(
+        of: footerRow,
+        matching: find.byIcon(Icons.chevron_right),
+      ),
       findsOneWidget,
     );
 
     // The card is one tappable surface with a visible ink response, not just
     // a link: a single InkWell covers the whole card.
     expect(
-      find.ancestor(of: find.text('Batch #7'), matching: find.byType(InkWell)),
+      find.ancestor(of: find.text('Batch #1'), matching: find.byType(InkWell)),
       findsOneWidget,
     );
 
     // Screen readers get one labelled button with a tap action. The framework
     // merges the card's texts into that single node, so the label is matched
     // by prefix instead of by exact string.
-    final label = find.bySemanticsLabel(RegExp('^View details for Batch #7'));
+    final label = find.bySemanticsLabel(RegExp('^View details for Batch #1'));
     expect(label, findsOneWidget);
 
     final node = tester.getSemantics(label);
@@ -186,8 +203,9 @@ void main() {
     semantics.dispose();
   });
 
-  testWidgets('tapping View Details opens the batch details screen',
-      (tester) async {
+  testWidgets('tapping View Details opens the batch details screen', (
+    tester,
+  ) async {
     await showLastBatchCard(tester);
 
     await tester.tap(find.text('View Details'));
@@ -195,19 +213,20 @@ void main() {
     await tester.pump(const Duration(milliseconds: 350));
 
     expect(find.byType(BatchDetailsScreen), findsOneWidget);
-    expect(find.text('Total Eggs'), findsOneWidget);
+    expect(find.text('Eggs set'), findsOneWidget);
     expect(find.text('8'), findsOneWidget);
   });
 
-  testWidgets('tapping the card itself opens the batch details screen',
-      (tester) async {
+  testWidgets('tapping the card itself opens the batch details screen', (
+    tester,
+  ) async {
     await showLastBatchCard(tester);
 
-    await tester.tap(find.text('Batch #7'));
+    await tester.tap(find.text('Batch #1'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
 
     expect(find.byType(BatchDetailsScreen), findsOneWidget);
-    expect(find.text('Total Eggs'), findsOneWidget);
+    expect(find.text('Eggs set'), findsOneWidget);
   });
 }

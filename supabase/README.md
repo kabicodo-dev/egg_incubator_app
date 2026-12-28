@@ -1,5 +1,11 @@
 # Supabase / backend guide
 
+> **Deployment blocked:** the unapplied `20261203090000` hardening candidate was
+> moved unchanged to `drafts/shared-access-review/` because its security/lifecycle
+> claims were incomplete. Do not run `db push` or replay historical remote-schema
+> snapshots against the populated main database. See the
+> [backend alignment review](../docs/security/2026-12-02-backend-alignment-review.md).
+
 Start here to find backend files. Existing paths are retained so CLI discovery,
 test imports and dated review references continue to work.
 

@@ -1,5 +1,20 @@
 # SmartHatch backend working instructions
 
+## Imported telemetry/settings direction — 2026-12-27
+
+This integration preserves the existing backend guidance and historical evidence
+below rather than replacing it with the upstream's shorter review draft.
+For the selected current telemetry route and device/settings contracts, read
+`DECISIONS.md` D41, D43 and D44 and `ARCHITECTURE.md`: Uno -> UART -> ESP32 ->
+Wi-Fi -> Supabase supersedes the historical HC-05/Android selection below.
+The imported `sensor-ingest` and `device-settings` functions, firmware and
+migrations are source content, not new deployment or physical verification.
+The user confirms this effort is **smarthatch-test only**; production
+**egg incubator** is out of scope. A source merge grants no database, deployment,
+flashing or powered-test permission. See
+`../reviews/SmartHatch_Upstream_Intake_2026-12-27.md` for source provenance,
+conflicting upstream claims and the outstanding firmware safety findings.
+
 ## Current ownership and policy precedence — 2026-11-05
 
 Kath explicitly accepted future Flutter and Supabase backend development

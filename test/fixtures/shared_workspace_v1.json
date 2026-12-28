@@ -1,0 +1,52 @@
+{
+  "api_version": 1,
+  "account": {
+    "user_id": "00000000-0000-0000-0000-000000000001",
+    "email": "owner@example.invalid",
+    "email_verified": true,
+    "display_name": "Fixture Owner"
+  },
+  "capabilities": {
+    "application_admin": false,
+    "can_manage_all_farmers": false,
+    "can_manage_owned_incubations": true,
+    "administration_available": true,
+    "administration_unavailable_reason": null,
+    "can_create_session": false,
+    "can_claim_legacy_records": false,
+    "can_control_hardware": false
+  },
+  "sessions": [{
+    "id": "9007199254740993",
+    "egg_type": "Chicken",
+    "status": "Active",
+    "egg_quantity": 8,
+    "eggs_hatched": null,
+    "end_date": null,
+    "role": "owner",
+    "start": {
+      "value": "2026-10-31T17:57:13.164",
+      "storage_type": "timestamp_without_time_zone",
+      "timezone": null,
+      "provenance": "legacy_session_start_date",
+      "confirmed_instant": null
+    },
+    "capabilities": {
+      "can_manage_access": true,
+      "can_edit_settings": true,
+      "can_submit_result": true,
+      "can_review_result": false
+    },
+    "settings": null,
+    "results": [],
+    "telemetry": {
+      "available": false,
+      "reason": "trusted_source_contract_unavailable",
+      "temperature": null,
+      "humidity": null,
+      "acquired_at": null,
+      "turning": null
+    }
+  }],
+  "invitations": []
+}

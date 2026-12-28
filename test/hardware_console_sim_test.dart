@@ -6,11 +6,13 @@ import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:egg_incubator_app/main.dart';
+import 'support/scoped_owner_fixture.dart';
+import 'package:egg_incubator_app/services/supabase_service.dart';
 
 /// The batch that is incubating RIGHT NOW: 12 chicken eggs started two
 /// days ago. Built at call time so the "Day N" maths stays stable.
 Map<String, dynamic> _activeRow() {
-  final start = DateTime.now().subtract(const Duration(days: 2));
+  final start = DateTime.now().toUtc().subtract(const Duration(days: 2));
   return <String, dynamic>{
     'id': 9,
     'egg_type': 'Chicken',
@@ -35,23 +37,39 @@ class _FakeSupabaseApi extends http.BaseClient {
     final row = request as http.Request;
     requests.add(row);
 
-    if (row.method == 'PATCH' && row.url.path.contains('incubator_sessions')) {
-      final id = row.url.queryParameters['id'];
-      final value = id != null && id.startsWith('eq.') ? id.substring(3) : id;
+    if (row.method == 'POST' &&
+        row.url.path.endsWith('/rpc/shared_submit_result')) {
       final body = jsonDecode(row.body) as Map<String, dynamic>;
       for (final s in sessions) {
-        if ('${s['id']}' == value) s.addAll(body);
+        if (s['id'] == body['p_session_id']) {
+          s.addAll({
+            'status': 'Completed',
+            'eggs_hatched': body['p_eggs_hatched'],
+            'end_date': DateTime.now().toIso8601String(),
+          });
+        }
       }
       return http.StreamedResponse(
-        const Stream.empty(),
-        204,
+        Stream.value(
+          utf8.encode(
+            jsonEncode({
+              'result_id': 'owner-result',
+              'session_id': body['p_session_id'],
+              'submitted_by': fixtureOwnerId,
+              'eggs_hatched': body['p_eggs_hatched'],
+              'status': 'approved',
+            }),
+          ),
+        ),
+        200,
         request: row,
         headers: {'content-type': 'application/json'},
       );
     }
 
-    final wantsSingle =
-        (row.headers['Accept'] ?? '').contains('vnd.pgrst.object+json');
+    final wantsSingle = (row.headers['Accept'] ?? '').contains(
+      'vnd.pgrst.object+json',
+    );
 
     String body;
     if (row.url.path.contains('incubator_sessions')) {
@@ -62,7 +80,7 @@ class _FakeSupabaseApi extends http.BaseClient {
         rows = rows.where((s) => '${s['status']}' == v).toList();
       }
       final id = row.url.queryParameters['id'];
-      if (id != null) {
+      if (id != null && id.startsWith('eq.')) {
         final v = id.startsWith('eq.') ? id.substring(3) : id;
         rows = rows.where((s) => '${s['id']}' == v).toList();
       }
@@ -114,7 +132,10 @@ void main() {
     await Supabase.initialize(
       url: 'http://localhost:54321',
       publishableKey: 'test-anon-key',
-      httpClient: api,
+      httpClient: ScopedOwnerFixture(
+        api,
+        ownedIds: () => api.sessions.map((s) => s['id'] as int),
+      ),
       authOptions: FlutterAuthClientOptions(
         persistSession: false,
         autoRefreshToken: false,
@@ -123,6 +144,7 @@ void main() {
       ),
       debug: false,
     );
+    await useVerifiedFixtureOwner(Supabase.instance.client);
   });
 
   setUp(() {
@@ -142,62 +164,61 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
   }
 
-  testWidgets(
-      'the console names the real batch and labels the simulator as '
+  testWidgets('the console names the real batch and labels the simulator as '
       'simulation', (tester) async {
     api.sessions = [_activeRow()];
-    await pumpAt(tester, const IncubatorDashboardPage());
+    await pumpAt(tester, IncubatorDashboardPage(service: SupabaseService()));
 
     expect(find.text('Hardware Console'), findsOneWidget);
 
     // The ONE real batch is identified first, with its calculated day.
     expect(
-      find.text('INCUBATING NOW \u00B7 Batch #9 \u00B7 Chicken'),
+      find.text('SAVED APP BATCH \u00B7 Batch #9 \u00B7 Chicken'),
       findsOneWidget,
     );
-    expect(find.text('Day 3 of 21 \u00B7 real saved batch'), findsOneWidget);
+    expect(find.textContaining('Saved start:'), findsOneWidget);
 
     // The simulator is labeled everywhere and its phase never claims to be
     // a real incubation.
     expect(find.text('SIMULATION'), findsOneWidget);
     expect(find.text('SIMULATOR PROFILE'), findsOneWidget);
-    expect(find.text('ACTIVE PHASE'), findsOneWidget);
+    expect(find.text('SIMULATED PHASE'), findsOneWidget);
     expect(find.text('ACTIVE INCUBATION'), findsNothing);
     expect(find.text('Profile: Chicken'), findsOneWidget);
     expect(find.text('Species: Chicken'), findsNothing);
   });
 
   testWidgets(
-      'with no real batch the console states that progress is simulated',
-      (tester) async {
-    api.sessions = [];
-    await pumpAt(tester, const IncubatorDashboardPage());
+    'with no real batch the console states that progress is simulated',
+    (tester) async {
+      api.sessions = [];
+      await pumpAt(tester, IncubatorDashboardPage(service: SupabaseService()));
 
-    expect(
-      find.textContaining('No real batch incubating'),
-      findsOneWidget,
-    );
-    expect(find.textContaining('INCUBATING NOW'), findsNothing);
-    expect(find.text('SIMULATION'), findsOneWidget);
-    expect(find.text('SIMULATOR PROFILE'), findsOneWidget);
-  });
+      expect(
+        find.textContaining('No app batch data available'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('SAVED APP BATCH'), findsNothing);
+      expect(find.text('SIMULATION'), findsOneWidget);
+      expect(find.text('SIMULATOR PROFILE'), findsOneWidget);
+    },
+  );
 
-  testWidgets(
-      'switching the simulator profile never touches the real batch or '
+  testWidgets('switching the simulator profile never touches the real batch or '
       'the database', (tester) async {
     api.sessions = [_activeRow()];
-    await pumpAt(tester, const IncubatorDashboardPage());
+    await pumpAt(tester, IncubatorDashboardPage(service: SupabaseService()));
 
     // Change the simulated profile to Duck. (The chip label carries the
     // merged Day-7 candling suffix from development's controller work.)
-    await tester.ensureVisible(find.text('28 Days (Day 7+)'));
-    await tester.tap(find.text('28 Days (Day 7+)'));
+    await tester.ensureVisible(find.text('Duck'));
+    await tester.tap(find.text('Duck'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
     // The real batch is still the same chicken batch, untouched...
     expect(
-      find.text('INCUBATING NOW \u00B7 Batch #9 \u00B7 Chicken'),
+      find.text('SAVED APP BATCH \u00B7 Batch #9 \u00B7 Chicken'),
       findsOneWidget,
     );
     // ...while only the simulator preview switched.
@@ -209,47 +230,46 @@ void main() {
     expect(api.sessions.single['egg_type'], 'Chicken');
   });
 
-  testWidgets('the real batch band opens the actual incubation screen',
-      (tester) async {
+  testWidgets('the real batch band opens the actual incubation screen', (
+    tester,
+  ) async {
     api.sessions = [_activeRow()];
-    await pumpAt(tester, const IncubatorDashboardPage());
+    await pumpAt(tester, IncubatorDashboardPage(service: SupabaseService()));
 
-    await tester.ensureVisible(find.textContaining('INCUBATING NOW'));
-    await tester.tap(find.textContaining('INCUBATING NOW'));
+    await tester.ensureVisible(find.textContaining('SAVED APP BATCH'));
+    await tester.tap(find.textContaining('SAVED APP BATCH'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
 
     expect(find.byType(ActiveIncubationScreen), findsOneWidget);
+    await tester.pumpAndSettle();
     expect(find.text('Batch #9'), findsOneWidget);
   });
 
-  testWidgets('the profile dialog is clearly a simulator control',
-      (tester) async {
+  testWidgets('the profile dialog is clearly a simulator control', (
+    tester,
+  ) async {
     api.sessions = [];
-    await pumpAt(tester, const IncubatorDashboardPage());
+    await pumpAt(tester, IncubatorDashboardPage(service: SupabaseService()));
 
     await tester.tap(find.widgetWithText(TextButton, 'Chicken'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
     expect(find.text('Simulator Profile'), findsOneWidget);
-    expect(
-      find.textContaining('changes the simulator only'),
-      findsOneWidget,
-    );
+    expect(find.textContaining('changes the simulator only'), findsOneWidget);
     expect(find.text('Select Species & Start Batch'), findsNothing);
   });
 
-  testWidgets(
-      'a batch finished from History details uses the same validated '
+  testWidgets('a batch finished from History details uses the same validated '
       'completion flow', (tester) async {
     api.sessions = [_activeRow()];
-    await pumpAt(tester, const HistoryScreen());
+    await pumpAt(tester, HistoryScreen(service: SupabaseService()));
 
     // The running batch is clearly identified in History: the amber Active
     // badge plus the in-progress wording, never a fabricated result line.
-    expect(find.text('Active'), findsOneWidget);
-    expect(find.text('Incubation in progress \u00B7 12 eggs'), findsOneWidget);
+    expect(find.text('Open'), findsOneWidget);
+    expect(find.text('Batch open \u00B7 12 eggs set'), findsOneWidget);
     expect(find.text('0 / 12 eggs hatched'), findsNothing);
 
     await tester.ensureVisible(find.text('View details'));
@@ -263,40 +283,41 @@ void main() {
     expect(find.text('Finish Batch'), findsOneWidget);
     // An incubating batch shows no fabricated results.
     expect(find.text('Hatched'), findsNothing);
-    expect(find.text('Success Rate'), findsNothing);
+    expect(find.text('Hatchability'), findsNothing);
 
     await tester.tap(find.text('Finish Batch'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
     // The validated dialog asks for the real hatched count.
-    expect(find.text('Finish Batch #9'), findsOneWidget);
+    expect(find.text('Finish batch record?'), findsOneWidget);
     await tester.enterText(find.byType(TextField), '12');
     await tester.pump();
-    expect(find.text('Hatch success: 100%'), findsOneWidget);
+    expect(find.text('Hatchability: 100.0%'), findsOneWidget);
 
-    await tester
-        .tap(find.widgetWithText(ElevatedButton, 'Finish Batch').last);
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Finish Batch').last);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pump(const Duration(milliseconds: 300));
 
-    // Exactly one completion UPDATE reached the database.
-    final patch = api.requests.lastWhere((r) => r.method == 'PATCH');
+    // Exactly one owner result RPC; never the legacy completion PATCH.
+    expect(api.requests.where((r) => r.method == 'PATCH'), isEmpty);
+    final patch = api.requests.singleWhere(
+      (r) => r.url.path.endsWith('/rpc/shared_submit_result'),
+    );
     final body = jsonDecode(patch.body) as Map<String, dynamic>;
-    expect(patch.url.queryParameters['id'], 'eq.9');
-    expect(body['status'], 'Completed');
-    expect(body['eggs_hatched'], 12);
+    expect(body, {'p_session_id': 9, 'p_eggs_hatched': 12});
 
     // Back on History, the reload shows the saved result immediately.
     expect(find.byType(BatchDetailsScreen), findsNothing);
     expect(find.text('12 / 12 eggs hatched'), findsOneWidget);
     expect(find.text('Completed'), findsOneWidget);
-    expect(find.text('Active'), findsNothing);
+    expect(find.text('Open'), findsNothing);
   });
 
-  testWidgets('a completed batch offers no incubation controls',
-      (tester) async {
+  testWidgets('a completed batch offers no incubation controls', (
+    tester,
+  ) async {
     const completed = BatchData(
       id: 3,
       batchNumber: 'Batch #3',
@@ -313,7 +334,7 @@ void main() {
 
     // Results are shown, but nothing can reopen or re-finish the batch.
     expect(find.text('Hatched'), findsOneWidget);
-    expect(find.text('Success Rate'), findsOneWidget);
+    expect(find.text('Hatchability'), findsOneWidget);
     expect(find.text('Finish Batch'), findsNothing);
     expect(find.text('View Current Incubation'), findsNothing);
   });
@@ -334,7 +355,8 @@ void main() {
         FlutterError.onError = (d) => errors.add(d);
         try {
           await tester.pumpWidget(
-              const MaterialApp(home: IncubatorDashboardPage()));
+            const MaterialApp(home: IncubatorDashboardPage()),
+          );
           await tester.pump();
           await tester.pump(const Duration(milliseconds: 300));
         } finally {
@@ -342,7 +364,7 @@ void main() {
         }
 
         expect(find.text('Hardware Console'), findsOneWidget);
-        expect(find.textContaining('INCUBATING NOW'), findsOneWidget);
+        expect(find.textContaining('SAVED APP BATCH'), findsOneWidget);
         expect(find.text('SIMULATION'), findsOneWidget);
         expect(find.text('SIMULATOR PROFILE'), findsOneWidget);
 

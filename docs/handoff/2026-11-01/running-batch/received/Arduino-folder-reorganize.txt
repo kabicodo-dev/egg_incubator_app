@@ -1,0 +1,41 @@
+Branch: ally-branch3 (working tree already dirty before this task). No AGENTS.md was found in the repository or parent directories.
+
+The Arduino area already contained an in-progress reorganization. I preserved all of it — including uncommitted firmware/host changes, the untracked host drivers, the untracked arduino/README.md, and the working-tree move of the USB monitor — and completed the remaining safe documentation/organization work.
+
+Structure after changes
+arduino/
+├── README.md                         # firmware/tools/supporting-files guide
+├── SmartHatch_Combined/
+│   ├── SmartHatch_Combined.ino       # firmware (name/folder unchanged)
+│   └── host/                         # PC-only harnesses, checkers, shims
+└── tools/
+    ├── README.md                     # added: tool usage + dependency notes
+    └── arduino_usb_monitor.py        # diagnostic serial viewer
+The sketch folder still matches Arduino’s <SketchName>/<SketchName>.ino requirement. No firmware, pin, timing, protocol, or safety logic was changed.
+
+Files moved / added
+Preserved the existing working-tree move: arduino/arduino_usb_monitor.py → arduino/tools/arduino_usb_monitor.py.
+Added arduino/tools/README.md with run instructions and a clear “diagnostic only” warning.
+Linked the tool guide from the existing arduino/README.md table.
+Added .gitignore entries for local Arduino build clutter:
+/.arduino/
+arduino/**/obj/
+arduino/**/obj2/
+References updated
+Root README.md upload step no longer points at the deleted SmartHatch_Uno sketch; it now points to arduino/SmartHatch_Combined/SmartHatch_Combined.ino and links arduino/README.md.
+Historical references in docs/evidence/ and shared analysis docs were intentionally left untouched, including dated SmartHatch_Uno and old repo_inventory.txt entries.
+Validation run
+arduino-cli 1.5.2-rc.1, arduino:avr 1.8.8 compile of arduino/SmartHatch_Combined: PASS
+21,164 bytes flash (65%), 1,782 bytes SRAM (87%).
+HEX SHA-256 before and after: 9C1192F1D11049E51AF0E6D325312039D1847DD683A8F50CB80C474B54EE1554 — byte-identical.
+Host harnesses compiled and ran: 8/8 PASS (ndjson, control, start, a09, recovery, turn, hwimp01, durable_record_model).
+Capture checkers: 3/3 PASS (check_ndjson.py, check_control.py, check_start.py).
+Python syntax check: 4/4 files OK.
+Flutter firmware fixture tests: 21/21 PASS across the three firmware test files.
+No hardware was flashed and no equipment was operated.
+Risks / notes for merging into development
+The firmware .ino already had uncommitted HW-IMP-01 parser changes and related host/shim changes before this task. Those are preserved but should be reviewed/merged deliberately alongside their evidence.
+New files (arduino/README.md, arduino/tools/README.md, host drivers, moved tool) remain untracked; they were not staged, committed, or pushed.
+.arduino/ build output is now ignored locally. It remains on disk; nothing was deleted.
+Shared docs/ and historical evidence still contain references to SmartHatch_Uno and the old tool location. I left them unchanged because they are historical records or shared documentation owned by others.
+Physical behavior remains unverified: no relay, sensor, servo, RTC, HC-05, or incubation test was performed.
