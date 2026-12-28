@@ -48,6 +48,8 @@ const _row = <String, dynamic>{
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   var role = 'monitor';
+  Completer<void>? ownershipReply;
+  var expectOwnerSettingsRead = false;
   final requests = <http.Request>[];
   setUpAll(() async {
     await Supabase.initialize(
@@ -62,6 +64,9 @@ void main() {
       ),
       httpClient: MockClient((request) async {
         requests.add(request);
+        if (request.url.pathSegments.last == 'incubation_ownership') {
+          await ownershipReply?.future;
+        }
         final response = switch (request.url.pathSegments.last) {
           'incubation_ownership' =>
             role == 'owner'
@@ -81,6 +86,7 @@ void main() {
             'members': [],
             'active_monitor_count': 1,
           },
+          'shared_get_batch_settings' => null,
           _ => [],
         };
         return http.Response(
@@ -95,12 +101,26 @@ void main() {
   });
   setUp(() {
     role = 'monitor';
+    ownershipReply = null;
+    expectOwnerSettingsRead = false;
     requests.clear();
   });
   tearDown(() {
     expect(
       requests.where(
-        (r) => r.method != 'GET' && !r.url.path.endsWith('shared_list_access'),
+        (r) =>
+            r.method != 'GET' &&
+            !r.url.path.endsWith('shared_list_access') &&
+            !(expectOwnerSettingsRead &&
+                role == 'owner' &&
+                r.method == 'POST' &&
+                r.url.path == '/rest/v1/rpc/shared_get_batch_settings' &&
+                r.body == jsonEncode({'p_session_id': '7'})) &&
+            !(expectOwnerSettingsRead &&
+                role == 'owner' &&
+                r.method == 'POST' &&
+                r.url.path == '/rest/v1/rpc/latest_reading' &&
+                r.body == jsonEncode({'p_session_id': 7})),
       ),
       isEmpty,
     );
@@ -108,6 +128,59 @@ void main() {
       requests.any((r) => r.url.path.contains('sensor_readings')),
       isFalse,
     );
+  });
+
+  testWidgets('direct Active settings wait for scoped owner confirmation', (
+    tester,
+  ) async {
+    role = 'owner';
+    expectOwnerSettingsRead = true;
+    final reply = Completer<void>();
+    ownershipReply = reply;
+    addTearDown(() {
+      if (!reply.isCompleted) reply.complete();
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ActiveIncubationScreen(
+          species: speciesDataForName('Chicken'),
+          eggCount: 8,
+          batchId: 'Batch #7',
+          sessionId: 7,
+          startDate: DateTime(2026),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(
+      requests.where((r) => r.url.path.endsWith('incubation_ownership')),
+      hasLength(1),
+    );
+    expect(
+      requests.where((r) => r.url.path.endsWith('shared_get_batch_settings')),
+      isEmpty,
+      reason: 'Caller-supplied batch details do not confirm owner access',
+    );
+    expect(find.text('Finish Batch'), findsNothing);
+
+    reply.complete();
+    await tester.pumpAndSettle();
+    final settingsRequests = requests.where(
+      (r) => r.url.path.endsWith('shared_get_batch_settings'),
+    );
+    expect(settingsRequests, hasLength(1));
+    final settingsRequest = settingsRequests.single;
+    expect(settingsRequest.method, 'POST');
+    expect(settingsRequest.url.path, '/rest/v1/rpc/shared_get_batch_settings');
+    expect(jsonDecode(settingsRequest.body), {'p_session_id': '7'});
+    final readingRequests = requests.where(
+      (r) => r.url.path.endsWith('latest_reading'),
+    );
+    expect(readingRequests, hasLength(1));
+    expect(readingRequests.single.method, 'POST');
+    expect(readingRequests.single.url.path, '/rest/v1/rpc/latest_reading');
+    expect(jsonDecode(readingRequests.single.body), {'p_session_id': 7});
+    expect(find.text('Finish Batch'), findsOneWidget);
   });
 
   testWidgets(

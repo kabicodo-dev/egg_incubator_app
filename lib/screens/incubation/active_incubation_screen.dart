@@ -71,7 +71,6 @@ class _ActiveIncubationScreenState extends State<ActiveIncubationScreen> {
   void initState() {
     super.initState();
     _loadSession();
-    _loadSettings();
   }
 
   Future<void> _loadSession() async {
@@ -83,6 +82,9 @@ class _ActiveIncubationScreenState extends State<ActiveIncubationScreen> {
         _sessionMissing = row == null;
         _sessionLoading = false;
       });
+      // This screen's settings card belongs to the scoped owner view. Resolve
+      // access first; monitor/unassigned routes must not start owner reads.
+      if (row?['_access_role'] == 'owner') await _loadSettings();
     } catch (_) {
       // Without a scoped record, do not expose global controller readings or
       // caller-supplied owner actions as a substitute for this account's data.
