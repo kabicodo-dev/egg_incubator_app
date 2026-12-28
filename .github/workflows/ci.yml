@@ -34,3 +34,26 @@ jobs:
 
       - name: Flutter test
         run: flutter test --no-pub
+
+  uno-failsafe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Test actual Uno sources with fake peripherals
+        run: python test/firmware/uno_failsafe/run_tests.py
+
+      - name: Install compile-only firmware tooling
+        run: python -m pip install platformio==6.1.19
+
+      - name: Compile stable Uno (no upload)
+        run: python -m platformio run --project-dir docs/firmware/arduino-v20-stable --environment uno
+
+      - name: Compile advanced Uno (no upload)
+        run: python -m platformio run --project-dir docs/firmware/arduino-smarthatch --environment uno

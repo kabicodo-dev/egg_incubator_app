@@ -589,6 +589,28 @@ scoped supervised bench validation. Documentation only; no runtime change or
 new test result is claimed. See the
 [Cha handoff](../handoff/2026-12-27/cha-update-and-test-handoff.md).
 
+## FWFAIL-20261227 — authorized Uno source fail-safe correction
+
+Kath explicitly requested implementing the stable heater-OFF-on-sensor-failure
+change and disabling both advanced forced-on defaults, compiling/testing the
+sources, and publishing/merging a new PR after checks pass. Startup validation
+also keeps stable heater/humidifiers OFF until the first valid sample and preloads
+inactive relay outputs before OUTPUT/peripheral delays. Non-finite sensor values
+are rejected in both variants. Pin mappings, numeric targets, servo/turning/UART
+behavior and the advanced three-failure retry policy are not redesigned.
+
+This supersedes the earlier intake/OWN-20261227 statements about those unsafe
+**source defaults** only once the corrected revision is identified. It does not
+change an already-flashed board, establish a physically safe image or close the
+power-arrangement/independent-overtemperature prerequisites. Kath and Cha are the
+current coding contacts. Their plan to connect a laptop does not grant an agent
+automatic upload, serial opening, reset, flashing or actuator authority.
+
+Implementation/test boundaries and exact outcomes:
+[Uno verification record](../hardware/2026-12-27-uno-failsafe-verification.md).
+No database access, migration, hosted deployment or hardware operation is included
+in this source correction.
+
 ## Current operating context — not a new contract approval
 
 ### ENV-01 — test and final backend targets, received 2026-11-06

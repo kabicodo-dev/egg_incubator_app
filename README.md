@@ -13,11 +13,48 @@ This repository is the consolidated working snapshot for the SmartHatch system. 
 > not independently rerun by this merge. This effort is **smarthatch-test only**;
 > the production **egg incubator** database is out of scope.
 > **Do not treat either Uno variant as cleared for powered testing:**
-> the stable sketch energizes the heater on DHT22 failure, and the advanced
-> sketch enables heater/humidifier/fan bench overrides at boot and on faults.
-> Have the firmware/hardware owner resolve these before powered trials.
+> the source has now been corrected so stable Uno turns its heater OFF on
+> invalid sensor readings, holds heater/humidifiers OFF until its first valid
+> reading, and preloads inactive relay outputs before initialization delays.
+> Both advanced Uno forced-on bench overrides are now disabled. Neither change
+> updates an already-flashed board. Advanced Uno retains its existing policy:
+> the first two failed sensor attempts retain the prior output state; the third
+> consecutive failure enters shutdown. This is not immediate shutdown on every
+> missed frame. Kath and Cha must review that retry policy, the power arrangement
+> and independent overtemperature protection before supervised powered trials.
 > See the [intake and readiness review](docs/reviews/SmartHatch_Upstream_Intake_2026-12-27.md).
 > Merging source does not deploy a backend, flash a board or verify hardware.
+
+### Firmware changes: build/test first, upload deliberately
+
+Kath and Cha are the current coding/firmware contacts. The source fail-safe
+correction changes no pins, relay polarity, species targets, turning schedule,
+UART schema or cloud configuration. Non-finite DHT22 readings (NaN/infinity) are
+rejected; after a fault, an in-band temperature does not restore an old heater-ON
+state. Stable timed humidification resumes only after a valid reading. Its fan
+timing and servo-at-boot behavior are unchanged and are not safety-validated here.
+
+Local checks (no connected board required):
+
+```powershell
+python test/firmware/uno_failsafe/run_tests.py
+python -m platformio run --project-dir docs/firmware/arduino-v20-stable --environment uno
+python -m platformio run --project-dir docs/firmware/arduino-smarthatch --environment uno
+```
+
+The host test runner requires a host C++ compiler; use its `--compiler` option
+when it is not on PATH. PlatformIO Core is required for Uno builds. The host
+tests exercise the actual sketch sources with fake peripherals; compilation
+and mocked relay states do **not** verify electrical outputs, sensor calibration,
+power delivery, cooling or a physical safety cutoff.
+
+**Connecting Cha's laptop is not permission for live firmware control.** Editing
+source does not change the running board. Uploading usually resets the board;
+opening a serial monitor can also reset an Uno. Keep automatic upload/monitor
+tasks off. Each upload, serial connection, reset or powered test requires a
+deliberately approved, supervised scope after the safety prerequisites; no agent
+should flash or control loads simply because a USB cable is connected.
+See [the source verification record](docs/hardware/2026-12-27-uno-failsafe-verification.md).
 
 ---
 
@@ -29,8 +66,8 @@ This repository is the consolidated working snapshot for the SmartHatch system. 
 | Backend (TEST) | Migrations applied, `sensor-ingest` v2 and `device-settings` Edge Functions deployed. Presets seeded; admin role seeded for the TEST admin. |
 | Batch / demo | TEST session **13** — Chicken, 6 eggs, Active, owner = TEST admin. Day 1 = **2026-12-09 (UTC)**; expected hatch **2026-12-30**; lockdown day 18 = **2026-12-26**. |
 | ESP32 | `docs/firmware/esp32-smarthatch-v2` flashed, provisioned to `smarthatch-test-device`, batch 13, WiFi connected, NTP synced, polls `device-settings` every 60 s. |
-| Uno (final flashed) | `docs/firmware/arduino-v20-stable` — the 484-line stable v20 sketch + LCD line `CHICKEN D1/21`. D5/brooder humidifier disabled. |
-| Uno (advanced branch) | `docs/firmware/arduino-smarthatch` — v2 CFG/NTP/turning/EEPROM work; not the final flashed image. |
+| Uno (stable source) | `docs/firmware/arduino-v20-stable` — v20-derived sketch + fixed LCD line `CHICKEN D1/21`. D5 disabled. The source now includes fail-safe corrections; upstream's flashed-image report refers to its predecessor, not a newly verified upload. |
+| Uno (advanced source) | `docs/firmware/arduino-smarthatch` — v2 CFG/NTP/turning/EEPROM work with forced-on defaults now disabled; not newly flashed or physically verified here. |
 | Telemetry | Uno USB serial (COM8 @ 9600) prints real `Temperature:` / `Humidity:` values. The ESP32↔Uno UART currently reports `lines=0`; use the **bench bridge** (`tools/bench/forward-uno-to-test.ps1`) to forward the real readings to TEST. |
 | App read path | App 24 reads `latest_reading(13)`. `shared_get_workspace` is not deployed on TEST, so the legacy path with the cloud card is active. Reopen Current Incubation to refresh unless using the live-refresh build. |
 | Production / MAIN | **Do not touch.** All work is TEST-only. Production project `suopuhgtwyqkpupzvdng` is protected. |
@@ -170,7 +207,10 @@ Read `.env.test.admin` in scripts; never echo the keys. The Management API (`htt
 
 ### 3.5 Firmware
 
-#### Final flashed Uno — stable v20 (`arduino-v20-stable`)
+Upload examples below are reference commands, not permission for automatic agent
+execution. Complete the safety review and approve each physical operation first.
+
+#### Stable Uno source — corrected, not newly flashed (`arduino-v20-stable`)
 
 ```powershell
 cd docs/firmware/arduino-v20-stable
