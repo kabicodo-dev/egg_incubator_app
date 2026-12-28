@@ -28,13 +28,14 @@ struct PinEvent {
   int value;
   int latch;
 };
-inline unsigned long now = 0;
-inline std::array<int, 32> values{};
-inline std::array<int, 32> modes{};
-inline std::vector<PinEvent> events;
-inline bool interruptsEnabled = true;
-inline unsigned int servoAttaches = 0, servoDetaches = 0;
-inline std::vector<int> servoWrites;
+// Each variant is one translation unit, so header-local state is intentional.
+static unsigned long now = 0;
+static std::array<int, 32> values{};
+static std::array<int, 32> modes{};
+static std::vector<PinEvent> events;
+static bool interruptsEnabled = true;
+static unsigned int servoAttaches = 0, servoDetaches = 0;
+static std::vector<int> servoWrites;
 inline void checkPin(int pin) {
   if (pin < 0 || pin >= static_cast<int>(values.size()))
     throw std::runtime_error("fake pin out of range");
@@ -89,4 +90,4 @@ class Stream {
   void println() { output += '\n'; }
   template <typename T> void println(T value) { print(value); println(); }
 };
-inline Stream Serial;
+static Stream Serial;

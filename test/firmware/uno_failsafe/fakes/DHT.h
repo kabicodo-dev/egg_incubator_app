@@ -2,9 +2,9 @@
 #include "Arduino.h"
 #define DHT22 22
 namespace fake {
-inline bool dhtPresent = true;
-inline float temperature = NAN, humidity = NAN;
-inline unsigned int dhtReads = 0, temperatureReads = 0, humidityReads = 0;
+static bool dhtPresent = true;
+static float temperature = NAN, humidity = NAN;
+static unsigned int dhtReads = 0, temperatureReads = 0, humidityReads = 0;
 }
 class DHT {
  public:

@@ -15,6 +15,9 @@ inline int fake_strcasecmp(const char* left, const char* right) {
   }
   return static_cast<unsigned char>(*left) - static_cast<unsigned char>(*right);
 }
+#ifdef strcasecmp
+#undef strcasecmp
+#endif
 #define strcasecmp fake_strcasecmp
 #define strcasecmp_P fake_strcasecmp
 

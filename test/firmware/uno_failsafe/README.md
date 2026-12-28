@@ -7,7 +7,7 @@ hardware, use external Arduino libraries, or access a network/cloud service.
 
 ## Run
 
-Requires Python 3 and a **host** GCC/Clang C++17 compiler (not `avr-g++`).
+Requires Python 3 and a **host** GCC/Clang C++11 compiler (not `avr-g++`).
 No Python packages are needed.
 
 ```sh
@@ -70,6 +70,8 @@ Compile-time checks ensure native `SavedEgg` fits before the next journal and
 the packed, fixed-width journals retain their defined sizes. PROGMEM word and
 dword helpers explicitly use 16/32-bit types and `memcpy`, avoiding 64-bit
 host-width and unaligned-access bugs.
+The Windows runner disables MinGW's MS-compatible bitfield layout so the
+production `packed` journal declarations retain their defined byte sizes.
 
 This is local/mock regression evidence only. It does not emulate MCU timing,
 interrupt interactions, electrical relay behavior, brownouts, actual DHT

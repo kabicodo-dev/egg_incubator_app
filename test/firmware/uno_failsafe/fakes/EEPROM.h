@@ -20,4 +20,4 @@ class EEPROMClass {
       throw std::runtime_error("fake EEPROM access out of range");
   }
 };
-inline EEPROMClass EEPROM;
+static EEPROMClass EEPROM;

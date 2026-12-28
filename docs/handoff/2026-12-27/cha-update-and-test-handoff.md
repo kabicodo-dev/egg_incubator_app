@@ -1,5 +1,13 @@
 # Cha — update and test handoff (2026-12-27)
 
+**Later source update:** PR #89 is merged. The source-fix follow-up, PR
+[#90](https://github.com/kabicodo-dev/egg_incubator_app/pull/90), corrects the
+heater/fault overrides described in the initial handoff below. Check its merge
+status before expecting those fixes on `main`; use the current README and
+[verification record](../../hardware/2026-12-27-uno-failsafe-verification.md) for
+current source/test status. Historical warnings below are not claims that the
+corrected source has been flashed or physically cleared.
+
 PR [#89](https://github.com/kabicodo-dev/egg_incubator_app/pull/89) is currently
 **pending merge**. Wait for confirmed merge before pulling `main`; a successful
 pull before merge does not include the PR. Kath states that she and Cha now do

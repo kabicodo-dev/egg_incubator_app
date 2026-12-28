@@ -36,10 +36,13 @@ def main():
         for variant in variants:
             executable = build / (variant + (".exe" if os.name == "nt" else ""))
             command = [
-                compiler, "-std=c++17", "-Wall", "-Wextra", "-pedantic",
+                compiler, "-std=c++11", "-Wall", "-Wextra", "-pedantic",
                 "-I" + str(here / "fakes"),
                 "-I" + str(root / "docs/firmware/arduino-smarthatch/src"),
             ]
+            if os.name == "nt":
+                # MinGW's MS-compatible layout can override packed journals.
+                command.append("-mno-ms-bitfields")
             if variant == "stable":
                 command.append("-DTEST_STABLE")
             command += args.extra_cxxflag + [str(here / "regression.cpp"), "-o", str(executable)]

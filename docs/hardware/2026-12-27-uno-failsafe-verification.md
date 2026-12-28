@@ -51,12 +51,35 @@ durations or turning schedules are selected by this fix.
 
 ## Software verification
 
+Source PR: [#90](https://github.com/kabicodo-dev/egg_incubator_app/pull/90).
 Commands/results are recorded below as they complete. Pending is not PASS.
 
-- Actual-sketch host regression harness: pending.
-- Stable Uno AVR compile: pending.
-- Advanced Uno AVR compile: pending.
-- GitHub full CI on the final PR head: pending.
+- Actual-sketch host regression:
+  `python test/firmware/uno_failsafe/run_tests.py --compiler C:\Users\ACER\AppData\Local\Temp\opencode\smarthatch-firmware-core\packages\toolchain-gccmingw32\bin\g++.exe`
+  — **PASS: 38 scenarios, 0 failures**, native GCC 5.1.0/C++11 on Windows.
+- Negative-control run: the same host harness against the unmodified sources
+  from base `213a38a`, in an isolated temporary copy — both compiled, then
+  **37 of 38 scenarios failed as expected** (runner exit 1). This checks that the
+  tests detect the predecessor's behavior rather than only passing a model.
+- Initial local host compile exposed unsupported C++17 inline variables and
+  MinGW's MS-compatible packed-layout behavior. The harness now uses
+  translation-unit-local C++11 mock state and disables that MinGW layout;
+  fixed-width journal size assertions remain enforced. This was a test-toolchain
+  portability correction, not a firmware-persistence format change.
+- Stable Uno AVR local compile:
+  `python -m platformio run --project-dir docs/firmware/arduino-v20-stable --environment uno`
+  — **PASS**, Uno/ATmega328P, PlatformIO Core 6.1.19, Atmel AVR platform 5.3.0,
+  Arduino AVR framework 5.4.0, AVR GCC 7.3.0. RAM 803/2048 bytes; flash
+  13,580/32,256 bytes. Used the isolated tool installation noted above; no upload.
+- Advanced Uno AVR local compile:
+  `python -m platformio run --project-dir docs/firmware/arduino-smarthatch --environment uno`
+  — **PASS**, same Uno/platform/framework/AVR compiler as above. RAM 1082/2048
+  bytes; flash 26,392/32,256 bytes. Also passed in GitHub Actions on initial
+  source head `25d3b01`. No upload.
+- GitHub Actions on initial head `25d3b01`: **PASS** for `quality-gate` and
+  `uno-failsafe` (host regressions plus both actual Uno builds). The final
+  test-portability/documentation head must pass again before merge; its status
+  and merge verification are recorded by PR #90 checks/comments.
 - Hardware, physical relay output, power/reset behavior, sensor calibration,
   independent cutoff, Android integration and hosted TEST: **NOT RUN**.
 
