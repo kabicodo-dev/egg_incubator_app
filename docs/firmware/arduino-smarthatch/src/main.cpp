@@ -1,4 +1,5 @@
 #include <Arduino.h>
+#include <math.h>
 #include <Wire.h>
 #include <LiquidCrystal_I2C.h>
 #include <DHT.h>
@@ -61,14 +62,12 @@ const byte INCUBATOR_HUMIDIFIER1_RELAY_PIN = 5;
 // false = humidifier 1 (D5) stays OFF all the time
 const bool HUMIDIFIER1_ENABLED = true;
 
-// FAIL-SAFE: when the DHT22 fails, switch the bulb and humidifiers OFF.
-// Keep this false in production; the bench override is intentionally not
-// committed here.
-const bool FAULT_KEEP_BULB_HUMIDIFIER_ON = true;
+// On a confirmed DHT22 fault (three consecutive failures), switch the bulb
+// and humidifiers OFF. The bench override is disabled.
+const bool FAULT_KEEP_BULB_HUMIDIFIER_ON = false;
 
-// Keep the humidifier and fan under sensor control. The bench override is
-// intentionally not committed here.
-const bool FORCE_HUMIDIFIER_FAN_ON = true;
+// Keep the humidifier and fan under sensor control; disable the bench override.
+const bool FORCE_HUMIDIFIER_FAN_ON = false;
 
 #define RELAY_ACTIVE_LOW true
 
@@ -1287,8 +1286,8 @@ void enterSensorFault() {
   lastHumidity = NAN;
   buzzerFaultAlarm = true;
 
-  // FAIL SAFE: nothing runs without a valid reading, unless a bench override
-  // is enabled.
+  // Confirmed sensor fault: switch controlled loads OFF unless a bench
+  // override is enabled. The existing retry threshold is handled by readSensor().
   if (FAULT_KEEP_BULB_HUMIDIFIER_ON) {
     relayON(INCUBATOR_BULB_RELAY_PIN);
     incubatorBulbIsON = true;
@@ -1516,7 +1515,7 @@ void readSensor() {
     temperature = dht.readTemperature(false, false);
   }
 
-  if (isnan(humidity) || isnan(temperature)) {
+  if (!isfinite(humidity) || !isfinite(temperature)) {
     sensorFails++;
     sensorWait = SENSOR_RETRY_INTERVAL;
 

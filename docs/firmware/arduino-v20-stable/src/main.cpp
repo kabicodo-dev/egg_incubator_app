@@ -1,4 +1,5 @@
 #include <Arduino.h>
+#include <math.h>
 #include <Wire.h>
 #include <LiquidCrystal_I2C.h>
 #include <DHT.h>
@@ -115,15 +116,15 @@ unsigned long previousSensorTime = 0;
 unsigned long humidifierStartTime = 0;
 unsigned long fanStartTime = 0;
 
-bool humidifierIsON = true;
+bool humidifierIsON = false;
 bool fanPulseCompleted = false;
 
 
 // ---------------- ADDED: STATE VARIABLES ----------------
 
-// Sensor failure / safety shutdown
-bool sensorFault = false;
-bool humidifierSafetyOff = false;
+// Startup is unvalidated: hold heat and humidification OFF until a valid sample.
+bool sensorFault = true;
+bool humidifierSafetyOff = true;
 
 // Last good DHT22 reading (NAN until the first good read)
 float lastTemperature = NAN;
@@ -354,8 +355,8 @@ void readTemperature() {
   float temperature = dht.readTemperature();
   interrupts();
 
-  // Check sensor readings
-  if (isnan(humidity) || isnan(temperature)) {
+  // Reject non-finite readings on either sensor channel.
+  if (!isfinite(humidity) || !isfinite(temperature)) {
 
     // ADDED: safety state, alert and humidifier shutdown
     sensorFault = true;
@@ -364,14 +365,15 @@ void readTemperature() {
     buzzerAlarm(true);
     relayOFF(INCUBATOR_HUMIDIFIER1_RELAY_PIN);
     relayOFF(INCUBATOR_HUMIDIFIER_RELAY_PIN);
+    humidifierIsON = false;
 
-    // FORCE BULB ON WHEN SENSOR READING FAILS
-    relayON(INCUBATOR_BULB_RELAY_PIN);
-    incubatorBulbIsON = true;
+    // Shut down heating when the sensor reading fails.
+    relayOFF(INCUBATOR_BULB_RELAY_PIN);
+    incubatorBulbIsON = false;
 
     Serial.println(F("--------------------------------"));
     Serial.println(F("ERROR: Failed to read DHT22!"));
-    Serial.println(F("Incubator Bulb: ON - SENSOR ERROR"));
+    Serial.println(F("Incubator Bulb: OFF - SENSOR ERROR"));
     Serial.println(F("Incubator Humidifiers: OFF - SENSOR ERROR"));
     Serial.println(F("Check sensor wiring."));
 
@@ -459,7 +461,7 @@ void controlHumidifier(unsigned long currentTime) {
     return;
   }
 
-  // ADDED: sensor recovered - restart the cycle with the ON phase
+  // First valid sample / sensor recovered: restart the cycle with the ON phase.
   if (humidifierSafetyOff) {
 
     humidifierSafetyOff = false;
@@ -545,6 +547,17 @@ void controlFan(unsigned long currentTime) {
 
 void setup() {
 
+  // Preload inactive relay levels before OUTPUT and any peripheral delays.
+  // This avoids an active-low output glitch when the AVR changes pin mode.
+  relayOFF(INCUBATOR_FAN_RELAY_PIN);
+  relayOFF(INCUBATOR_HUMIDIFIER_RELAY_PIN);
+  relayOFF(INCUBATOR_HUMIDIFIER1_RELAY_PIN);
+  relayOFF(INCUBATOR_BULB_RELAY_PIN);
+  pinMode(INCUBATOR_FAN_RELAY_PIN, OUTPUT);
+  pinMode(INCUBATOR_HUMIDIFIER_RELAY_PIN, OUTPUT);
+  pinMode(INCUBATOR_HUMIDIFIER1_RELAY_PIN, OUTPUT);
+  pinMode(INCUBATOR_BULB_RELAY_PIN, OUTPUT);
+
   Serial.begin(9600);
 
   // Initialize DHT22
@@ -560,18 +573,6 @@ void setup() {
   delay(2000);
   lcd.clear();
 
-  // Configure relay pins
-  pinMode(INCUBATOR_FAN_RELAY_PIN, OUTPUT);
-  pinMode(INCUBATOR_HUMIDIFIER_RELAY_PIN, OUTPUT);
-  pinMode(INCUBATOR_HUMIDIFIER1_RELAY_PIN, OUTPUT);   // ADDED
-  pinMode(INCUBATOR_BULB_RELAY_PIN, OUTPUT);
-
-  // Initially turn all relays OFF
-  relayOFF(INCUBATOR_FAN_RELAY_PIN);
-  relayOFF(INCUBATOR_HUMIDIFIER_RELAY_PIN);
-  relayOFF(INCUBATOR_HUMIDIFIER1_RELAY_PIN);          // ADDED
-  relayOFF(INCUBATOR_BULB_RELAY_PIN);
-
   // ADDED: buzzer
   pinMode(INCUBATOR_BUZZER_PIN, OUTPUT);
   buzzerOFF();
@@ -585,12 +586,7 @@ void setup() {
 
   delay(2000);
 
-  // Start humidifier ON
-  relayON(INCUBATOR_HUMIDIFIER_RELAY_PIN);
-  humidifier1ON();                                    // CHANGED
-
-  humidifierIsON = true;
-  humidifierStartTime = millis();
+  // Humidifiers stay OFF until controlHumidifier() sees a valid sensor sample.
 
   Serial.println(F("================================"));
   Serial.println(F("SMARTHATCH COMBINED TEST"));
