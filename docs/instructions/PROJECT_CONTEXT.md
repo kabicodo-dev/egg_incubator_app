@@ -1,6 +1,6 @@
 # SmartHatch project context
 
-Updated: 2026-12-07. Source-grounded orientation, not a new contract/adoption record.
+Updated: 2026-12-27. Source-grounded orientation, not a new contract/adoption record.
 
 ## Backend environments
 
@@ -63,16 +63,17 @@ a request to approve the same species again. See the
 
 | Area | Owner / review contact | Boundary |
 | --- | --- | --- |
-| Flutter, farmer wording, UI/UX | Kath | Screens, presentation and app integration |
-| Arduino and hardware | Ally | Firmware, wire/source evidence, hardware validation |
-| Future Supabase/backend development | Kath | Explicit responsibility acceptance on 2026-11-04; implementation/deployment scope remains separate |
-| Previous backend contributions and reference | Cha/Mary | Cha now focuses on the paper; preserve historical attribution |
+| All coding, including Flutter, backend and firmware/hardware work | Kath and Cha | Kath's explicit 2026-12-27 answer; no internal division or Cha personal acceptance inferred |
+| Historical Arduino programming | Ally | Preserve the completed-batch programming attribution and dated reports; not the current working/approval contact |
+| Previous backend contributions and reference | Cha/Mary | Preserve historical attribution; older paper-only guidance is superseded |
 | Cross-component contracts | Relevant owners together | A review ACCEPT is not joint adoption or execution permission |
 
-See [Kath's responsibility acceptance](../handoff/2026-11-04/backend-responsibility-acceptance.md).
-This supersedes older pending-responsibility statements only, not blanket PR or
-contract acceptance. This is not a grant of permission to act on someone's behalf. Have Ally and
-Cha review their [instruction sections](INSTRUCTION_REVIEW.md).
+See DECISIONS.md OWN-20261227 for current precedence and the
+[2026-11-04 responsibility acceptance](../handoff/2026-11-04/backend-responsibility-acceptance.md)
+for its historical scope. Route current work/review questions to Kath and Cha,
+not Ally. Older owner-specific review prompts are historical where they conflict.
+This is not blanket PR/contract acceptance, permission to act on anyone's behalf,
+or new physical clearance; separately scoped safety/operational gates remain.
 
 ## Selected design versus this checkout
 

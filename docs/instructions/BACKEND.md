@@ -15,7 +15,17 @@ flashing or powered-test permission. See
 `../reviews/SmartHatch_Upstream_Intake_2026-12-27.md` for source provenance,
 conflicting upstream claims and the outstanding firmware safety findings.
 
-## Current ownership and policy precedence — 2026-11-05
+## Current ownership precedence — 2026-12-27
+
+Kath explicitly stated that she and Cha now do all coding, including
+firmware/hardware work. Route current working/approval questions to Kath and
+Cha, not Ally; no internal division of work or Cha personal acceptance is
+inferred. DECISIONS.md OWN-20261227 supersedes older owner/paper-only/contact
+instructions below, not historical contributions, reports or Ally's prior
+programming. Physical safety and separately scoped operational authorization
+are unchanged; ownership is not deployment or powered-test clearance.
+
+## Historical responsibility and policy context — 2026-11-05
 
 Kath explicitly accepted future Flutter and Supabase backend development
 responsibility on 2026-11-04 so Cha can focus on the paper. Preserve Cha/Mary's
@@ -78,7 +88,7 @@ review's NOT FLASHED statement does not negate Ally's earlier programming.
 - No development-driven connection, USB/serial/Bluetooth opening, module attachment,
   reset, power cycle, reflash or command experiment on the occupied controller.
   Even a read-only program can trigger connection-related reset. Hardware/safety
-  concerns belong with Ally and appropriate qualified guidance, not guessed procedures.
+  concerns now belong with Kath/Cha and appropriate qualified guidance, not guessed procedures.
 - Preserve operator species, original eggs-set count and Start text with reporter,
   evidence, timezone, precision/uncertainty and record-entry time. Keep these apart
   from controller-confirmed identity/Start, acquisition time and phone/cloud receipt.
@@ -191,13 +201,13 @@ Older pending-Q05 wording is historical; do not request another unchanged review
 
 ## Coordinate changes, not competing contracts
 
-- Kath owns future backend and Flutter work; Ally owns firmware/hardware.
+- Kath and Cha are the current contacts across backend, Flutter and firmware/hardware.
   Preserve Mary's prior backend attribution and source references. Before a
   schema/API change, identify exact source/catalog/contract hashes, affected fields,
   compatibility/version behavior, original manifest trust, authorization and time
   semantics. No implicit translation between incompatible messages called `v:1`.
-- Ally supplies actual source/identity/time/retention evidence; Kath validates the
-  matching decoder, durable intent/outbox/receipt behavior, truthful UI, scoped
+- Current maintainers must supply actual source/identity/time/retention evidence
+  and validate the matching decoder, durable intent/outbox/receipt behavior, truthful UI, scoped
   storage, idempotency, mappings and bypass protection. A report's
   source hash is not proof of running-image identity. Do not request answered votes.
 - Preserve [existing Q06/Q07 proposal 0.1](../contract-review/Q06_Q07_Kath_Mary_Decision_Proposal_0.1.md)

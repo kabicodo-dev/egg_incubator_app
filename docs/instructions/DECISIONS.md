@@ -565,6 +565,30 @@ publishing or deploying the source does not approve hardware use or establish
 successful website deployment. See the
 [intake review](../reviews/SmartHatch_Upstream_Intake_2026-12-27.md).
 
+## OWN-20261227 — current coding and firmware/hardware contacts
+
+Source/status: Kath's explicit answer in the 2026-12-27 conversation states that
+she and Cha now do all coding, including firmware/hardware work, and Ally is no
+longer the current working/approval contact. Record this as Kath's current
+responsibility direction, not Cha's personal acceptance or an invented division
+of work. It supersedes older current-owner/contact statements (including the
+2026-11-04 firmware/hardware reservation to Ally and Cha paper-only guidance).
+Route current work and approval questions to Kath and Cha.
+
+Preserve historical facts: Ally programmed the completed standalone batch;
+dated reports, reviews and Cha/Mary's contributions remain attributed. This
+does not rewrite historical review dispositions or establish a matched image.
+
+Scoped safety is unchanged: no deployment, cloud/database action, connection,
+serial opening, reset, flashing, wiring, powered/egg test or new physical
+clearance follows. Kath says the user will do hardware testing; that is not
+authorization for agent operations. The stable Uno heater-ON-on-DHT-failure
+finding and advanced true override flags remain powered-testing blockers;
+require source review/correction and safety prerequisites before separately
+scoped supervised bench validation. Documentation only; no runtime change or
+new test result is claimed. See the
+[Cha handoff](../handoff/2026-12-27/cha-update-and-test-handoff.md).
+
 ## Current operating context — not a new contract approval
 
 ### ENV-01 — test and final backend targets, received 2026-11-06

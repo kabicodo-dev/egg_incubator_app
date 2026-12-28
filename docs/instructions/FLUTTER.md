@@ -1,4 +1,4 @@
-# Flutter instructions — Kath's area
+# Flutter instructions — Kath and Cha
 
 Read `docs/instructions/GLOBAL.md`, `docs/instructions/DECISIONS.md` and `docs/instructions/DESIGN_GUIDE.md`.
 
@@ -30,7 +30,9 @@ Read `docs/instructions/GLOBAL.md`, `docs/instructions/DECISIONS.md` and `docs/i
 - Check `dart analyze lib test` and relevant `flutter test --no-pub` cases; run
   the full suite for broad UI refactors when practical. Report real results and
   remaining Android/native/physical verification separately.
-- Kath now owns future backend development as well as Flutter (explicit
-  2026-11-04 acceptance). Shared firmware contracts still need Ally coordination;
-  retain Cha's historical contribution/reference context. Do not change backend
-  or firmware implementations merely to make a UI fixture pass.
+- Current precedence (Kath's explicit answer, 2026-12-27; DECISIONS.md
+  OWN-20261227): Kath and Cha now do all coding, including firmware/hardware
+  work. Coordinate shared contracts with them, not Ally as a current approval
+  contact. No internal duty split, Cha personal acceptance or new operational
+  permission is inferred. Preserve historical contributions and Ally's prior
+  programming. Do not change backend or firmware merely to make a UI fixture pass.

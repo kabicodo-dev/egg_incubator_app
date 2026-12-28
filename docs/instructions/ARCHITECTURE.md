@@ -1,7 +1,7 @@
 # SmartHatch architecture — selected direction and observed code
 
-Updated: 2026-12-06. Orientation only; owner review is pending for firmware and
-backend sections. This does not freeze a wire schema or adopt a new API.
+Updated: 2026-12-27. Orientation only; current responsibility is recorded below,
+not completed firmware/backend review. This does not freeze a wire schema or adopt a new API.
 
 ## Selected responsibility flow
 
@@ -32,7 +32,7 @@ historical for it. Do not connect/start/reset hardware to make the
 implementation match the architecture: Cha's proposed reconciliation concerns
 this completed batch and does not authorize new Start/registration writes or
 reconstructed original evidence. Physical intervention still requires separately
-authorized scope, Ally's hardware ownership and the outstanding safety
+authorized scope, current maintainer coordination and the outstanding safety
 prerequisites (independent overtemperature protection, power-arrangement review).
 
 ### Historical route (D01, superseded by D41)
@@ -55,10 +55,14 @@ operation remain historical; they do not reopen this selected direction.
 | Supabase | Authorized storage/access and backend API behavior; the sensor-ingest Edge Function is written, not deployed | Physical Running/Stop, acquisition timestamps or deployed RLS from local SQL alone |
 | HC-05 | Historical transport under superseded D01; not part of the selected telemetry path | Application authorization, agreed lifecycle schema or successful integration |
 
-Ally reviews controller/transport boundaries. Kath owns future backend identity,
-authorization and persistence work following her explicit 2026-11-04 acceptance;
-Cha's previous contributions remain attributed. See
+Current precedence (Kath's explicit answer, 2026-12-27; DECISIONS.md
+OWN-20261227): Kath and Cha now do all coding, including firmware/hardware
+work. Coordinate controller/transport and backend/app questions with them, not
+Ally as a current working/approval contact. No duty split or Cha personal
+acceptance is inferred. Preserve Ally's prior programming, Cha/Mary's
+contributions and the historical
 [responsibility acceptance](../handoff/2026-11-04/backend-responsibility-acceptance.md).
+This change grants no physical clearance or deployment permission.
 Shared contracts require matching revisions and
 actual owner dispositions, not implicit translation between old/new protocols.
 

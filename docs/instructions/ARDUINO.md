@@ -1,12 +1,15 @@
-# Arduino instructions — Ally review draft
+# Arduino instructions — firmware/hardware working guidance
 
-Status: source-grounded working safeguards; **Ally's review is pending**.
+Status: source-grounded working safeguards; not a completed owner review.
 This does not select firmware, adopt a wire contract or authorize hardware use.
 Read `docs/instructions/GLOBAL.md`, `docs/instructions/ARCHITECTURE.md`, `docs/instructions/DECISIONS.md` and
 `docs/instructions/INSTRUCTION_REVIEW.md`.
 
-- Ally owns firmware/hardware interpretation and supplies exact source/image,
-  build, wire and test evidence. Do not claim an owner approval not recorded.
+- Current precedence (Kath's explicit answer, 2026-12-27; DECISIONS.md
+  OWN-20261227): Kath and Cha now do all coding, including firmware/hardware
+  work. Route current working/approval questions to them, not Ally. No split
+  of duties, Cha personal acceptance or physical clearance is inferred.
+  Exact source/image, build, wire and test evidence remain required.
 - Kath confirms Ally programmed the Arduino; that batch **completed 2026-11-18
   with 4 of 6 eggs hatched** (owner-reported, received 2026-12-07). Do not ask
   who programmed it again. Read
@@ -43,5 +46,6 @@ Read `docs/instructions/GLOBAL.md`, `docs/instructions/ARCHITECTURE.md`, `docs/i
 - No privileged Supabase credentials in firmware. Coordinate wire/API changes
   with Kath and Cha; record only attributable decisions.
 
-Ally should return corrections and exact source references using the review
-checklist; this draft is not a claim that she has already reviewed it.
+Kath and Cha are the current contacts for corrections and exact source references.
+Older Ally-specific review prompts and dated reports remain historical evidence,
+not a current approval dependency or a claim that a review has been completed.

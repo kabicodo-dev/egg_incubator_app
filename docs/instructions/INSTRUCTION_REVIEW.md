@@ -1,5 +1,10 @@
 # Shared instruction layer — owner review requests
 
+**Current-contact precedence (2026-12-27):** Kath and Cha now handle all coding,
+including firmware/hardware; see DECISIONS.md OWN-20261227. Ally-specific prompts
+and statuses below are historical, not a current review dependency. Preserve
+their original attribution; current follow-up belongs with Kath and Cha.
+
 Prepared 2026-10-31; updated 2026-11-01. **Section-level instruction review: PENDING.**
 Kath supplied related Ally/Cha responses, preserved in the
 [live-batch handoff](../handoff/2026-11-01/running-batch/README.md). These are not

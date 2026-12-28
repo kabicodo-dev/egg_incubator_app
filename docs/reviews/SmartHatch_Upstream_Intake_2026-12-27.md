@@ -184,7 +184,24 @@ The user explicitly requested a PR and merge so teammates can pull the updates.
   — PASS, 110 tests; local fixtures/loopback only.
 - PR worktree: `flutter test --no-pub --reporter expanded` — the initial invocation
   hit its 120-second process limit (89 tests passed before termination; no full
-  suite PASS). Restarted with a 30-minute process limit; final result pending.
+  suite PASS). Restarted with a 30-minute process limit: **986 passed, 2 failed**.
+  Both failures were in `direct_incubation_access_test.dart`: monitor/unassigned
+  direct routes requested `shared_get_batch_settings` before owner access was
+  confirmed. The integration fix defers that settings read until the scoped
+  session explicitly resolves to owner.
+- Post-fix focused run:
+  `flutter test --no-pub test/incubation_settings_card_test.dart test/incubation_settings_screen_test.dart test/cloud_monitoring_readings_test.dart test/active_batch_finish_test.dart`
+  — PASS, 58 tests.
+- Post-fix delegated regression run:
+  `flutter test --no-pub test/direct_incubation_access_test.dart`
+  — PASS, 6 tests, including a new delayed-owner-confirmation case. Monitor and
+  unassigned routes still reject settings reads; only exact owner-scoped read RPCs
+  are permitted by the owner regression. Final-head full GitHub CI remains the
+  merge gate; no new complete local-suite PASS is claimed by focused reruns.
+- Kath explicitly requested parallel coding and clarified current responsibility:
+  Kath and Cha handle all coding including firmware/hardware. Maintained guidance
+  records OWN-20261227, preserving historical attribution. Cha's update and
+  TEST-only handoff is `docs/handoff/2026-12-27/cha-update-and-test-handoff.md`.
 - Android builds, firmware compiles, hosted TEST verification and physical tests:
   NOT RUN for this publication. Neither hosted database was accessed.
 - `git diff --cached --check` reports inherited whitespace in imported historical

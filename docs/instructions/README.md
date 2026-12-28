@@ -11,9 +11,9 @@ All maintained shared instructions are in this folder. There is no combined
 | [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) | Product, owners and current operating situation |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Selected system direction, responsibilities and implementation gaps |
 | [DECISIONS.md](DECISIONS.md) | Recorded answers, approval qualifications and supersession |
-| [FLUTTER.md](FLUTTER.md) | Kath's Flutter implementation instructions |
-| [ARDUINO.md](ARDUINO.md) | Ally's hardware/firmware guidance; owner review pending |
-| [BACKEND.md](BACKEND.md) | Cha's backend guidance; owner review pending |
+| [FLUTTER.md](FLUTTER.md) | Flutter guidance; current coding contacts Kath and Cha |
+| [ARDUINO.md](ARDUINO.md) | Hardware/firmware guidance; current coding contacts Kath and Cha |
+| [BACKEND.md](BACKEND.md) | Backend guidance with historical reviews; current coding contacts Kath and Cha |
 | [DESIGN_GUIDE.md](DESIGN_GUIDE.md) | App theme, presentation and accessibility guidance |
 | [PROJECT_STRUCTURE.md](PROJECT_STRUCTURE.md) | Screen-by-screen code lookup |
 | [INSTRUCTION_REVIEW.md](INSTRUCTION_REVIEW.md) | Owner review prompts, received-context references and review status |

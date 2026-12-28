@@ -68,11 +68,13 @@ firmware image or physical test. Keep this file short; consult the linked source
 
 ## Safety, ownership and verification
 
-- Kath owns Flutter/UI and future Supabase backend development following her
-  explicit 2026-11-04 acceptance; Cha/Mary's prior backend contributions remain
-  attributed and Cha focuses on the paper. Ally owns firmware/hardware.
-  See `docs/handoff/2026-11-04/backend-responsibility-acceptance.md`.
-  Coordinate shared contracts; responsibility is not deployment authorization.
+- Current responsibility (Kath's explicit answer, 2026-12-27): Kath and Cha
+  now do all coding, including firmware/hardware work. Coordinate with them,
+  not Ally, as current working/approval contacts; no division of work or Cha
+  personal acceptance is inferred. See DECISIONS.md OWN-20261227. This supersedes
+  older current-owner/paper-only guidance, not Ally's prior programming or
+  Cha/Mary's attribution. Shared contracts and separate operational/safety
+  authorization remain required; responsibility is not deployment clearance.
 - Do not expose `.env`, credentials, tokens or privileged keys. Do not stage
   secrets or request them in handoffs.
 - No production database/Auth/RLS/RPC changes, deployment, destructive reset,
