@@ -192,3 +192,11 @@ The user explicitly requested a PR and merge so teammates can pull the updates.
   `20261107120000_shared_incubation_access.sql`. Upstream explicitly marks that
   migration `-text` in `.gitattributes` to preserve its supplied bytes; historical
   files/migration were not rewritten merely to silence whitespace warnings.
+- Published PR [#89](https://github.com/kabicodo-dev/egg_incubator_app/pull/89).
+  GitHub checks revealed a separate Vercel integration, beyond the two Actions
+  workflows; it automatically created a preview. After being asked about the
+  live-site side effect, the user explicitly chose **Allow website update**.
+  The existing integration may therefore update the website on merge after CI
+  passes. No manual deployment command was run. Database/hardware scope is
+  unchanged. This authorization is also recorded as PUB-20261227 in the decision
+  register; deployment success must be verified separately.

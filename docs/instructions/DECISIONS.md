@@ -545,6 +545,26 @@ controller command and does not prove physical Start. Device token
 issuance/rotation, populating `trusted_devices` and firmware changes remain
 separate work.
 
+## PUB-20261227 — source PR/merge and existing Vercel integration
+
+The user requested publishing the imported SmartHatch updates in a PR and merging
+them so teammates can pull from `kabicodo-dev/egg_incubator_app` (2026-12-27).
+PR [#89](https://github.com/kabicodo-dev/egg_incubator_app/pull/89) imports upstream
+revision `46351aa` onto this repository's `main` history and preserves main-only
+material. When informed that the connected Vercel integration had created a
+preview and merging could update the live website, the user explicitly selected
+**Allow website update** rather than a source-only merge.
+
+Scope: commit/push the dedicated integration branch, PR/merge after checks pass,
+and permit the **existing** Vercel integration's automatic website update.
+No production/test database access, migration, Auth/RLS/configuration change,
+firmware flashing, device connection or powered test is authorized by this
+publication decision. The effort remains **smarthatch-test only**; the production
+**egg incubator** database is out of scope. Firmware safety findings remain open;
+publishing or deploying the source does not approve hardware use or establish
+successful website deployment. See the
+[intake review](../reviews/SmartHatch_Upstream_Intake_2026-12-27.md).
+
 ## Current operating context — not a new contract approval
 
 ### ENV-01 — test and final backend targets, received 2026-11-06
