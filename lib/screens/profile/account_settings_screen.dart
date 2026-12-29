@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:egg_incubator_app/theme/app_theme.dart';
 import 'package:egg_incubator_app/widgets/common/profile_option.dart';
 import 'package:egg_incubator_app/widgets/common/section_label.dart';
+import 'package:egg_incubator_app/screens/hardware/chamber_console_page.dart';
 import 'package:egg_incubator_app/screens/hardware/incubator_dashboard_page.dart';
 import '../../models/farmer_notice.dart';
 import '../../widgets/common/farmer_notice_card.dart';
@@ -42,6 +43,16 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
                   ProfileOption(
                     icon: Icons.developer_board,
                     title: 'Hardware diagnostics',
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const ChamberConsolePage(),
+                      ),
+                    ),
+                  ),
+                  ProfileOption(
+                    icon: Icons.science_outlined,
+                    title: 'Hardware simulator (legacy preview)',
                     onTap: () => Navigator.push(
                       context,
                       MaterialPageRoute(
