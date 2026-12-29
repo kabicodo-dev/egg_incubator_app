@@ -24,8 +24,11 @@ behavior.
 | History list, filters and batch cards | `lib/screens/history/history_screen.dart` |
 | Saved batch details | `lib/screens/history/batch_details_screen.dart` |
 | Profile, editing and account settings | `lib/screens/profile/` |
-| Hardware console and simulator UI | `lib/screens/hardware/incubator_dashboard_page.dart` |
-| Serial connection and live-status widgets | `lib/widgets/hardware/` |
+| Incubator + Brooder operator console (preview until contracts are bound) | `lib/screens/hardware/chamber_console_page.dart` |
+| Isolated chamber console UI preview entry (no Supabase/credentials/hardware) | `lib/chamber_console_preview.dart` |
+| Chamber console models, controller and command-port seam | `lib/models/chamber_console_models.dart`, `lib/controllers/chamber_console_controller.dart`, `lib/services/chamber_control_port.dart` |
+| Legacy hardware console and simulator UI | `lib/screens/hardware/incubator_dashboard_page.dart` |
+| Serial connection, live-status and chamber console widgets | `lib/widgets/hardware/` |
 | Temperature / humidity gauges | `lib/widgets/gauges/` |
 | Shared labels, badges and detail rows | `lib/widgets/common/` |
 | Egg illustrations | `lib/widgets/species_illustration.dart` |

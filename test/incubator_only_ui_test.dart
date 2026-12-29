@@ -276,12 +276,25 @@ void main() {
   });
 
   test(
-    'remaining brooder string literals are internal telemetry keys only',
+    'farmer screens contain no brooder UI labels',
     () {
+      // The separate Hardware Console operator diagnostics page
+      // (`screens/hardware/chamber_console_page.dart`) and its reusable
+      // hardware widgets intentionally present the independent Brooder Control
+      // section; they are covered by `test/hardware/`. Farmer-facing pages
+      // retain the incubator-only scope.
+      bool isHardwareDiagnosticsPath(String path) =>
+          path.contains(
+            '${Platform.pathSeparator}screens${Platform.pathSeparator}hardware${Platform.pathSeparator}',
+          ) ||
+          path.contains(
+            '${Platform.pathSeparator}widgets${Platform.pathSeparator}hardware${Platform.pathSeparator}',
+          );
       final source = Directory('lib')
           .listSync(recursive: true)
           .whereType<File>()
           .where((file) => file.path.endsWith('.dart'))
+          .where((file) => !isHardwareDiagnosticsPath(file.path))
           .where(
             (file) =>
                 file.path.contains(
@@ -297,13 +310,7 @@ void main() {
         r'''['"][^'"\n]*brood[^'"\n]*['"]''',
         caseSensitive: false,
       ).allMatches(source);
-      expect(literals, isNotEmpty);
-      for (final literal in literals) {
-        expect([
-          "'brooderBulb'",
-          "'brooderHumidifier'",
-        ], contains(literal.group(0)));
-      }
+      expect(literals, isEmpty);
     },
   );
 }
